@@ -101,9 +101,12 @@ const ConversationListLayout = ({
         (channel: ChannelModel) => {
             DeviceEventEmitter.emit(Events.ACTIVE_SCREEN, CHANNEL);
             PerformanceMetricsManager.startMetric('mobile_channel_switch');
-            switchToChannelById(serverUrl, channel.id);
+            // Smart notebook channels (sn_ prefix) are cross-team – pass current
+            // team ID explicitly so switchToChannel won't change the active team.
+            const isSmartNotebook = channel.name?.startsWith('sn_');
+            switchToChannelById(serverUrl, channel.id, isSmartNotebook ? currentTeamId : undefined);
         },
-        [serverUrl],
+        [serverUrl, currentTeamId],
     );
 
     const threadsButtonForHeader = useMemo(() => {

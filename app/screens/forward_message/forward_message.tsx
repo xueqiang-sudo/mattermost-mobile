@@ -8,7 +8,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {useIntl} from 'react-intl';
 
 import {createPost} from '@actions/remote/post';
-import ChannelIcon from '@components/channel_icon';
+import DmAvatar from '@components/channel_icon/dm_avatar';
 import CompassIcon from '@components/compass_icon';
 import Toast from '@components/toast';
 import {General} from '@constants';
@@ -18,7 +18,7 @@ import {dismissModal} from '@screens/navigation';
 import {debugLog} from '@store/debug_log';
 import NetworkManager from '@managers/network_manager';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
-import {getUserIdFromChannelName} from '@utils/user';
+import {getUserIdFromChannelName, username2Nickname} from '@utils/user';
 import {classifyChannel} from '@utils/channel_classification';
 import {parseUserIdsFromGroupedChannelName} from '@queries/servers/channel';
 
@@ -135,6 +135,17 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     iconContainer: {
         marginRight: 12,
     },
+    simpleIconBox: {
+        width: 40,
+        height: 40,
+        borderRadius: 8,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.08),
+    },
+    simpleIconBoxSelected: {
+        backgroundColor: changeOpacity(theme.buttonBg, 0.12),
+    },
     channelName: {
         flex: 1,
         fontSize: 16,
@@ -235,16 +246,31 @@ const ForwardMessage = ({
                 }
             }
 
-            // Fallback: string-based exact match against user's known names
+            // Fallback: string-based matching aligned with channel_item.tsx
             if (currentUser) {
                 const members = displayName.split(',').map((m) => m.trim()).filter(Boolean);
                 const userNames = new Set<string>();
-                if (currentUser.displayName) userNames.add(currentUser.displayName.toLowerCase());
-                if (currentUser.username) userNames.add(currentUser.username.toLowerCase());
-                if (currentUser.firstName) userNames.add(currentUser.firstName.toLowerCase());
-                if (currentUser.nickname) userNames.add(currentUser.nickname.toLowerCase());
 
-                const filtered = members.filter((m) => !userNames.has(m.toLowerCase()));
+                // Use username2Nickname for all common variants (matches channel list)
+                const nicknameFull = username2Nickname(currentUser, {includeFullName: true, useFallbackUsername: false});
+                const nicknameShort = username2Nickname(currentUser, {includeFullName: false, useFallbackUsername: false});
+                const username = currentUser.username || '';
+                const firstName = currentUser.firstName || '';
+                const lastName = currentUser.lastName || '';
+                const fullName = [firstName, lastName].filter(Boolean).join(' ');
+                const nickname = currentUser.nickname || '';
+
+                [nicknameFull, nicknameShort, username, fullName, nickname, firstName].forEach((name) => {
+                    if (name) {
+                        userNames.add(name.trim().toLowerCase());
+                    }
+                });
+
+                const filtered = members.filter((member) => {
+                    const lower = member.toLowerCase();
+                    // Also strip parenthetical suffixes like "(you)" for matching
+                    return !userNames.has(lower) && !userNames.has(lower.replace(/\s*\([^)]*\)\s*/g, '').trim());
+                });
                 if (filtered.length > 0) {
                     return filtered.join(', ');
                 }
@@ -336,7 +362,14 @@ const ForwardMessage = ({
                 botUserIds || new Set<string>(),
             );
 
-            if (classification === 'internal') {
+            // Fix: when gmMemberMap hasn't loaded yet (empty), classifyChannel
+            // can't determine internal/external for P/GM channels and defaults
+            // them to 'external'. Default to 'internal' instead — it's the common
+            // case, and the useMemo will recompute correctly once the map loads.
+            const isPOrGm = channel.type === General.PRIVATE_CHANNEL || channel.type === General.GM_CHANNEL;
+            const useInternal = classification === 'internal' || (isPOrGm && gmMap.size === 0);
+
+            if (useInternal) {
                 internal.push(channel);
             } else {
                 external.push(channel);
@@ -583,7 +616,7 @@ const ForwardMessage = ({
                     color={changeOpacity(theme.centerChannelColor, 0.56)}
                 />
                 <Text style={styles.sectionTitle}>{section.title}</Text>
-                <Text style={styles.sectionCount}>({section.data.length})</Text>
+                <Text style={styles.sectionCount}>({section.originalCount ?? section.data.length})</Text>
             </Pressable>
         );
     }, [collapsedSections, handleToggleSection, styles, theme]);
@@ -591,6 +624,29 @@ const ForwardMessage = ({
     const renderChannelItem = useCallback(({item: channel}: {item: ChannelModel}) => {
         const isSelected = selectedChannelIds.includes(channel.id);
         const displayName = getChannelDisplayName(channel);
+
+        // Simple icons for forwarding page: DM uses DmAvatar, all group types use address-book icon
+        const renderIcon = () => {
+            if (channel.type === General.DM_CHANNEL) {
+                const otherUserId = getUserIdFromChannelName(currentUserId || '', channel.name);
+                return (
+                    <DmAvatar
+                        authorId={otherUserId || ''}
+                        size={40}
+                        style={{}}
+                    />
+                );
+            }
+            return (
+                <View style={[styles.simpleIconBox, isSelected && styles.simpleIconBoxSelected]}>
+                    <CompassIcon
+                        name='account-multiple-outline'
+                        size={24}
+                        color={isSelected ? theme.buttonColor : changeOpacity(theme.centerChannelColor, 0.64)}
+                    />
+                </View>
+            );
+        };
 
         return (
             <Pressable
@@ -613,17 +669,7 @@ const ForwardMessage = ({
 
                 {/* Channel icon */}
                 <View style={styles.iconContainer}>
-                    <ChannelIcon
-                        name={channel.name}
-                        type={channel.type}
-                        size={40}
-                        hasDraft={false}
-                        isActive={false}
-                        isUnread={false}
-                        isArchived={false}
-                        membersCount={0}
-                        shared={channel.shared}
-                    />
+                    {renderIcon()}
                 </View>
 
                 {/* Channel name */}
@@ -632,7 +678,7 @@ const ForwardMessage = ({
                 </Text>
             </Pressable>
         );
-    }, [selectedChannelIds, handleSelectChannel, getChannelDisplayName, styles, theme]);
+    }, [selectedChannelIds, handleSelectChannel, getChannelDisplayName, styles, theme, currentUserId]);
 
     const renderEmptyState = useCallback(() => (
         <View style={styles.emptyState}>
@@ -646,9 +692,11 @@ const ForwardMessage = ({
     ), [searchQuery, styles, intl]);
 
     // Collapse sections by emptying data (keep headers visible)
+    // Preserve originalCount so the section header still shows the real count when collapsed
     const visibleSections = useMemo(() => {
         return sections.map((section) => ({
             ...section,
+            originalCount: section.data.length,
             data: collapsedSections.has(section.key) ? [] : section.data,
         }));
     }, [sections, collapsedSections]);
