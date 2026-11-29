@@ -267,11 +267,7 @@ const ForwardMessage = ({
             }
         }
 
-        // Data readiness check: if GM channels exist but member data hasn't loaded, skip them
         const gmMap = gmMemberIds || new Map<string, string[]>();
-        const hasGmChannels = channels.some((c) => c.type === 'G' || c.type === 'P');
-        const isDataReady = !hasGmChannels || gmMap.size > 0;
-
         const curUserId = currentUserId || '';
 
         for (const channel of channels) {
@@ -313,11 +309,6 @@ const ForwardMessage = ({
                         }
                     }
                 }
-                continue;
-            }
-
-            // Skip GM/Private channels if member data is not ready (prevent misclassification)
-            if (!isDataReady && (channel.type === 'G' || channel.type === 'P')) {
                 continue;
             }
 
@@ -639,9 +630,12 @@ const ForwardMessage = ({
         </View>
     ), [searchQuery, styles, intl]);
 
-    // Filter sections based on collapsed state
+    // Collapse sections by emptying data (keep headers visible)
     const visibleSections = useMemo(() => {
-        return sections.filter((section) => !collapsedSections.has(section.key));
+        return sections.map((section) => ({
+            ...section,
+            data: collapsedSections.has(section.key) ? [] : section.data,
+        }));
     }, [sections, collapsedSections]);
 
     return (

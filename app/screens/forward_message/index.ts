@@ -161,19 +161,18 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
         }),
     );
 
-    // Filtered channels: team-scoped, DM/GM only if in built-in category, exclude custom channels
+    // Filtered channels: team-scoped, DM/GM only if in built-in category
+    // Note: custom category channels are NOT excluded here - the component handles grouping
     const channels = allUserChannels.pipe(
-        combineLatestWith(customCategoryChannelIds, currentTeamId, builtInCategoryChannelIds),
-        map(([chs, customIds, teamId, builtInIds]) => {
+        combineLatestWith(currentTeamId, builtInCategoryChannelIds),
+        map(([chs, teamId, builtInIds]) => {
             return chs.filter((ch) => {
                 const isDmOrGm = ch.type === 'D' || ch.type === 'G';
                 const isSmartNotebook = ch.name?.startsWith('sn_');
                 // Match chat list: DM/GM/smart-notebook are team-scoped via built-in category membership
-                const isInTeam = (isDmOrGm || isSmartNotebook)
+                return (isDmOrGm || isSmartNotebook)
                     ? builtInIds.has(ch.id)
                     : ch.teamId === teamId;
-                const notInCustom = !customIds.has(ch.id);
-                return isInTeam && notInCustom;
             });
         }),
     );
