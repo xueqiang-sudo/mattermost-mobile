@@ -44,7 +44,10 @@ type ForwardMessageProps = {
     currentUser?: UserModel | null;
     team?: TeamModel | null;
     teamMemberIds?: ReadonlySet<string>;
+    gmMemberIds?: ReadonlyMap<string, string[]>;
     botUserIds?: ReadonlySet<string>;
+    favoritedChannelIds?: ReadonlySet<string>;
+    hiddenChannelIds?: ReadonlySet<string>;
     customCategories?: CustomCategoryInfo[];
     serverUrl?: string;
 };
@@ -161,7 +164,10 @@ const ForwardMessage = ({
     currentUser,
     team,
     teamMemberIds,
+    gmMemberIds,
     botUserIds,
+    favoritedChannelIds,
+    hiddenChannelIds,
     customCategories,
 }: ForwardMessageProps) => {
     const intl = useIntl();
@@ -233,7 +239,7 @@ const ForwardMessage = ({
         return channel.displayName || channel.name;
     }, [team, currentUser, currentUserId]);
 
-    // Filter and group channels into sections
+    // Filter and group channels into sections (aligned with chat list categorization)
     const sections = useMemo<ChannelSection[]>(() => {
         if (!channels || channels.length === 0) {
             return [];
@@ -261,10 +267,31 @@ const ForwardMessage = ({
             }
         }
 
+        // Data readiness check: if GM channels exist but member data hasn't loaded, skip them
+        const gmMap = gmMemberIds || new Map<string, string[]>();
+        const hasGmChannels = channels.some((c) => c.type === 'G' || c.type === 'P');
+        const isDataReady = !hasGmChannels || gmMap.size > 0;
+
+        const curUserId = currentUserId || '';
+
         for (const channel of channels) {
             // Exclude the source channel
             if (channel.id === channelId) {
                 continue;
+            }
+
+            // Filter hidden (manually closed) DM/GM channels — aligned with chat list
+            if (hiddenChannelIds) {
+                if (channel.type === 'D') {
+                    const otherUserId = getUserIdFromChannelName(curUserId, channel.name);
+                    if (hiddenChannelIds.has(`dm_user:${otherUserId}`)) {
+                        continue;
+                    }
+                } else if (channel.type === 'G') {
+                    if (hiddenChannelIds.has(channel.id)) {
+                        continue;
+                    }
+                }
             }
 
             // Filter by search query
@@ -289,12 +316,17 @@ const ForwardMessage = ({
                 continue;
             }
 
-            // Use classifyChannel for proper internal/external classification
+            // Skip GM/Private channels if member data is not ready (prevent misclassification)
+            if (!isDataReady && (channel.type === 'G' || channel.type === 'P')) {
+                continue;
+            }
+
+            // Classify with real gmMemberMap — aligned with chat list
             const classification = classifyChannel(
                 channel,
-                currentUserId || '',
+                curUserId,
                 teamMemberIds || new Set<string>(),
-                new Map(), // gmMemberIds - not needed for this context
+                gmMap,
                 botUserIds || new Set<string>(),
             );
 
@@ -305,9 +337,34 @@ const ForwardMessage = ({
             }
         }
 
+        // Sort internal: public channels first → favorited → others (aligned with chat list)
+        const favIds = favoritedChannelIds || new Set<string>();
+        internal.sort((a, b) => {
+            const aIsPublic = a.type === 'O';
+            const bIsPublic = b.type === 'O';
+            const aIsFav = favIds.has(a.id);
+            const bIsFav = favIds.has(b.id);
+
+            if (aIsPublic && !bIsPublic) return -1;
+            if (!aIsPublic && bIsPublic) return 1;
+            if (aIsFav && !bIsFav) return -1;
+            if (!aIsFav && bIsFav) return 1;
+            return 0;
+        });
+
+        // Sort external: favorited first → others (aligned with chat list)
+        external.sort((a, b) => {
+            const aIsFav = favIds.has(a.id);
+            const bIsFav = favIds.has(b.id);
+
+            if (aIsFav && !bIsFav) return -1;
+            if (!aIsFav && bIsFav) return 1;
+            return 0;
+        });
+
         const result: ChannelSection[] = [];
 
-        // Add internal section first
+        // Section order: internal → external → custom (aligned with chat list)
         if (internal.length > 0) {
             result.push({
                 key: 'internal',
@@ -316,7 +373,15 @@ const ForwardMessage = ({
             });
         }
 
-        // Add custom category sections
+        if (external.length > 0) {
+            result.push({
+                key: 'external',
+                title: intl.formatMessage({id: 'forward.section.external', defaultMessage: '外部群'}),
+                data: external,
+            });
+        }
+
+        // Custom category sections last
         for (const [catId, catData] of customCategoryChannels) {
             if (catData.channels.length > 0) {
                 result.push({
@@ -327,17 +392,8 @@ const ForwardMessage = ({
             }
         }
 
-        // Add external section last
-        if (external.length > 0) {
-            result.push({
-                key: 'external',
-                title: intl.formatMessage({id: 'forward.section.external', defaultMessage: '外部群'}),
-                data: external,
-            });
-        }
-
         return result;
-    }, [channels, channelId, searchQuery, currentUserId, teamMemberIds, botUserIds, customCategories, getChannelDisplayName, intl]);
+    }, [channels, channelId, searchQuery, currentUserId, teamMemberIds, gmMemberIds, botUserIds, favoritedChannelIds, hiddenChannelIds, customCategories, getChannelDisplayName, intl]);
 
     const handleClose = useCallback(() => {
         dismissModal({componentId});

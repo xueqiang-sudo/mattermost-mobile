@@ -1,20 +1,33 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+import {Q} from '@nozbe/watermelondb';
 import {withDatabase, withObservables} from '@nozbe/watermelondb/react';
 import {of} from 'rxjs';
-import {map, switchMap} from 'rxjs/operators';
+import {combineLatestWith, map, switchMap} from 'rxjs/operators';
 
 import {observeCurrentChannelId, observeCurrentTeamId, observeCurrentUserId} from '@queries/servers/system';
-import {queryAllChannelsForTeam} from '@queries/servers/channel';
+import {queryChannelsById} from '@queries/servers/channel';
 import {observeTeam} from '@queries/servers/team';
 import {observeCurrentUser, observeUserIdsInTeam} from '@queries/servers/user';
 import {queryCategoriesByTeamIds} from '@queries/servers/categories';
-import DatabaseManager from '@database/manager';
+import {queryPreferencesByCategoryAndName} from '@queries/servers/preference';
+import {MM_TABLES} from '@constants/database';
+import {FAVORITES_CATEGORY} from '@constants/categories';
+import {Preferences} from '@constants';
+import {buildGmMemberMap} from '@utils/channel_classification';
 
 import ForwardMessage from './forward_message';
 
 import type {WithDatabaseArgs} from '@typings/database/database';
+import type CategoryModel from '@typings/database/models/servers/category';
+import type CategoryChannelModel from '@typings/database/models/servers/category_channel';
+import type ChannelModel from '@typings/database/models/servers/channel';
+import type ChannelMembershipModel from '@typings/database/models/servers/channel_membership';
+import type MyChannelModel from '@typings/database/models/servers/my_channel';
+import type UserModel from '@typings/database/models/servers/user';
+
+const {SERVER: {CATEGORY_CHANNEL, CHANNEL_MEMBERSHIP, MY_CHANNEL, USER}} = MM_TABLES;
 
 const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) => {
     const currentChannelId = observeCurrentChannelId(database);
@@ -22,49 +35,85 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
     const currentUserId = observeCurrentUserId(database);
     const currentUser = observeCurrentUser(database);
 
-    // 【范围限制】只显示当前团队的频道（含公开/私密团队频道 + 本团队的 DM/GM/共享频道），
-    // 对齐 webapp 转发选人面板：不跨团队展示频道。
-    const channels = currentTeamId.pipe(
-        switchMap((teamId) =>
-            teamId ? queryAllChannelsForTeam(database, teamId).observe() : of([]),
-        ),
-    );
-
-    // 顶部标题使用当前团队的 display_name（企业团队名称）。
     const team = currentTeamId.pipe(
         switchMap((teamId) => (teamId ? observeTeam(database, teamId) : of(null))),
     );
 
-    // Team member IDs for classification
+    // Team member IDs for classification (reactive)
     const teamMemberIds = currentTeamId.pipe(
         switchMap((teamId) =>
             teamId ? observeUserIdsInTeam(database, teamId) : of(new Set<string>()),
         ),
     );
 
-    // Bot user IDs for classification
-    const botUserIds = database.get('User').query().observe().pipe(
-        map((users) => {
-            const botIds = new Set<string>();
-            for (const user of users) {
-                if ((user as any).isBot) {
-                    botIds.add(user.id);
-                }
-            }
-            return botIds;
-        }),
-    );
-
-    // Custom categories for the current team
-    const customCategories = currentTeamId.pipe(
+    // All categories for the current team (built-in + custom)
+    const allCategories = currentTeamId.pipe(
         switchMap(async (teamId) => {
             if (!teamId) return [];
             try {
-                const allCategories = await queryCategoriesByTeamIds(database, [teamId]).fetch();
-                const custom = allCategories.filter((cat) => cat.type === 'custom');
-                // Get channels for each custom category
+                return await queryCategoriesByTeamIds(database, [teamId]).fetch();
+            } catch {
+                return [];
+            }
+        }),
+        switchMap((result) => of(result as CategoryModel[])),
+    );
+
+    const builtInCategories = allCategories.pipe(
+        map((cats) => cats.filter((c) => c.type !== 'custom')),
+    );
+    const customCategoriesObs = allCategories.pipe(
+        map((cats) => cats.filter((c) => c.type === 'custom')),
+    );
+
+    // Built-in category IDs → their CategoryChannel records (for DM/GM team-scoping)
+    const builtInCategoryIds = builtInCategories.pipe(
+        map((cats) => cats.map((c) => c.id)),
+    );
+    const builtInCategoryChannelIds = builtInCategoryIds.pipe(
+        switchMap((ids) =>
+            ids.length > 0
+                ? database.get<CategoryChannelModel>(CATEGORY_CHANNEL).query(
+                    Q.where('category_id', Q.oneOf(ids)),
+                ).observe()
+                : of([] as CategoryChannelModel[]),
+        ),
+        map((ccs) => {
+            const ids = new Set<string>();
+            for (const cc of ccs) {
+                ids.add(cc.channelId);
+            }
+            return ids;
+        }),
+    );
+
+    // Custom category channel IDs (for exclusion from built-in pool)
+    const customCategoryIds = customCategoriesObs.pipe(
+        map((cats) => cats.map((c) => c.id)),
+    );
+    const customCategoryChannelIds = customCategoryIds.pipe(
+        switchMap((ids) =>
+            ids.length > 0
+                ? database.get<CategoryChannelModel>(CATEGORY_CHANNEL).query(
+                    Q.where('category_id', Q.oneOf(ids)),
+                ).observe()
+                : of([] as CategoryChannelModel[]),
+        ),
+        map((ccs) => {
+            const ids = new Set<string>();
+            for (const cc of ccs) {
+                ids.add(cc.channelId);
+            }
+            return ids;
+        }),
+    );
+
+    // Custom categories with resolved channelIds (for grouping in component)
+    const customCategories = customCategoriesObs.pipe(
+        switchMap(async (cats) => {
+            try {
                 const categoriesWithChannels = await Promise.all(
-                    custom.map(async (cat) => {
+                    cats.map(async (cat) => {
                         const categoryChannels = await cat.categoryChannels.fetch();
                         const channelIds = categoryChannels.map((cc) => cc.channelId);
                         return {
@@ -75,11 +124,138 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
                     }),
                 );
                 return categoriesWithChannels;
-            } catch (e) {
+            } catch {
                 return [];
             }
         }),
         switchMap((result) => of(result)),
+    );
+
+    // Favorited channel IDs (from Favorites category's CategoryChannel)
+    const favoritedChannelIds = builtInCategories.pipe(
+        switchMap((cats) => {
+            const fav = cats.find((c) => c.type === FAVORITES_CATEGORY);
+            if (!fav) return of(new Set<string>());
+            return database.get<CategoryChannelModel>(CATEGORY_CHANNEL).query(
+                Q.where('category_id', fav.id),
+            ).observe().pipe(
+                map((ccs) => {
+                    const ids = new Set<string>();
+                    for (const cc of ccs) {
+                        ids.add(cc.channelId);
+                    }
+                    return ids;
+                }),
+            );
+        }),
+    );
+
+    // All user-joined channels from MyChannel table (aligned with chat list)
+    const allUserChannels = database.get<MyChannelModel>(MY_CHANNEL).query().observe().pipe(
+        switchMap((myChannels) => {
+            const ids = myChannels.map((m) => m.id);
+            if (ids.length === 0) {
+                return of([] as ChannelModel[]);
+            }
+            return queryChannelsById(database, ids).observe();
+        }),
+    );
+
+    // Filtered channels: team-scoped, DM/GM only if in built-in category, exclude custom channels
+    const channels = allUserChannels.pipe(
+        combineLatestWith(customCategoryChannelIds, currentTeamId, builtInCategoryChannelIds),
+        map(([chs, customIds, teamId, builtInIds]) => {
+            return chs.filter((ch) => {
+                const isDmOrGm = ch.type === 'D' || ch.type === 'G';
+                const isSmartNotebook = ch.name?.startsWith('sn_');
+                // Match chat list: DM/GM/smart-notebook are team-scoped via built-in category membership
+                const isInTeam = (isDmOrGm || isSmartNotebook)
+                    ? builtInIds.has(ch.id)
+                    : ch.teamId === teamId;
+                const notInCustom = !customIds.has(ch.id);
+                return isInTeam && notInCustom;
+            });
+        }),
+    );
+
+    // GM member map for classifyChannel (builds member-ID maps for non-parseable GM names)
+    const gmMemberMap = channels.pipe(
+        switchMap((chs) => {
+            const gmIds = chs
+                .filter((c) => c.type === 'G' || c.type === 'P')
+                .map((c) => c.id);
+            if (gmIds.length === 0) {
+                return of(new Map<string, string[]>());
+            }
+            return database.get<ChannelMembershipModel>(CHANNEL_MEMBERSHIP)
+                .query(Q.where('channel_id', Q.oneOf(gmIds)))
+                .observe()
+                .pipe(
+                    map((memberships) =>
+                        buildGmMemberMap(chs, memberships as unknown as ChannelMembershipModel[]),
+                    ),
+                );
+        }),
+    );
+
+    // Bot user IDs from channel members (narrower scope than all bots)
+    const botUserIds = channels.pipe(
+        switchMap((chs) => {
+            const channelIds = chs
+                .filter((c) => c.type === 'G' || c.type === 'P' || c.type === 'D')
+                .map((c) => c.id);
+            if (channelIds.length === 0) {
+                return of(new Set<string>());
+            }
+            return database.get<ChannelMembershipModel>(CHANNEL_MEMBERSHIP)
+                .query(Q.where('channel_id', Q.oneOf(channelIds)))
+                .observe()
+                .pipe(
+                    switchMap((memberships) => {
+                        const userIds = [...new Set(memberships.map((m) => m.userId))];
+                        if (userIds.length === 0) {
+                            return of(new Set<string>());
+                        }
+                        return database.get<UserModel>(USER)
+                            .query(Q.where('id', Q.oneOf(userIds)))
+                            .observe()
+                            .pipe(
+                                map((users) => {
+                                    const botIds = new Set<string>();
+                                    for (const u of users) {
+                                        if (u.isBot) {
+                                            botIds.add(u.id);
+                                        }
+                                    }
+                                    return botIds;
+                                }),
+                            );
+                    }),
+                );
+        }),
+    );
+
+    // Hidden DM/GM channels (user manually closed them via preferences)
+    const hiddenDmPrefs = queryPreferencesByCategoryAndName(
+        database, Preferences.CATEGORIES.DIRECT_CHANNEL_SHOW, undefined, 'false',
+    ).observeWithColumns(['value']);
+    const hiddenGmPrefs = queryPreferencesByCategoryAndName(
+        database, Preferences.CATEGORIES.GROUP_CHANNEL_SHOW, undefined, 'false',
+    ).observeWithColumns(['value']);
+    const hiddenChannelIds = hiddenDmPrefs.pipe(
+        combineLatestWith(hiddenGmPrefs),
+        map(([dms, gms]) => {
+            const hidden = new Set<string>();
+            // GM prefs: name = channel ID
+            for (const p of gms) {
+                hidden.add(p.name);
+            }
+            // DM prefs: name = other user ID (mapped to `dm_user:<userId>` later)
+            for (const p of dms) {
+                hidden.add(`dm_user:${p.name}`);
+            }
+            return hidden;
+        }),
     );
 
     return {
@@ -89,7 +265,10 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
         channels,
         team,
         teamMemberIds,
+        gmMemberMap,
         botUserIds,
+        favoritedChannelIds,
+        hiddenChannelIds,
         customCategories,
         serverUrl: of(serverUrl),
     };
