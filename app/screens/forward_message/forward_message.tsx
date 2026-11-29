@@ -654,7 +654,15 @@ const ForwardMessage = ({
                         color={theme.centerChannelColor}
                     />
                 </Pressable>
-                <View style={{flex: 1}} />
+                <View style={{flex: 1, alignItems: 'center'}}>
+                    <Text style={{
+                        fontSize: 17,
+                        fontWeight: '600',
+                        color: theme.centerChannelColor,
+                    }}>
+                        {intl.formatMessage({id: 'forward.title', defaultMessage: '转发消息'})}
+                    </Text>
+                </View>
                 <Pressable
                     style={styles.headerButton}
                     onPress={handleForward}
