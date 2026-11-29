@@ -20,6 +20,7 @@ import NetworkManager from '@managers/network_manager';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {getUserIdFromChannelName} from '@utils/user';
 import {classifyChannel} from '@utils/channel_classification';
+import {parseUserIdsFromGroupedChannelName} from '@queries/servers/channel';
 
 import type {AvailableScreens} from '@typings/screens/navigation';
 import type ChannelModel from '@typings/database/models/servers/channel';
@@ -218,21 +219,35 @@ const ForwardMessage = ({
             return channel.displayName || channel.name;
         }
 
-        // GM (G): show member names excluding self
-        if (channelType === General.GM_CHANNEL && currentUser) {
+        // GM (G): parse user IDs from channel name, exclude self, map to display names
+        if (channelType === General.GM_CHANNEL && currentUserId) {
+            const memberIds = parseUserIdsFromGroupedChannelName(channel.name);
             const displayName = channel.displayName || '';
-            const members = displayName.split(',').map((m) => m.trim()).filter(Boolean);
 
-            // Get current user's possible names to filter out
-            const userNames = new Set<string>();
-            if (currentUser.displayName) userNames.add(currentUser.displayName.toLowerCase());
-            if (currentUser.username) userNames.add(currentUser.username.toLowerCase());
-            if (currentUser.firstName) userNames.add(currentUser.firstName.toLowerCase());
-            if (currentUser.nickname) userNames.add(currentUser.nickname.toLowerCase());
+            // ID-based exclusion (reliable): names and IDs correspond 1:1 by position
+            if (memberIds && memberIds.length > 0) {
+                const names = displayName.split(',').map((m) => m.trim()).filter(Boolean);
+                if (names.length === memberIds.length) {
+                    const otherNames = names.filter((_, i) => memberIds[i] !== currentUserId);
+                    if (otherNames.length > 0) {
+                        return otherNames.join(', ');
+                    }
+                }
+            }
 
-            const filtered = members.filter((m) => !userNames.has(m.toLowerCase()));
-            if (filtered.length > 0) {
-                return filtered.join(', ');
+            // Fallback: string-based exact match against user's known names
+            if (currentUser) {
+                const members = displayName.split(',').map((m) => m.trim()).filter(Boolean);
+                const userNames = new Set<string>();
+                if (currentUser.displayName) userNames.add(currentUser.displayName.toLowerCase());
+                if (currentUser.username) userNames.add(currentUser.username.toLowerCase());
+                if (currentUser.firstName) userNames.add(currentUser.firstName.toLowerCase());
+                if (currentUser.nickname) userNames.add(currentUser.nickname.toLowerCase());
+
+                const filtered = members.filter((m) => !userNames.has(m.toLowerCase()));
+                if (filtered.length > 0) {
+                    return filtered.join(', ');
+                }
             }
         }
 
