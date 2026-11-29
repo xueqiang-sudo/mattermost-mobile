@@ -362,14 +362,7 @@ const ForwardMessage = ({
                 botUserIds || new Set<string>(),
             );
 
-            // Fix: when gmMemberMap hasn't loaded yet (empty), classifyChannel
-            // can't determine internal/external for P/GM channels and defaults
-            // them to 'external'. Default to 'internal' instead — it's the common
-            // case, and the useMemo will recompute correctly once the map loads.
-            const isPOrGm = channel.type === General.PRIVATE_CHANNEL || channel.type === General.GM_CHANNEL;
-            const useInternal = classification === 'internal' || (isPOrGm && gmMap.size === 0);
-
-            if (useInternal) {
+            if (classification === 'internal') {
                 internal.push(channel);
             } else {
                 external.push(channel);

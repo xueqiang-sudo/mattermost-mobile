@@ -83,8 +83,10 @@ const Categories = ({
     const onChannelSwitch = useCallback(async (c: Channel | ChannelModel) => {
         DeviceEventEmitter.emit(Events.ACTIVE_SCREEN, CHANNEL);
         PerformanceMetricsManager.startMetric('mobile_channel_switch');
-        switchToChannelById(serverUrl, c.id);
-    }, [serverUrl]);
+        // Pass currentTeamId explicitly to prevent switchToChannel from using
+        // channel.teamId which may differ for cross-team channels.
+        switchToChannelById(serverUrl, c.id, currentTeamId);
+    }, [serverUrl, currentTeamId]);
 
     useEffect(() => {
         const t = setTimeout(() => {

@@ -52,22 +52,10 @@ export const switchToThread = async (serverUrl: string, rootId: string, isFromNo
             }
         }
 
-        if (currentTeamId !== teamId) {
-            const modelPromises: Array<Promise<Model[]>> = [];
-            modelPromises.push(addTeamToTeamHistory(operator, teamId, true));
-            const commonValues: PrepareCommonSystemValuesArgs = {
-                currentChannelId: channel.id,
-                currentTeamId: teamId,
-            };
-            modelPromises.push(prepareCommonSystemValues(operator, commonValues));
-            const models = (await Promise.all(modelPromises)).flat();
-            if (models.length) {
-                await operator.batchRecords(models, 'switchToThread');
-            }
-        }
-
+        // Never auto-switch teams; always stay in the current team.
+        // Only the explicit team selector should change the active team.
         DeviceEventEmitter.emit(Events.POST_DRAFT_SET_REPLY_ROOT, {channelId: post.channelId, rootId});
-        await switchToChannel(serverUrl, post.channelId, teamId);
+        await switchToChannel(serverUrl, post.channelId, currentTeamId);
 
         return {};
     } catch (error) {

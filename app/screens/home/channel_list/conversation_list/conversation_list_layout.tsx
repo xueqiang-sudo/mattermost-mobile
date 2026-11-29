@@ -101,10 +101,11 @@ const ConversationListLayout = ({
         (channel: ChannelModel) => {
             DeviceEventEmitter.emit(Events.ACTIVE_SCREEN, CHANNEL);
             PerformanceMetricsManager.startMetric('mobile_channel_switch');
-            // Smart notebook channels (sn_ prefix) are cross-team – pass current
-            // team ID explicitly so switchToChannel won't change the active team.
-            const isSmartNotebook = channel.name?.startsWith('sn_');
-            switchToChannelById(serverUrl, channel.id, isSmartNotebook ? currentTeamId : undefined);
+            // All channels in this list are already team-scoped (filtered by current
+            // team). Pass currentTeamId explicitly to prevent switchToChannel from
+            // using channel.teamId which may differ for cross-team channels
+            // (smart notebooks, external groups, custom categories).
+            switchToChannelById(serverUrl, channel.id, currentTeamId);
         },
         [serverUrl, currentTeamId],
     );
