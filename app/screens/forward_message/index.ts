@@ -3,7 +3,7 @@
 
 import {Q} from '@nozbe/watermelondb';
 import {withDatabase, withObservables} from '@nozbe/watermelondb/react';
-import {of} from 'rxjs';
+import {combineLatest, of} from 'rxjs';
 import {combineLatestWith, map, switchMap} from 'rxjs/operators';
 
 import {observeCurrentChannelId, observeCurrentTeamId, observeCurrentUserId} from '@queries/servers/system';
@@ -178,7 +178,7 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
         }),
     );
 
-    // GM member map for classifyChannel (builds member-ID maps for non-parseable GM names).
+    // GM member map for classifyChannel (builds member-ID maps for ALL GM/Private channels).
     // Derived from allUserChannels so it's always populated before channels changes,
     // preventing timing gaps where P/GM channels would be misclassified.
     const gmMemberMap = allUserChannels.pipe(
@@ -199,6 +199,10 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
                 );
         }),
     );
+
+    // Synchronize channels with gmMemberMap so classification never runs
+    // with empty member data (fixes gmMapSize=0 timing gap on first render).
+    const syncedChannelsGmMap = combineLatest([channels, gmMemberMap]);
 
     // GM member UserProfiles for display name construction (aligned with channel_item/index.ts).
     // Provides a Map<channelId, UserModel[]> so getChannelDisplayName can filter self by ID.
@@ -313,10 +317,10 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
         currentChannelId,
         currentUserId,
         currentUser,
-        channels,
+        channels: syncedChannelsGmMap.pipe(map(([chs]) => chs)),
         team,
         teamMemberIds,
-        gmMemberMap,
+        gmMemberMap: syncedChannelsGmMap.pipe(map(([, gmMap]) => gmMap)),
         botUserIds,
         favoritedChannelIds,
         hiddenChannelIds,
