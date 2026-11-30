@@ -14,7 +14,7 @@ import {queryCategoriesByTeamIds} from '@queries/servers/categories';
 import {queryPreferencesByCategoryAndName} from '@queries/servers/preference';
 import {MM_TABLES} from '@constants/database';
 import {FAVORITES_CATEGORY} from '@constants/categories';
-import {Preferences} from '@constants';
+import {General, Preferences} from '@constants';
 import {buildGmMemberMap} from '@utils/channel_classification';
 
 import ForwardMessage from './forward_message';
