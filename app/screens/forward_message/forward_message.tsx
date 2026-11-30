@@ -50,6 +50,7 @@ type ForwardMessageProps = {
     favoritedChannelIds?: ReadonlySet<string>;
     hiddenChannelIds?: ReadonlySet<string>;
     customCategories?: CustomCategoryInfo[];
+    gmUserProfiles?: ReadonlyMap<string, UserModel[]>;
     serverUrl?: string;
 };
 
@@ -181,6 +182,7 @@ const ForwardMessage = ({
     favoritedChannelIds,
     hiddenChannelIds,
     customCategories,
+    gmUserProfiles,
 }: ForwardMessageProps) => {
     const intl = useIntl();
     const theme = useTheme();
@@ -230,68 +232,21 @@ const ForwardMessage = ({
             return channel.displayName || channel.name;
         }
 
-        // GM (G): parse user IDs from channel name, exclude self, map to display names
-        if (channelType === General.GM_CHANNEL && currentUserId) {
-            // Source 1: parse IDs directly from channel name (e.g. userid1__userid2__userid3)
-            let memberIds = parseUserIdsFromGroupedChannelName(channel.name);
-            // Source 2: fall back to gmMemberMap for non-parseable names
-            if (!memberIds || memberIds.length === 0) {
-                memberIds = gmMemberIds?.get(channel.id) ?? undefined;
-            }
-            const displayName = channel.displayName || '';
-
-            // ID-based exclusion: filter by position in memberIds
-            if (memberIds && memberIds.length > 0) {
-                const selfIndex = memberIds.indexOf(currentUserId);
-                if (selfIndex >= 0) {
-                    const names = displayName.split(',').map((m) => m.trim()).filter(Boolean);
-                    if (names.length === memberIds.length) {
-                        const otherNames = names.filter((_, i) => i !== selfIndex);
-                        if (otherNames.length > 0) {
-                            return otherNames.join(', ');
-                        }
-                    }
-                }
-            }
-
-            // Fallback: string-based matching aligned with channel_item.tsx
-            if (currentUser) {
-                const members = displayName.split(',').map((m) => m.trim()).filter(Boolean);
-                const userNames = new Set<string>();
-
-                // Use username2Nickname for all common variants (matches channel list)
-                const nicknameFull = username2Nickname(currentUser, {includeFullName: true, useFallbackUsername: false});
-                const nicknameShort = username2Nickname(currentUser, {includeFullName: false, useFallbackUsername: false});
-                const username = currentUser.username || '';
-                const firstName = currentUser.firstName || '';
-                const lastName = currentUser.lastName || '';
-                const fullName = [firstName, lastName].filter(Boolean).join(' ');
-                const nickname = currentUser.nickname || '';
-                const displayNameField = currentUser.displayName || '';
-
-                [nicknameFull, nicknameShort, username, fullName, nickname, firstName, displayNameField].forEach((name) => {
-                    if (name) {
-                        userNames.add(name.trim().toLowerCase());
-                    }
-                });
-
-                debugLog('[Forward][GM] fallback name set:', [...userNames], 'members:', members);
-
-                const filtered = members.filter((member) => {
-                    const lower = member.toLowerCase();
-                    // Strip parenthetical suffixes like "(you)" for matching
-                    const stripped = lower.replace(/\s*\([^)]*\)\s*/g, '').trim();
-                    return !userNames.has(lower) && !userNames.has(stripped);
-                });
-                if (filtered.length > 0) {
-                    debugLog('[Forward][GM] fallback excluded self, remaining:', filtered.join(', '));
-                    return filtered.join(', ');
+        // GM (G): user profiles for display name construction, aligned with channel_item.tsx
+        if (channelType === General.GM_CHANNEL && currentUser) {
+            const gmProfiles = gmUserProfiles?.get(channel.id);
+            if (gmProfiles && gmProfiles.length > 0) {
+                const memberNames = gmProfiles
+                    .filter((m) => m.id !== currentUser.id)
+                    .map((m) => username2Nickname(m, {includeFullName: false, useFallbackUsername: true}));
+                if (memberNames.length > 0) {
+                    return memberNames.join(', ');
                 }
             }
         }
 
         return channel.displayName || channel.name;
-    }, [team, currentUser, currentUserId, gmMemberIds]);
+    }, [team, currentUser, currentUserId, gmUserProfiles]);
 
     // Filter and group channels into sections (aligned with chat list categorization)
     const sections = useMemo<ChannelSection[]>(() => {
@@ -323,6 +278,63 @@ const ForwardMessage = ({
 
         const gmMap = gmMemberIds || new Map<string, string[]>();
         const curUserId = currentUserId || '';
+
+        // Data readiness check — aligned with channel list (collapsible_channel_list.tsx).
+        // When gmMemberMap hasn't loaded yet and we have P/GM channels that need it,
+        // classification is unreliable. Defer to a fallback instead of misclassifying.
+        const hasGmOrPrivate = channels.some((c) => c.type === 'G' || c.type === 'P');
+        const isDataReady = !hasGmOrPrivate || gmMap.size > 0 || channels.every((c) => {
+            if (c.type !== 'G' && c.type !== 'P') return true;
+            const canParseName = Boolean(parseUserIdsFromGroupedChannelName(c.name));
+            const hasMemberData = gmMap.has(c.id);
+            return canParseName || hasMemberData;
+        });
+
+        // If data isn't ready, put all non-custom channels in external (aligned with channel list).
+        // classifyChannel will correctly redistribute once gmMemberMap loads.
+        if (!isDataReady) {
+            for (const channel of channels) {
+                if (channel.id === channelId) continue;
+                if (hiddenChannelIds) {
+                    if (channel.type === 'D') {
+                        const otherUserId = getUserIdFromChannelName(curUserId, channel.name);
+                        if (hiddenChannelIds.has(`dm_user:${otherUserId}`)) continue;
+                    } else if (channel.type === 'G') {
+                        if (hiddenChannelIds.has(channel.id)) continue;
+                    }
+                }
+                if (query) {
+                    const dName = getChannelDisplayName(channel).toLowerCase();
+                    const cName = channel.name?.toLowerCase() || '';
+                    if (!dName.includes(query) && !cName.includes(query)) continue;
+                }
+                if (customCategoryChannelIds.has(channel.id)) {
+                    for (const cat of customCategories || []) {
+                        if (cat.channelIds.includes(channel.id)) {
+                            const catData = customCategoryChannels.get(cat.id);
+                            if (catData) catData.channels.push(channel);
+                        }
+                    }
+                    continue;
+                }
+                external.push(channel);
+            }
+            // Still need to build and return result
+            const result: ChannelSection[] = [];
+            if (external.length > 0) {
+                result.push({
+                    key: 'external',
+                    title: intl.formatMessage({id: 'forward.section.external', defaultMessage: '外部群'}),
+                    data: external,
+                });
+            }
+            for (const [catId, catData] of customCategoryChannels) {
+                if (catData.channels.length > 0) {
+                    result.push({key: `custom_${catId}`, title: catData.title, data: catData.channels});
+                }
+            }
+            return result;
+        }
 
         for (const channel of channels) {
             // Exclude the source channel

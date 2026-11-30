@@ -198,6 +198,55 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
         }),
     );
 
+    // GM member UserProfiles for display name construction (aligned with channel_item/index.ts).
+    // Provides a Map<channelId, UserModel[]> so getChannelDisplayName can filter self by ID.
+    const gmUserProfiles = channels.pipe(
+        switchMap((chs) => {
+            const gmChannelIds = chs
+                .filter((c) => c.type === General.GM_CHANNEL)
+                .map((c) => c.id);
+            if (gmChannelIds.length === 0) {
+                return of(new Map<string, UserModel[]>());
+            }
+            return database.get<ChannelMembershipModel>(CHANNEL_MEMBERSHIP)
+                .query(Q.where('channel_id', Q.oneOf(gmChannelIds)))
+                .observe()
+                .pipe(
+                    switchMap((memberships) => {
+                        const allUserIds = [...new Set(memberships.map((m) => m.userId))];
+                        if (allUserIds.length === 0) {
+                            return of(new Map<string, UserModel[]>());
+                        }
+                        return database.get<UserModel>(USER)
+                            .query(Q.where('id', Q.oneOf(allUserIds)))
+                            .observe()
+                            .pipe(
+                                map((users) => {
+                                    // Build channelId → userIds from memberships
+                                    const channelToUserIds = new Map<string, string[]>();
+                                    for (const m of memberships) {
+                                        const ids = channelToUserIds.get(m.channelId) ?? [];
+                                        ids.push(m.userId);
+                                        channelToUserIds.set(m.channelId, ids);
+                                    }
+                                    // Build userId → UserModel
+                                    const userIdToUser = new Map<string, UserModel>();
+                                    for (const u of users) {
+                                        userIdToUser.set(u.id, u);
+                                    }
+                                    // Build channelId → UserModel[]
+                                    const result = new Map<string, UserModel[]>();
+                                    for (const [chId, userIds] of channelToUserIds) {
+                                        result.set(chId, userIds.map((uid) => userIdToUser.get(uid)).filter(Boolean) as UserModel[]);
+                                    }
+                                    return result;
+                                }),
+                            );
+                    }),
+                );
+        }),
+    );
+
     // Bot user IDs from channel members (narrower scope than all bots)
     const botUserIds = channels.pipe(
         switchMap((chs) => {
@@ -270,6 +319,7 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
         favoritedChannelIds,
         hiddenChannelIds,
         customCategories,
+        gmUserProfiles,
         serverUrl: of(serverUrl),
     };
 });
