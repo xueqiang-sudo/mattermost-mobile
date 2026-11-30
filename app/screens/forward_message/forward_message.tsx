@@ -279,63 +279,6 @@ const ForwardMessage = ({
         const gmMap = gmMemberIds || new Map<string, string[]>();
         const curUserId = currentUserId || '';
 
-        // Data readiness check — aligned with channel list (collapsible_channel_list.tsx).
-        // When gmMemberMap hasn't loaded yet and we have P/GM channels that need it,
-        // classification is unreliable. Defer to a fallback instead of misclassifying.
-        const hasGmOrPrivate = channels.some((c) => c.type === 'G' || c.type === 'P');
-        const isDataReady = !hasGmOrPrivate || gmMap.size > 0 || channels.every((c) => {
-            if (c.type !== 'G' && c.type !== 'P') return true;
-            const canParseName = Boolean(parseUserIdsFromGroupedChannelName(c.name));
-            const hasMemberData = gmMap.has(c.id);
-            return canParseName || hasMemberData;
-        });
-
-        // If data isn't ready, put all non-custom channels in external (aligned with channel list).
-        // classifyChannel will correctly redistribute once gmMemberMap loads.
-        if (!isDataReady) {
-            for (const channel of channels) {
-                if (channel.id === channelId) continue;
-                if (hiddenChannelIds) {
-                    if (channel.type === 'D') {
-                        const otherUserId = getUserIdFromChannelName(curUserId, channel.name);
-                        if (hiddenChannelIds.has(`dm_user:${otherUserId}`)) continue;
-                    } else if (channel.type === 'G') {
-                        if (hiddenChannelIds.has(channel.id)) continue;
-                    }
-                }
-                if (query) {
-                    const dName = getChannelDisplayName(channel).toLowerCase();
-                    const cName = channel.name?.toLowerCase() || '';
-                    if (!dName.includes(query) && !cName.includes(query)) continue;
-                }
-                if (customCategoryChannelIds.has(channel.id)) {
-                    for (const cat of customCategories || []) {
-                        if (cat.channelIds.includes(channel.id)) {
-                            const catData = customCategoryChannels.get(cat.id);
-                            if (catData) catData.channels.push(channel);
-                        }
-                    }
-                    continue;
-                }
-                external.push(channel);
-            }
-            // Still need to build and return result
-            const result: ChannelSection[] = [];
-            if (external.length > 0) {
-                result.push({
-                    key: 'external',
-                    title: intl.formatMessage({id: 'forward.section.external', defaultMessage: '外部群'}),
-                    data: external,
-                });
-            }
-            for (const [catId, catData] of customCategoryChannels) {
-                if (catData.channels.length > 0) {
-                    result.push({key: `custom_${catId}`, title: catData.title, data: catData.channels});
-                }
-            }
-            return result;
-        }
-
         for (const channel of channels) {
             // Exclude the source channel
             if (channel.id === channelId) {
@@ -393,6 +336,8 @@ const ForwardMessage = ({
                 external.push(channel);
             }
         }
+
+        debugLog('[Forward] classify results:', `internal=${internal.length} external=${external.length} customGroups=${customCategoryChannels.size}`);
 
         // Sort internal: public channels first → favorited → others (aligned with chat list)
         const favIds = favoritedChannelIds || new Set<string>();
