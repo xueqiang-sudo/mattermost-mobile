@@ -278,6 +278,14 @@ const ForwardMessage = ({
 
         const gmMap = gmMemberIds || new Map<string, string[]>();
         const curUserId = currentUserId || '';
+        const tmIds = teamMemberIds || new Set<string>();
+
+        debugLog('[Forward][classify] START:', {
+            totalChannels: channels.length,
+            gmMapSize: gmMap.size,
+            teamMemberCount: tmIds.size,
+            currentUserId: curUserId?.substring(0, 8),
+        });
 
         for (const channel of channels) {
             // Exclude the source channel
@@ -325,10 +333,23 @@ const ForwardMessage = ({
             const classification = classifyChannel(
                 channel,
                 curUserId,
-                teamMemberIds || new Set<string>(),
+                tmIds,
                 gmMap,
                 botUserIds || new Set<string>(),
             );
+
+            // Debug log for P/GM channels to trace classification decisions
+            if (channel.type === 'G' || channel.type === 'P') {
+                const memberIds = gmMap.get(channel.id) ?? [];
+                debugLog('[Forward][classify]', {
+                    id: channel.id?.substring(0, 8),
+                    type: channel.type,
+                    displayName: channel.displayName?.substring(0, 30),
+                    gmMapHasChannel: gmMap.has(channel.id),
+                    memberCount: memberIds.length,
+                    classification,
+                });
+            }
 
             if (classification === 'internal') {
                 internal.push(channel);

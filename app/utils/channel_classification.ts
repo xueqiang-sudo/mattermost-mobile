@@ -49,9 +49,11 @@ export function classifyChannel(
 
     // GM / Private: check if ALL human (non-bot) members (excluding self) are in the current team
     if (channel.type === General.GM_CHANNEL || channel.type === General.PRIVATE_CHANNEL) {
-        let memberIds = parseUserIdsFromGroupedChannelName(channel.name);
-        if (!memberIds) {
-            memberIds = gmMemberIds.get(channel.id) ?? [];
+        // GM / Private: always prefer gmMemberIds (CHANNEL_MEMBERSHIP table);
+        // channel names may use nicknames rather than parsed user IDs.
+        let memberIds = gmMemberIds.get(channel.id) ?? [];
+        if (memberIds.length === 0) {
+            memberIds = parseUserIdsFromGroupedChannelName(channel.name) ?? [];
         }
 
         if (memberIds.length === 0) {
@@ -77,31 +79,33 @@ export function classifyChannel(
 }
 
 /**
- * Build a map of channelId → member userId[] for GM channels whose names
- * cannot be parsed by parseUserIdsFromGroupedChannelName.
- * Only includes channels that need the fallback (non-parseable GM names).
+ * Build a map of channelId → member userId[] for ALL GM/Private channels
+ * from CHANNEL_MEMBERSHIP data (the current source of truth).
+ *
+ * We include ALL GM/Private channels — not just non-parseable ones — because
+ * channel names can be stale (e.g. retaining IDs of members who left the
+ * channel).  Using CHANNEL_MEMBERSHIP ensures classifyChannel always
+ * evaluates the actual current membership.
  */
 export function buildGmMemberMap(
     channels: ChannelModel[],
     allMemberships: ChannelMembershipModel[],
 ): Map<string, string[]> {
-    // Find GM channels with non-parseable names
-    const needsFallback = new Set<string>();
+    // Collect ALL GM/Private channel IDs
+    const targetIds = new Set<string>();
     for (const ch of channels) {
         if (ch.type === General.GM_CHANNEL || ch.type === General.PRIVATE_CHANNEL) {
-            if (!parseUserIdsFromGroupedChannelName(ch.name)) {
-                needsFallback.add(ch.id);
-            }
+            targetIds.add(ch.id);
         }
     }
 
-    if (needsFallback.size === 0) {
+    if (targetIds.size === 0) {
         return new Map();
     }
 
     const map = new Map<string, string[]>();
     for (const m of allMemberships) {
-        if (needsFallback.has(m.channelId)) {
+        if (targetIds.has(m.channelId)) {
             const arr = map.get(m.channelId) ?? [];
             arr.push(m.userId);
             map.set(m.channelId, arr);

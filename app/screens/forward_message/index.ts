@@ -178,8 +178,10 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
         }),
     );
 
-    // GM member map for classifyChannel (builds member-ID maps for non-parseable GM names)
-    const gmMemberMap = channels.pipe(
+    // GM member map for classifyChannel (builds member-ID maps for non-parseable GM names).
+    // Derived from allUserChannels so it's always populated before channels changes,
+    // preventing timing gaps where P/GM channels would be misclassified.
+    const gmMemberMap = allUserChannels.pipe(
         switchMap((chs) => {
             const gmIds = chs
                 .filter((c) => c.type === 'G' || c.type === 'P')
