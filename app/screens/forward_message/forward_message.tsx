@@ -344,6 +344,7 @@ const ForwardMessage = ({
                 debugLog('[Forward][classify]', {
                     id: channel.id?.substring(0, 8),
                     type: channel.type,
+                    name: channel.name?.substring(0, 30),
                     displayName: channel.displayName?.substring(0, 30),
                     gmMapHasChannel: gmMap.has(channel.id),
                     memberCount: memberIds.length,
