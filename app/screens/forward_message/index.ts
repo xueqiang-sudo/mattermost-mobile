@@ -4,7 +4,7 @@
 import {Q} from '@nozbe/watermelondb';
 import {withDatabase, withObservables} from '@nozbe/watermelondb/react';
 import {combineLatest, of} from 'rxjs';
-import {combineLatestWith, map, switchMap} from 'rxjs/operators';
+import {combineLatestWith, map, shareReplay, switchMap} from 'rxjs/operators';
 
 import {observeCurrentChannelId, observeCurrentTeamId, observeCurrentUserId} from '@queries/servers/system';
 import {queryChannelsById} from '@queries/servers/channel';
@@ -203,7 +203,9 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
     // Synchronize channels with gmMemberMap — mirrors classified observable in
     // collapsible_channel_list.tsx: combineLatestWith ensures classification
     // never runs with empty member data.
-    const syncedChannelsGmMap = combineLatest([channels, gmMemberMap]);
+    const syncedChannelsGmMap = combineLatest([channels, gmMemberMap]).pipe(
+        shareReplay(1),
+    );
 
     // GM member UserProfiles for display name construction (aligned with channel_item/index.ts).
     // Provides a Map<channelId, UserModel[]> so getChannelDisplayName can filter self by ID.
