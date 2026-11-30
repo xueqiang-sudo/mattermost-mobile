@@ -235,13 +235,25 @@ const ForwardMessage = ({
             const memberIds = parseUserIdsFromGroupedChannelName(channel.name);
             const displayName = channel.displayName || '';
 
+            debugLog('[Forward][GM] exclude self:', {
+                channelName: channel.name,
+                displayName,
+                memberIds: memberIds?.length,
+                currentUserId,
+                hasCurrentUser: !!currentUser,
+            });
+
             // ID-based exclusion (reliable): names and IDs correspond 1:1 by position
             if (memberIds && memberIds.length > 0) {
                 const names = displayName.split(',').map((m) => m.trim()).filter(Boolean);
                 if (names.length === memberIds.length) {
-                    const otherNames = names.filter((_, i) => memberIds[i] !== currentUserId);
-                    if (otherNames.length > 0) {
-                        return otherNames.join(', ');
+                    const selfIndex = memberIds.indexOf(currentUserId);
+                    if (selfIndex >= 0) {
+                        const otherNames = names.filter((_, i) => i !== selfIndex);
+                        if (otherNames.length > 0) {
+                            debugLog('[Forward][GM] excluded self by ID at index:', selfIndex);
+                            return otherNames.join(', ');
+                        }
                     }
                 }
             }
@@ -259,19 +271,24 @@ const ForwardMessage = ({
                 const lastName = currentUser.lastName || '';
                 const fullName = [firstName, lastName].filter(Boolean).join(' ');
                 const nickname = currentUser.nickname || '';
+                const displayNameField = currentUser.displayName || '';
 
-                [nicknameFull, nicknameShort, username, fullName, nickname, firstName].forEach((name) => {
+                [nicknameFull, nicknameShort, username, fullName, nickname, firstName, displayNameField].forEach((name) => {
                     if (name) {
                         userNames.add(name.trim().toLowerCase());
                     }
                 });
 
+                debugLog('[Forward][GM] fallback name set:', [...userNames], 'members:', members);
+
                 const filtered = members.filter((member) => {
                     const lower = member.toLowerCase();
-                    // Also strip parenthetical suffixes like "(you)" for matching
-                    return !userNames.has(lower) && !userNames.has(lower.replace(/\s*\([^)]*\)\s*/g, '').trim());
+                    // Strip parenthetical suffixes like "(you)" for matching
+                    const stripped = lower.replace(/\s*\([^)]*\)\s*/g, '').trim();
+                    return !userNames.has(lower) && !userNames.has(stripped);
                 });
                 if (filtered.length > 0) {
+                    debugLog('[Forward][GM] fallback excluded self, remaining:', filtered.join(', '));
                     return filtered.join(', ');
                 }
             }
@@ -362,7 +379,14 @@ const ForwardMessage = ({
                 botUserIds || new Set<string>(),
             );
 
-            if (classification === 'internal') {
+            // Timing fix: when gmMemberMap hasn't loaded yet (empty) and the
+            // channel's name can't be parsed, classifyChannel returns 'external'
+            // because memberIds=[]. Default to internal — the common case — and
+            // let useMemo recompute correctly once the map loads.
+            const needsFallback = channel.type === General.PRIVATE_CHANNEL ||
+                (channel.type === General.GM_CHANNEL && !parseUserIdsFromGroupedChannelName(channel.name));
+
+            if (classification === 'internal' || (classification === 'external' && needsFallback && gmMap.size === 0)) {
                 internal.push(channel);
             } else {
                 external.push(channel);
