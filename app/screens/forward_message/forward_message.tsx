@@ -232,26 +232,22 @@ const ForwardMessage = ({
 
         // GM (G): parse user IDs from channel name, exclude self, map to display names
         if (channelType === General.GM_CHANNEL && currentUserId) {
-            const memberIds = parseUserIdsFromGroupedChannelName(channel.name);
+            // Source 1: parse IDs directly from channel name (e.g. userid1__userid2__userid3)
+            let memberIds = parseUserIdsFromGroupedChannelName(channel.name);
+            // Source 2: fall back to gmMemberMap for non-parseable names
+            if (!memberIds || memberIds.length === 0) {
+                memberIds = gmMemberIds?.get(channel.id) ?? undefined;
+            }
             const displayName = channel.displayName || '';
 
-            debugLog('[Forward][GM] exclude self:', {
-                channelName: channel.name,
-                displayName,
-                memberIds: memberIds?.length,
-                currentUserId,
-                hasCurrentUser: !!currentUser,
-            });
-
-            // ID-based exclusion (reliable): names and IDs correspond 1:1 by position
+            // ID-based exclusion: filter by position in memberIds
             if (memberIds && memberIds.length > 0) {
-                const names = displayName.split(',').map((m) => m.trim()).filter(Boolean);
-                if (names.length === memberIds.length) {
-                    const selfIndex = memberIds.indexOf(currentUserId);
-                    if (selfIndex >= 0) {
+                const selfIndex = memberIds.indexOf(currentUserId);
+                if (selfIndex >= 0) {
+                    const names = displayName.split(',').map((m) => m.trim()).filter(Boolean);
+                    if (names.length === memberIds.length) {
                         const otherNames = names.filter((_, i) => i !== selfIndex);
                         if (otherNames.length > 0) {
-                            debugLog('[Forward][GM] excluded self by ID at index:', selfIndex);
                             return otherNames.join(', ');
                         }
                     }
@@ -295,7 +291,7 @@ const ForwardMessage = ({
         }
 
         return channel.displayName || channel.name;
-    }, [team, currentUser, currentUserId]);
+    }, [team, currentUser, currentUserId, gmMemberIds]);
 
     // Filter and group channels into sections (aligned with chat list categorization)
     const sections = useMemo<ChannelSection[]>(() => {
@@ -379,14 +375,7 @@ const ForwardMessage = ({
                 botUserIds || new Set<string>(),
             );
 
-            // Timing fix: when gmMemberMap hasn't loaded yet (empty) and the
-            // channel's name can't be parsed, classifyChannel returns 'external'
-            // because memberIds=[]. Default to internal — the common case — and
-            // let useMemo recompute correctly once the map loads.
-            const needsFallback = channel.type === General.PRIVATE_CHANNEL ||
-                (channel.type === General.GM_CHANNEL && !parseUserIdsFromGroupedChannelName(channel.name));
-
-            if (classification === 'internal' || (classification === 'external' && needsFallback && gmMap.size === 0)) {
+            if (classification === 'internal') {
                 internal.push(channel);
             } else {
                 external.push(channel);
