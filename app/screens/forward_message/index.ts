@@ -3,8 +3,8 @@
 
 import {Q} from '@nozbe/watermelondb';
 import {withDatabase, withObservables} from '@nozbe/watermelondb/react';
-import {combineLatest, from, of} from 'rxjs';
-import {catchError, combineLatestWith, map, switchMap} from 'rxjs/operators';
+import {combineLatest, of} from 'rxjs';
+import {combineLatestWith, map, switchMap} from 'rxjs/operators';
 
 import {observeCurrentChannelId, observeCurrentTeamId, observeCurrentUserId} from '@queries/servers/system';
 import {queryChannelsById} from '@queries/servers/channel';
@@ -178,12 +178,10 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
         }),
     );
 
-    // GM member map for classifyChannel (builds member-ID maps for ALL GM/Private channels).
-    // Derived from allUserChannels so it's always populated before channels changes,
-    // preventing timing gaps where P/GM channels would be misclassified.
-    // Eagerly fetch CHANNEL_MEMBERSHIP data so member IDs are always available
-    // for classification, even on the first render (avoid gmMapSize=0 timing gap).
-    const gmMemberMap = allUserChannels.pipe(
+    // GM member map for classifyChannel — mirrors collapsible_channel_list.tsx:
+    // derives from filtered channels (not allUserChannels) and uses observe()
+    // so CHANNEL_MEMBERSHIP data streams in reactively as it syncs.
+    const gmMemberMap = channels.pipe(
         switchMap((chs) => {
             const gmIds = chs
                 .filter((c) => c.type === 'G' || c.type === 'P')
@@ -191,21 +189,20 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
             if (gmIds.length === 0) {
                 return of(new Map<string, string[]>());
             }
-            return from(
-                database.get<ChannelMembershipModel>(CHANNEL_MEMBERSHIP)
-                    .query(Q.where('channel_id', Q.oneOf(gmIds)))
-                    .fetch()
-                    .then((memberships) =>
+            return database.get<ChannelMembershipModel>(CHANNEL_MEMBERSHIP)
+                .query(Q.where('channel_id', Q.oneOf(gmIds)))
+                .observe()
+                .pipe(
+                    map((memberships) =>
                         buildGmMemberMap(chs, memberships as unknown as ChannelMembershipModel[]),
                     ),
-            ).pipe(
-                catchError(() => of(new Map<string, string[]>())),
-            );
+                );
         }),
     );
 
-    // Synchronize channels with gmMemberMap so classification never runs
-    // with empty member data (fixes gmMapSize=0 timing gap on first render).
+    // Synchronize channels with gmMemberMap — mirrors classified observable in
+    // collapsible_channel_list.tsx: combineLatestWith ensures classification
+    // never runs with empty member data.
     const syncedChannelsGmMap = combineLatest([channels, gmMemberMap]);
 
     // GM member UserProfiles for display name construction (aligned with channel_item/index.ts).
