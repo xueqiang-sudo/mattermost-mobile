@@ -11,7 +11,7 @@ import NetworkManager from '@managers/network_manager';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import type {Post} from '@app/screens/home/apps/smart_notebook/smart_notebook_api';
+import type {Post} from '../../home/apps/smart_notebook/smart_notebook_api';
 
 type NoteEntry = {
     noteId: string;
