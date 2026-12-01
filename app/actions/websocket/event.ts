@@ -327,6 +327,16 @@ export async function handleWebSocketEvent(serverUrl: string, msg: WebSocketMess
             break;
         }
 
+        // Smart notebook /ask query result (fact-extractor plugin)
+        case 'custom_com.mattermost.fact-extractor_smart_notebook_query_result': {
+            const data = msg.data;
+            DeviceEventEmitter.emit('smart_notebook_query_result', {
+                query: data.query || '',
+                entities: data.entities || [],
+            });
+            break;
+        }
+
         // Burn on Read Events
         case WebsocketEvents.BOR_POST_REVEALED:
             handleBoRPostRevealedEvent(serverUrl, msg);

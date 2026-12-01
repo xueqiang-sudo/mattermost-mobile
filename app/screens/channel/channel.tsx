@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import React, {useCallback, useEffect, useState} from 'react';
-import {type LayoutChangeEvent, Platform, StyleSheet, View} from 'react-native';
+import {DeviceEventEmitter, type LayoutChangeEvent, Platform, StyleSheet, View} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {runOnJS, useSharedValue} from 'react-native-reanimated';
 import {type Edge, SafeAreaView} from 'react-native-safe-area-context';
@@ -102,6 +102,20 @@ const Channel = ({
     useEffect(() => {
         setSelectedNoteId(null);
     }, [channelId]);
+
+    // Smart notebook: listen for /ask query results via WebSocket
+    useEffect(() => {
+        if (!isSmartNotebook) return;
+        const handler = (data: {query: string; entities: Array<{uuid: string; name: string; summary: string}>}) => {
+            const title = `查询结果: ${data.query}`;
+            goToScreen(Screens.APPS_SMART_NOTEBOOK, title, {
+                channelId,
+                queryResults: {query: data.query, entities: data.entities},
+            });
+        };
+        const sub = DeviceEventEmitter.addListener('smart_notebook_query_result', handler);
+        return () => sub.remove();
+    }, [isSmartNotebook, channelId]);
 
     /** 与 channelId 同步即可；勿用「首帧 false + rAF 再 true」否则刚进频道会长时间只有顶栏、无消息区与输入栏 */
     const shouldRender = !switchingTeam && !switchingChannels && Boolean(channelId);

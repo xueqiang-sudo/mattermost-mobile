@@ -33,9 +33,10 @@ import {
 
 type Props = {
     channelId?: string;
+    queryResults?: {query: string; entities: GraphEntity[]};
 };
 
-const SmartNotebookScreen = ({channelId: _propChannelId}: Props) => {
+const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQueryResults}: Props) => {
     const intl = useIntl();
     const theme = useTheme();
     const serverUrl = useServerUrl();
@@ -208,8 +209,36 @@ const SmartNotebookScreen = ({channelId: _propChannelId}: Props) => {
     // ---- Render ----
     return (
         <SafeAreaView style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
+            {/* /ask query results banner */}
+            {initialQueryResults && (
+                <View style={style.queryBanner}>
+                    <View style={style.queryBannerHeader}>
+                        <Text style={style.queryBannerText} numberOfLines={1}>
+                            {intl.formatMessage(
+                                {id: 'smart_notebook.query_banner', defaultMessage: '找到 {count} 个相关主题'},
+                                {count: initialQueryResults.entities.length},
+                            )}
+                        </Text>
+                    </View>
+                </View>
+            )}
+
             {/* Topic list */}
-            {loading ? (
+            {initialQueryResults ? (
+                <FlatList
+                    data={initialQueryResults.entities}
+                    keyExtractor={topicKeyExtractor}
+                    contentContainerStyle={style.listContent}
+                    renderItem={renderTopicItem}
+                    ListEmptyComponent={
+                        <View style={style.emptyContainer}>
+                            <Text style={style.emptyText}>
+                                {intl.formatMessage({id: 'smart_notebook.no_query_results', defaultMessage: '未找到相关主题'})}
+                            </Text>
+                        </View>
+                    }
+                />
+            ) : loading ? (
                 <View style={style.loadingContainer}>
                     <ActivityIndicator size='large' color={theme.buttonBg}/>
                 </View>
@@ -326,6 +355,26 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
         color: changeOpacity(theme.centerChannelColor, 0.6),
         marginTop: 16,
     },
+
+    // ---- /ask query results banner ----
+    queryBanner: {
+        marginHorizontal: 16,
+        marginTop: 12,
+        marginBottom: 4,
+        padding: 12,
+        borderRadius: 10,
+        backgroundColor: changeOpacity(theme.buttonBg, 0.1),
+    },
+    queryBannerHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    queryBannerText: {
+        ...typography('Body', 75, 'SemiBold'),
+        color: theme.buttonBg,
+        flex: 1,
+    },
+
     listContent: {
         paddingHorizontal: 16,
         paddingTop: 8,
