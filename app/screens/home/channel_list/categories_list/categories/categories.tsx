@@ -16,6 +16,7 @@ import NetworkManager from '@managers/network_manager';
 import PerformanceMetricsManager from '@managers/performance_metrics_manager';
 import {fetchMyChannelsForTeam} from '@actions/remote/channel';
 import {fetchCategories} from '@actions/remote/category';
+import {fetchProfilesInGroupChannels} from '@actions/remote/user';
 import {addChannelToDefaultCategory} from '@actions/local/category';
 import {getChannelById} from '@queries/servers/channel';
 import DatabaseManager from '@database/manager';
@@ -127,10 +128,20 @@ const Categories = ({
                 // 1. 先同步服务端的频道和分类数据（必须在本地 upsert 之前）
                 // 因为后续的 addChannelToDefaultCategory 是纯本地操作，
                 // 如果之后再 fetchCategories，prune 逻辑会删掉我们刚加的 category_channel
-                await Promise.all([
+                const [channelResult] = await Promise.all([
                     fetchMyChannelsForTeam(serverUrl, currentTeamId),
                     fetchCategories(serverUrl, currentTeamId),
                 ]);
+
+                // 拉取 GM 频道全量成员写入 ChannelMembership 表
+                if (channelResult?.channels) {
+                    const gms = channelResult.channels.filter(
+                        (c: {type: string}) => c.type === 'G',
+                    );
+                    if (gms.length > 0) {
+                        fetchProfilesInGroupChannels(serverUrl, gms.map((c: {id: string}) => c.id), false).catch(() => {});
+                    }
+                }
 
                 // 2. 智能笔记本频道是用户级别的，同一个 channel_id 跨多个团队共享。
                 // 后端 ensure_smart_notebook_team 已经把它绑到用户所属的所有 team（channelteams 表），
