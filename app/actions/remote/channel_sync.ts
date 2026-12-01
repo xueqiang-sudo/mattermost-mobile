@@ -27,6 +27,7 @@ type SyncOptions = {
  * @param serverUrl 服务器地址
  */
 export async function startBackgroundSync(serverUrl: string): Promise<void> {
+    debugLog('[BgSync] startBackgroundSync called');
     logInfo('BackgroundSync: Starting background message sync');
 
     try {
@@ -36,8 +37,11 @@ export async function startBackgroundSync(serverUrl: string): Promise<void> {
         const myChannels = await queryMyChannels(database).fetch();
 
         if (!myChannels || myChannels.length === 0) {
+            debugLog('[BgSync] no myChannels, abort');
             return;
         }
+
+        debugLog('[BgSync] myChannels count:', myChannels.length);
 
         // 登录时拉取 GM 频道全部成员数据存入 ChannelMembership 表，
         // 确保转发页面等依赖 classifyChannel 的模块不会因缺数据而误分类。
