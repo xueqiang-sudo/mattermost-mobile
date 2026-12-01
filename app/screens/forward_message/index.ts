@@ -16,6 +16,7 @@ import {MM_TABLES} from '@constants/database';
 import {FAVORITES_CATEGORY} from '@constants/categories';
 import {General, Preferences} from '@constants';
 import {buildGmMemberMap} from '@utils/channel_classification';
+import {debugLog} from '@store/debug_log';
 
 import ForwardMessage from './forward_message';
 
@@ -193,9 +194,15 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
                 .query(Q.where('channel_id', Q.oneOf(gmIds)))
                 .observe()
                 .pipe(
-                    map((memberships) =>
-                        buildGmMemberMap(chs, memberships as unknown as ChannelMembershipModel[]),
-                    ),
+                    map((memberships) => {
+                        const gmMap = buildGmMemberMap(chs, memberships as unknown as ChannelMembershipModel[]);
+                        debugLog('[Forward][gmMap] emit:', {
+                            channelCount: chs.length,
+                            gmMembershipRows: memberships.length,
+                            mapSize: gmMap.size,
+                        });
+                        return gmMap;
+                    }),
                 );
         }),
     );

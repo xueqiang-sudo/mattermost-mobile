@@ -6,10 +6,14 @@
  * 类似微信的同步机制：基于本地已有数据，只加载新消息
  */
 
+import {Q} from '@nozbe/watermelondb';
+
 import {fetchPosts, fetchPostsSince} from '@actions/remote/post';
+import {fetchProfilesInGroupChannels} from '@actions/remote/user';
 import {queryMyChannels} from '@queries/servers/channel';
 import {getPostsForChannel} from '@queries/servers/post';
 import DatabaseManager from '@database/manager';
+import {debugLog} from '@store/debug_log';
 import {logInfo} from '@utils/log';
 
 type SyncOptions = {
@@ -33,6 +37,31 @@ export async function startBackgroundSync(serverUrl: string): Promise<void> {
 
         if (!myChannels || myChannels.length === 0) {
             return;
+        }
+
+        // 登录时拉取 GM 频道全部成员数据存入 ChannelMembership 表，
+        // 确保转发页面等依赖 classifyChannel 的模块不会因缺数据而误分类。
+        const allChannelIds = myChannels.map((c) => c.id);
+        const gmChannels = await database.get('Channel').query(
+            Q.where('id', Q.oneOf(allChannelIds)),
+            Q.where('type', 'G'),
+        ).fetch();
+        const gmIds = gmChannels.map((c: any) => c.id);
+
+        debugLog('[BgSync] GM channels to fetch:', gmIds.length, 'ids:', gmIds.map((id: string) => id.substring(0, 8)));
+
+        if (gmIds.length > 0) {
+            try {
+                const result = await fetchProfilesInGroupChannels(serverUrl, gmIds, false);
+                const totalMembers = (result.data || []).reduce((sum: number, d: any) => sum + (d.users?.length || 0), 0);
+                debugLog('[BgSync] fetchProfilesInGroupChannels done:', {
+                    channels: gmIds.length,
+                    totalMembers,
+                });
+            } catch (err: any) {
+                debugLog('[BgSync] fetchProfilesInGroupChannels failed:', err?.message || String(err));
+                // 不影响后续消息同步
+            }
         }
 
 
