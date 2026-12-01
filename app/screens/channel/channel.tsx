@@ -31,6 +31,7 @@ import {getChatListBackdropColor} from '@utils/theme';
 
 import ChannelPostList from './channel_post_list';
 import ChannelHeader from './header';
+import NotebookHeader from './notebook_header';
 import useGMasDMNotice from './use_gm_as_dm_notice';
 
 import type PreferenceModel from '@typings/database/models/servers/preference';
@@ -48,6 +49,7 @@ type ChannelProps = {
     dismissedGMasDMNotice: PreferenceModel[];
     currentUserId: string;
     channelType: ChannelType;
+    channelName?: string;
     hasGMasDMFeature: boolean;
     includeBookmarkBar?: boolean;
     includeChannelBanner: boolean;
@@ -77,6 +79,7 @@ const Channel = ({
     isTabletView,
     dismissedGMasDMNotice,
     channelType,
+    channelName,
     currentUserId,
     hasGMasDMFeature,
     includeBookmarkBar,
@@ -90,6 +93,15 @@ const Channel = ({
     const defaultHeight = useDefaultHeaderHeight();
     const [announcementBarHeight, setAnnouncementBarHeight] = useState(0);
     const [containerHeight, setContainerHeight] = useState(0);
+
+    // Smart notebook: note selection (aligned with webapp SmartNotebookChannel)
+    const isSmartNotebook = channelName?.startsWith('sn_');
+    const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+
+    // Reset note selection on channel change
+    useEffect(() => {
+        setSelectedNoteId(null);
+    }, [channelId]);
 
     /** 与 channelId 同步即可；勿用「首帧 false + rAF 再 true」否则刚进频道会长时间只有顶栏、无消息区与输入栏 */
     const shouldRender = !switchingTeam && !switchingChannels && Boolean(channelId);
@@ -178,6 +190,19 @@ const Channel = ({
                     shouldRenderChannelBanner={includeChannelBanner}
                     onAnnouncementBarHeightChange={setAnnouncementBarHeight}
                 />
+                {shouldRender && isSmartNotebook &&
+                    <NotebookHeader
+                        channelId={channelId}
+                        selectedNoteId={selectedNoteId}
+                        onSelectNote={setSelectedNoteId}
+                        onNewNote={() => setSelectedNoteId(null)}
+                        onDeleteNote={(deletedId) => {
+                            if (selectedNoteId === deletedId) {
+                                setSelectedNoteId(null);
+                            }
+                        }}
+                    />
+                }
                 {shouldRender &&
                 <ExtraKeyboardProvider>
                     <View style={[styles.messageArea, {marginTop, backgroundColor: getChatListBackdropColor(theme)}]}>
