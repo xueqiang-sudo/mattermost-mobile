@@ -4,7 +4,7 @@
 // Quick Note Detail Screen
 // 随手记编辑页：标题 + 内容，使用标准 Posts API + props.quick_note 标记
 
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
@@ -14,15 +14,14 @@ import {
     StyleSheet,
     Text,
     TextInput,
-    TouchableOpacity,
     View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {useNavigation} from '@react-navigation/native';
 
 import CompassIcon from '@components/compass_icon';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
-import {popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -42,6 +41,7 @@ const QuickNoteDetailScreen = ({postId, channelId, title: initialTitle, content:
     const intl = useIntl();
     const theme = useTheme();
     const serverUrl = useServerUrl();
+    const navigation = useNavigation();
     const style = getStyleSheet(theme);
 
     const isNew = postId === 'new';
@@ -50,7 +50,6 @@ const QuickNoteDetailScreen = ({postId, channelId, title: initialTitle, content:
     const [title, setTitle] = useState(initialTitle || '');
     const [content, setContent] = useState(initialContent || '');
     const [saving, setSaving] = useState(false);
-    const [dirty, setDirty] = useState(false);
 
     // ---- Save ----
     const handleSave = useCallback(async () => {
@@ -73,44 +72,35 @@ const QuickNoteDetailScreen = ({postId, channelId, title: initialTitle, content:
             }
 
             if (success) {
-                popTopScreen();
+                navigation.goBack();
             } else {
                 Alert.alert(
                     intl.formatMessage({id: 'quick_note.save_failed', defaultMessage: '保存失败'}),
                 );
             }
         } catch (err) {
-            // silently handle error
             Alert.alert(
                 intl.formatMessage({id: 'quick_note.save_failed', defaultMessage: '保存失败'}),
             );
         } finally {
             setSaving(false);
         }
-    }, [serverUrl, channelId, postId, title, content, isNew, intl]);
+    }, [serverUrl, channelId, postId, title, content, isNew, intl, navigation]);
 
-    // ---- Go back ----
-    const goBack = useCallback(() => {
-        if (dirty) {
-            Alert.alert(
-                intl.formatMessage({id: 'quick_note.unsaved_title', defaultMessage: '未保存的更改'}),
-                intl.formatMessage({id: 'quick_note.unsaved_message', defaultMessage: '是否放弃未保存的更改？'}),
-                [
-                    {
-                        text: intl.formatMessage({id: 'common.cancel', defaultMessage: '取消'}),
-                        style: 'cancel',
-                    },
-                    {
-                        text: intl.formatMessage({id: 'quick_note.discard', defaultMessage: '放弃'}),
-                        style: 'destructive',
-                        onPress: () => popTopScreen(),
-                    },
-                ],
-            );
-        } else {
-            popTopScreen();
-        }
-    }, [dirty, intl]);
+    // ---- Header save button ----
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            headerRight: () => (
+                <Text
+                    style={[style.saveBtn, saving && style.saveBtnDisabled]}
+                    onPress={saving ? undefined : handleSave}
+                    suppressHighlighting={true}
+                >
+                    {intl.formatMessage({id: 'quick_note.save', defaultMessage: '保存'})}
+                </Text>
+            ),
+        });
+    }, [navigation, style.saveBtn, style.saveBtnDisabled, saving, handleSave, intl]);
 
     return (
         <SafeAreaView style={[style.container, {backgroundColor: theme.centerChannelBg}]} edges={[]}>
@@ -128,10 +118,7 @@ const QuickNoteDetailScreen = ({postId, channelId, title: initialTitle, content:
                     <TextInput
                         style={style.titleInput}
                         value={title}
-                        onChangeText={(text: string) => {
-                            setTitle(text);
-                            setDirty(true);
-                        }}
+                        onChangeText={setTitle}
                         placeholder={intl.formatMessage({
                             id: 'quick_note.title_placeholder',
                             defaultMessage: '输入标题...',
@@ -149,10 +136,7 @@ const QuickNoteDetailScreen = ({postId, channelId, title: initialTitle, content:
                     <TextInput
                         style={style.contentInput}
                         value={content}
-                        onChangeText={(text: string) => {
-                            setContent(text);
-                            setDirty(true);
-                        }}
+                        onChangeText={setContent}
                         placeholder={intl.formatMessage({
                             id: 'quick_note.content_placeholder',
                             defaultMessage: '输入内容...',
@@ -175,27 +159,10 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
     container: {
         flex: 1,
     },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        backgroundColor: theme.sidebarBg,
-    },
-    headerBtn: {
-        padding: 8,
-        minWidth: 40,
-    },
-    headerTitle: {
-        ...typography('Heading', 200, 'SemiBold'),
-        color: theme.sidebarText,
-        flex: 1,
-        textAlign: 'center',
-    },
     saveBtn: {
         ...typography('Body', 100, 'SemiBold'),
-        color: theme.buttonColor,
-        textAlign: 'right',
+        color: theme.buttonBg,
+        paddingHorizontal: 8,
     },
     saveBtnDisabled: {
         opacity: 0.4,

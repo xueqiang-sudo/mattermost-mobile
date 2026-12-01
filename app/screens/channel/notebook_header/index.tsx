@@ -23,9 +23,12 @@ type NoteEntry = {
 type Props = {
     channelId: string;
     selectedNoteId: string | null;
+    isNewNote: boolean;
+    pendingNoteId: string | null;
     onSelectNote: (noteId: string | null) => void;
     onNewNote: () => void;
     onDeleteNote: (noteId: string) => void;
+    onNotesChange?: (hasNotes: boolean) => void;
 };
 
 const NOTE_PREVIEW_LENGTH = 15;
@@ -58,7 +61,7 @@ function formatNoteDate(timestamp: number, intl: ReturnType<typeof useIntl>): st
 
 // ---- Component ----
 
-const NotebookHeader = ({channelId, selectedNoteId, onSelectNote, onNewNote, onDeleteNote}: Props) => {
+const NotebookHeader = ({channelId, selectedNoteId, isNewNote, pendingNoteId, onSelectNote, onNewNote, onDeleteNote, onNotesChange}: Props) => {
     const intl = useIntl();
     const theme = useTheme();
     const serverUrl = useServerUrl();
@@ -119,8 +122,15 @@ const NotebookHeader = ({channelId, selectedNoteId, onSelectNote, onNewNote, onD
                 });
             }
         }
-        return Array.from(noteMap.values()).sort((a, b) => b.updatedAt - a.updatedAt);
-    }, [posts, intl]);
+        return Array.from(noteMap.values())
+            .filter((e) => !(isNewNote && pendingNoteId && pendingNoteId === e.noteId))
+            .sort((a, b) => b.updatedAt - a.updatedAt);
+    }, [posts, intl, isNewNote, pendingNoteId]);
+
+    // Report hasNotes to parent
+    useEffect(() => {
+        onNotesChange?.(notes.length > 0);
+    }, [notes.length, onNotesChange]);
 
     const handleDelete = useCallback(async (note: NoteEntry) => {
         setDeletingId(note.noteId);
@@ -177,6 +187,8 @@ const NotebookHeader = ({channelId, selectedNoteId, onSelectNote, onNewNote, onD
 
     const keyExtractor = useCallback((item: NoteEntry) => item.noteId, []);
 
+    const hasVisibleNotes = isNewNote || notes.length > 0;
+
     return (
         <View style={style.container}>
             {/* New note button */}
@@ -195,7 +207,7 @@ const NotebookHeader = ({channelId, selectedNoteId, onSelectNote, onNewNote, onD
                 <Text style={style.loadingText}>
                     {intl.formatMessage({id: 'notebook.loading', defaultMessage: '加载中...'})}
                 </Text>
-            ) : notes.length === 0 ? (
+            ) : !hasVisibleNotes ? (
                 <View style={style.emptyContainer}>
                     <Text style={style.emptyText}>
                         {intl.formatMessage({id: 'notebook.empty', defaultMessage: '暂无笔记，点击上方新建'})}
@@ -209,6 +221,13 @@ const NotebookHeader = ({channelId, selectedNoteId, onSelectNote, onNewNote, onD
                     horizontal={true}
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={style.noteListContent}
+                    ListHeaderComponent={isNewNote ? (
+                        <View style={style.newNotePill}>
+                            <Text style={style.newNotePillText}>
+                                {intl.formatMessage({id: 'notebook.empty_note', defaultMessage: '(空笔记)'})}
+                            </Text>
+                        </View>
+                    ) : null}
                 />
             )}
         </View>
@@ -234,6 +253,20 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
     },
     newNoteBtnText: {
         ...typography('Body', 75, 'SemiBold'),
+        color: theme.buttonBg,
+    },
+    newNotePill: {
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        marginRight: 8,
+        borderRadius: 12,
+        backgroundColor: changeOpacity(theme.buttonBg, 0.1),
+        minWidth: 100,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    newNotePillText: {
+        ...typography('Body', 75, 'Regular'),
         color: theme.buttonBg,
     },
     noteListContent: {
@@ -266,7 +299,7 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
         color: theme.buttonBg,
     },
     notePreview: {
-        ...typography('Body', 75, 'Medium'),
+        ...typography('Body', 75, 'Regular'),
         color: theme.centerChannelColor,
         marginTop: 1,
     },

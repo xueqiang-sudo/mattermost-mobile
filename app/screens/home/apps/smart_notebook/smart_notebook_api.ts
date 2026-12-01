@@ -385,6 +385,28 @@ export async function getGraphRelations(
     return pluginFetch(serverUrl, `/api/smart-notebook/graph-relations?${params}`, {method: 'get'});
 }
 
+// ── Notebook Select API (plugin) ──
+
+/**
+ * 通知服务器当前选中的笔记ID，服务器会为后续创建的帖子自动添加 notebook_note_id
+ * 对齐 webapp：POST /plugins/com.mattermost.fact-extractor/api/notebook/select
+ */
+export async function selectNote(
+    serverUrl: string,
+    noteId: string,
+    userId: string,
+): Promise<boolean> {
+    try {
+        await pluginFetch(serverUrl, '/api/notebook/select', {
+            method: 'post',
+            body: {noteId, userId},
+        });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 // ── Voice Transcription (Direct API) ──
 
 export async function transcribeAudio(

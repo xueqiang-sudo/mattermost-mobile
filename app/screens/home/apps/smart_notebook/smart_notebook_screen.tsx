@@ -61,12 +61,12 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
     const searchInputRef = useRef<TextInput>(null);
 
     // Search results (topic-only)
-    const searchResults = searchQuery.trim()
+    const searchResults = useMemo(() => searchQuery.trim()
         ? topics.filter(t =>
             t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
             (t.summary || '').toLowerCase().includes(searchQuery.toLowerCase()),
         )
-        : [];
+        : [], [searchQuery, topics]);
 
     // ---- Init: get userId ----
     useEffect(() => {
@@ -174,10 +174,10 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
     const topicKeyExtractor = useCallback((item: GraphEntity) => item.uuid, []);
 
     const topicListFooter = useMemo(() => loadingMore ? (
-        <View style={{paddingVertical: 16, alignItems: 'center'}}>
+        <View style={style.footerLoader}>
             <ActivityIndicator size='small' color={theme.buttonBg}/>
         </View>
-    ) : null, [loadingMore, theme]);
+    ) : null, [loadingMore, style.footerLoader, theme]);
 
     // ---- Render: loading / error ----
     if (initializing) {
@@ -376,12 +376,12 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
     },
 
     listContent: {
+        flexGrow: 1,
         paddingHorizontal: 16,
         paddingTop: 8,
         paddingBottom: 80,
     },
     emptyContainer: {
-        flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
         paddingTop: 64,
@@ -418,6 +418,11 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
         ...typography('Body', 75),
         color: changeOpacity(theme.centerChannelColor, 0.7),
         marginTop: 4,
+    },
+
+    footerLoader: {
+        paddingVertical: 16,
+        alignItems: 'center',
     },
 
     // ---- Bottom search bar ----

@@ -4,7 +4,7 @@
 // Smart Note Detail Screen
 // 对齐 webapp：简单的 Markdown 编辑器，使用标准 Posts API
 
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
@@ -15,10 +15,10 @@ import {
     StyleSheet,
     Text,
     TextInput,
-    TouchableOpacity,
     View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {useNavigation} from '@react-navigation/native';
 
 import CompassIcon from '@components/compass_icon';
 import {useServerUrl} from '@context/server';
@@ -70,6 +70,7 @@ const SmartNoteDetailScreen = ({postId, channelId, postTitle}: Props) => {
     const intl = useIntl();
     const theme = useTheme();
     const serverUrl = useServerUrl();
+    const navigation = useNavigation();
     const style = getStyleSheet(theme);
     const isNew = postId === 'new';
 
@@ -113,20 +114,20 @@ const SmartNoteDetailScreen = ({postId, channelId, postTitle}: Props) => {
         setSaving(true);
         try {
             if (isNew) {
-                // 创建新帖子
                 const newPost = await createPost(serverUrl, channelId, content.trim());
                 if (newPost) {
-                    popTopScreen();
+                    setDirty(false);
+                    navigation.goBack();
                 } else {
                     Alert.alert(
                         intl.formatMessage({id: 'smart_notebook.save_failed', defaultMessage: '保存失败'}),
                     );
                 }
             } else {
-                // 编辑帖子
                 const updated = await editPost(serverUrl, postId, content.trim());
                 if (updated) {
-                    popTopScreen();
+                    setDirty(false);
+                    navigation.goBack();
                 } else {
                     Alert.alert(
                         intl.formatMessage({id: 'smart_notebook.save_failed', defaultMessage: '保存失败'}),
@@ -134,43 +135,34 @@ const SmartNoteDetailScreen = ({postId, channelId, postTitle}: Props) => {
                 }
             }
         } catch (err) {
-            // silently handle error
             Alert.alert(
                 intl.formatMessage({id: 'smart_notebook.save_failed', defaultMessage: '保存失败'}),
             );
         } finally {
             setSaving(false);
         }
-    }, [serverUrl, channelId, postId, content, isNew, intl]);
+    }, [serverUrl, channelId, postId, content, isNew, intl, navigation]);
+
+    // ---- Header save button ----
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            headerRight: () => (
+                <Text
+                    style={[style.saveBtn, saving && style.saveBtnDisabled]}
+                    onPress={saving ? undefined : handleSave}
+                    suppressHighlighting={true}
+                >
+                    {intl.formatMessage({id: 'smart_notebook.save', defaultMessage: '保存'})}
+                </Text>
+            ),
+        });
+    }, [navigation, style.saveBtn, style.saveBtnDisabled, saving, handleSave, intl]);
 
     // ---- Content change ----
     const onContentChange = useCallback((text: string) => {
         setContent(text);
         setDirty(true);
     }, []);
-
-    // ---- Go back ----
-    const goBack = useCallback(() => {
-        if (dirty) {
-            Alert.alert(
-                intl.formatMessage({id: 'smart_notebook.unsaved_title', defaultMessage: '未保存的更改'}),
-                intl.formatMessage({id: 'smart_notebook.unsaved_message', defaultMessage: '是否放弃未保存的更改？'}),
-                [
-                    {
-                        text: intl.formatMessage({id: 'common.cancel', defaultMessage: '取消'}),
-                        style: 'cancel',
-                    },
-                    {
-                        text: intl.formatMessage({id: 'smart_notebook.discard', defaultMessage: '放弃'}),
-                        style: 'destructive',
-                        onPress: () => popTopScreen(),
-                    },
-                ],
-            );
-        } else {
-            popTopScreen();
-        }
-    }, [dirty, intl]);
 
     // ---- Render ----
     if (loading) {
@@ -241,27 +233,10 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
     container: {
         flex: 1,
     },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        backgroundColor: theme.sidebarBg,
-    },
-    headerBtn: {
-        padding: 8,
-        minWidth: 40,
-    },
-    headerTitle: {
-        ...typography('Heading', 200, 'SemiBold'),
-        color: theme.sidebarText,
-        flex: 1,
-        textAlign: 'center',
-    },
     saveBtn: {
         ...typography('Body', 100, 'SemiBold'),
-        color: theme.buttonColor,
-        textAlign: 'right',
+        color: theme.buttonBg,
+        paddingHorizontal: 8,
     },
     saveBtnDisabled: {
         opacity: 0.4,

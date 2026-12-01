@@ -116,32 +116,6 @@ const EntityDetailScreen = ({entityUuid, entityName, entitySummary, userId}: Pro
         });
     }, [userId]);
 
-    // Render relation item
-    const renderRelation = useCallback(({item}: {item: RelationWithTarget}) => (
-        <TouchableOpacity
-            style={style.relationCard}
-            onPress={() => handleRelationPress(item)}
-            activeOpacity={0.7}
-        >
-            <View style={style.relationHeader}>
-                <CompassIcon
-                    name={item.isSource ? 'arrow-right' : 'arrow-left'}
-                    size={16}
-                    color={theme.buttonBg}
-                />
-                <Text style={style.relationType}>{item.relation_type}</Text>
-            </View>
-            <Text style={style.relationEntityName} numberOfLines={1}>
-                {item.targetName}
-            </Text>
-            {item.summary ? (
-                <Text style={style.relationSummary} numberOfLines={2}>
-                    {item.summary}
-                </Text>
-            ) : null}
-        </TouchableOpacity>
-    ), [style, theme, handleRelationPress]);
-
     if (loading) {
         return (
             <SafeAreaView style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
@@ -180,9 +154,9 @@ const EntityDetailScreen = ({entityUuid, entityName, entitySummary, userId}: Pro
                 </View>
 
                 {relations.length > 0 ? (
-                    relations.map((rel, index) => (
+                    relations.map((rel) => (
                         <TouchableOpacity
-                            key={rel.uuid || index}
+                            key={rel.uuid || `${rel.source}_${rel.target}_${rel.relation_type}`}
                             style={style.relationCard}
                             onPress={() => handleRelationPress(rel)}
                             activeOpacity={0.7}

@@ -1,8 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import React, {useCallback, useEffect, useState} from 'react';
-import {DeviceEventEmitter, type LayoutChangeEvent, Platform, StyleSheet, View} from 'react-native';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {DeviceEventEmitter, type LayoutChangeEvent, Platform, StyleSheet, Text, View} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {runOnJS, useSharedValue} from 'react-native-reanimated';
 import {type Edge, SafeAreaView} from 'react-native-safe-area-context';
@@ -27,7 +27,10 @@ import {useTeamSwitch} from '@hooks/team_switch';
 import SecurityManager from '@managers/security_manager';
 import {popTopScreen} from '@screens/navigation';
 import EphemeralStore from '@store/ephemeral_store';
-import {getChatListBackdropColor} from '@utils/theme';
+import {changeOpacity, getChatListBackdropColor} from '@utils/theme';
+import {typography} from '@utils/typography';
+
+import {selectNote} from '../home/apps/smart_notebook/smart_notebook_api';
 
 import ChannelPostList from './channel_post_list';
 import ChannelHeader from './header';
@@ -87,6 +90,7 @@ const Channel = ({
     scheduledPostCount,
 }: ChannelProps) => {
     const theme = useTheme();
+    const serverUrl = useServerUrl();
     useGMasDMNotice(currentUserId, channelType, dismissedGMasDMNotice, hasGMasDMFeature);
     const switchingTeam = useTeamSwitch();
     const switchingChannels = useChannelSwitch();
@@ -97,10 +101,16 @@ const Channel = ({
     // Smart notebook: note selection (aligned with webapp SmartNotebookChannel)
     const isSmartNotebook = channelName?.startsWith('sn_');
     const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+    const [isNewNote, setIsNewNote] = useState(false);
+    const [hasNotebookNotes, setHasNotebookNotes] = useState(false);
+    const pendingNoteIdRef = useRef<string | null>(null);
 
     // Reset note selection on channel change
     useEffect(() => {
         setSelectedNoteId(null);
+        setIsNewNote(false);
+        setHasNotebookNotes(false);
+        pendingNoteIdRef.current = null;
     }, [channelId]);
 
     // Smart notebook: listen for /ask query results via WebSocket
@@ -116,6 +126,49 @@ const Channel = ({
         const sub = DeviceEventEmitter.addListener('smart_notebook_query_result', handler);
         return () => sub.remove();
     }, [isSmartNotebook, channelId]);
+
+    // Call selectNote API to notify server of current note
+    const callSelectNote = useCallback((noteId: string | null) => {
+        if (!isSmartNotebook || !currentUserId) return;
+        selectNote(serverUrl, noteId || '', currentUserId).catch(() => {});
+    }, [isSmartNotebook, currentUserId, serverUrl]);
+
+    const handleSelectNote = useCallback((noteId: string | null) => {
+        setSelectedNoteId(noteId);
+        setIsNewNote(false);
+        pendingNoteIdRef.current = null;
+        callSelectNote(noteId);
+    }, [callSelectNote]);
+
+    const handleNewNote = useCallback(() => {
+        const newId = `new_${Date.now()}`;
+        setIsNewNote(true);
+        setSelectedNoteId(null);
+        pendingNoteIdRef.current = newId;
+        callSelectNote(newId);
+        setHasNotebookNotes(true); // show PostDraft immediately
+    }, [callSelectNote]);
+
+    const handleDeleteNote = useCallback((deletedId: string) => {
+        if (selectedNoteId === deletedId) {
+            setSelectedNoteId(null);
+            callSelectNote(null);
+        }
+    }, [selectedNoteId, callSelectNote]);
+
+    const handleNotesChange = useCallback((hasNotes: boolean) => {
+        setHasNotebookNotes(hasNotes);
+        // Auto-switch from new-note to selected mode when first post of pending note appears
+        if (isNewNote && hasNotes && pendingNoteIdRef.current) {
+            setSelectedNoteId(pendingNoteIdRef.current);
+            setIsNewNote(false);
+            callSelectNote(pendingNoteIdRef.current);
+            pendingNoteIdRef.current = null;
+        }
+    }, [isNewNote, callSelectNote]);
+
+    // Smart notebook: show post draft only when notes exist or user is creating new one
+    const showNotebookDraft = !isSmartNotebook || isNewNote || hasNotebookNotes;
 
     /** 与 channelId 同步即可；勿用「首帧 false + rAF 再 true」否则刚进频道会长时间只有顶栏、无消息区与输入栏 */
     const shouldRender = !switchingTeam && !switchingChannels && Boolean(channelId);
@@ -142,8 +195,6 @@ const Channel = ({
                 runOnJS(handleBack)();
             }
         }) : undefined;
-
-    const serverUrl = useServerUrl();
 
     /** 消息区从顶栏+公告栏底部开始，避免绝对定位顶栏（zIndex 10）或公告栏遮住消息 */
     const marginTop = announcementBarHeight || defaultHeight;
@@ -208,13 +259,12 @@ const Channel = ({
                     <NotebookHeader
                         channelId={channelId}
                         selectedNoteId={selectedNoteId}
-                        onSelectNote={setSelectedNoteId}
-                        onNewNote={() => setSelectedNoteId(null)}
-                        onDeleteNote={(deletedId) => {
-                            if (selectedNoteId === deletedId) {
-                                setSelectedNoteId(null);
-                            }
-                        }}
+                        isNewNote={isNewNote}
+                        pendingNoteId={pendingNoteIdRef.current}
+                        onSelectNote={handleSelectNote}
+                        onNewNote={handleNewNote}
+                        onDeleteNote={handleDeleteNote}
+                        onNotesChange={handleNotesChange}
                     />
                 }
                 {shouldRender &&
@@ -232,14 +282,32 @@ const Channel = ({
                             <ScheduledPostIndicator scheduledPostCount={scheduledPostCount}/>
                         }
                     </>
-                    <PostDraft
-                        channelId={channelId}
-                        testID='channel.post_draft'
-                        containerHeight={containerHeight}
-                        isChannelScreen={true}
-                        canShowPostPriority={true}
-                        location={Screens.CHANNEL}
-                    />
+                    {isSmartNotebook && !showNotebookDraft ? (
+                        <View style={{
+                            paddingVertical: 16,
+                            paddingHorizontal: 16,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            borderTopWidth: StyleSheet.hairlineWidth,
+                            borderTopColor: changeOpacity(theme.centerChannelColor, 0.1),
+                        }}>
+                            <Text style={{
+                                ...typography('Body', 100),
+                                color: changeOpacity(theme.centerChannelColor, 0.4),
+                            }}>
+                                {'新建笔记后，才可以输入消息'}
+                            </Text>
+                        </View>
+                    ) : (
+                        <PostDraft
+                            channelId={channelId}
+                            testID='channel.post_draft'
+                            containerHeight={containerHeight}
+                            isChannelScreen={true}
+                            canShowPostPriority={true}
+                            location={Screens.CHANNEL}
+                        />
+                    )}
                 </ExtraKeyboardProvider>
                 }
                 {showFloatingCallContainer && shouldRender &&
