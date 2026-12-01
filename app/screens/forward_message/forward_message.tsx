@@ -39,13 +39,12 @@ type ForwardMessageProps = {
     channelId: string;
     message: string;
     fileIds?: string[];
-    channels?: ChannelModel[];
+    channelsWithGm?: [ChannelModel[], ReadonlyMap<string, string[]>];
     currentChannelId?: string;
     currentUserId?: string;
     currentUser?: UserModel | null;
     team?: TeamModel | null;
     teamMemberIds?: ReadonlySet<string>;
-    gmMemberIds?: ReadonlyMap<string, string[]>;
     botUserIds?: ReadonlySet<string>;
     favoritedChannelIds?: ReadonlySet<string>;
     hiddenChannelIds?: ReadonlySet<string>;
@@ -171,19 +170,21 @@ const ForwardMessage = ({
     channelId,
     message,
     fileIds,
-    channels,
+    channelsWithGm,
     currentChannelId,
     currentUserId,
     currentUser,
     team,
     teamMemberIds,
-    gmMemberIds,
     botUserIds,
     favoritedChannelIds,
     hiddenChannelIds,
     customCategories,
     gmUserProfiles,
 }: ForwardMessageProps) => {
+    // Destructure AFTER both values arrive together (avoid split-render gmMapSize=0)
+    const channels = channelsWithGm?.[0] ?? [];
+    const gmMemberIds = channelsWithGm?.[1] ?? new Map<string, string[]>();
     const intl = useIntl();
     const theme = useTheme();
     const styles = getStyleSheet(theme);
@@ -276,7 +277,7 @@ const ForwardMessage = ({
             }
         }
 
-        const gmMap = gmMemberIds || new Map<string, string[]>();
+        const gmMap = gmMemberIds;
         const curUserId = currentUserId || '';
         const tmIds = teamMemberIds || new Set<string>();
 
