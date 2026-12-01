@@ -256,16 +256,18 @@ const Channel = ({
                     onAnnouncementBarHeightChange={setAnnouncementBarHeight}
                 />
                 {shouldRender && isSmartNotebook &&
-                    <NotebookHeader
-                        channelId={channelId}
-                        selectedNoteId={selectedNoteId}
-                        isNewNote={isNewNote}
-                        pendingNoteId={pendingNoteIdRef.current}
-                        onSelectNote={handleSelectNote}
-                        onNewNote={handleNewNote}
-                        onDeleteNote={handleDeleteNote}
-                        onNotesChange={handleNotesChange}
-                    />
+                    <View style={{marginTop}}>
+                        <NotebookHeader
+                            channelId={channelId}
+                            selectedNoteId={selectedNoteId}
+                            isNewNote={isNewNote}
+                            pendingNoteId={pendingNoteIdRef.current}
+                            onSelectNote={handleSelectNote}
+                            onNewNote={handleNewNote}
+                            onDeleteNote={handleDeleteNote}
+                            onNotesChange={handleNotesChange}
+                        />
+                    </View>
                 }
                 {shouldRender &&
                 <ExtraKeyboardProvider>
