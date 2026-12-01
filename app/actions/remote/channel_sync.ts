@@ -31,7 +31,12 @@ export async function startBackgroundSync(serverUrl: string): Promise<void> {
     logInfo('BackgroundSync: Starting background message sync');
 
     try {
-        const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
+        const serverDb = DatabaseManager.serverDatabases[serverUrl];
+        if (!serverDb?.database) {
+            debugLog('[BgSync] no database yet, skip');
+            return;
+        }
+        const {database} = serverDb;
 
         // 获取用户加入的所有频道
         const myChannels = await queryMyChannels(database).fetch();
@@ -105,6 +110,7 @@ export async function startBackgroundSync(serverUrl: string): Promise<void> {
 
         logInfo('BackgroundSync: Background message sync completed');
     } catch (error) {
+        debugLog('[BgSync] failed:', String(error));
         logInfo(`BackgroundSync: Background sync failed: ${error}`);
         // 不抛出错误，避免影响用户体验
     }
