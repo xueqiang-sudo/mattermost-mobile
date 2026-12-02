@@ -283,7 +283,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     // ---- Render: sidebar drawer ----
     const renderDrawer = () => {
         if (segment === 0) {
-            // 普通会话 drawer: 日程 / AI待办 / 提醒
+            // 普通会话 drawer: 日程 / 待办
             return (
                 <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
                     <SafeAreaView style={style.drawerContent}>
@@ -292,10 +292,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                             <Text style={style.drawerItemText}>{'📅 ' + intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_TODOS, intl.formatMessage({id: 'ai_agent.todos', defaultMessage: '待办事项'}), {}); }}>
-                            <Text style={style.drawerItemText}>{'✅ ' + intl.formatMessage({id: 'ai_agent.ai_create_todo', defaultMessage: 'AI新建待办'})}</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity style={style.drawerItem} onPress={closeDrawer}>
-                            <Text style={style.drawerItemText}>{'🔔 ' + intl.formatMessage({id: 'ai_agent.reminders', defaultMessage: '提醒'})}</Text>
+                            <Text style={style.drawerItemText}>{'✅ ' + intl.formatMessage({id: 'ai_agent.todos', defaultMessage: '待办事项'})}</Text>
                         </TouchableOpacity>
                     </SafeAreaView>
                 </Animated.View>
