@@ -66,7 +66,7 @@ const AppsRepoScreen = () => {
     const items = [
         {
             key: 'knowledge_base',
-            icon: 'book-open-variant',
+            icon: 'book-open-outline',
             color: '#FF5722',
             title: intl.formatMessage({id: 'apps.knowledge_base', defaultMessage: '知识库'}),
             desc: intl.formatMessage({id: 'apps.knowledge_base_desc', defaultMessage: '浏览和管理团队知识文档'}),
@@ -74,7 +74,7 @@ const AppsRepoScreen = () => {
         },
         {
             key: 'cloud_drive',
-            icon: 'cloud-outline',
+            icon: 'folder-outline',
             color: '#2196F3',
             title: intl.formatMessage({id: 'apps.cloud_drive', defaultMessage: '云盘'}),
             desc: intl.formatMessage({id: 'apps.cloud_drive_desc', defaultMessage: '企业文件存储与共享'}),

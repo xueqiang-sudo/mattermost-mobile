@@ -127,7 +127,7 @@ const AppsScreen = ({currentUser, currentTeam, rnnHomeComponentId}: Props) => {
         },
         {
             key: 'stats',
-            icon: 'chart-box-outline',
+            icon: 'chart-line',
             labelId: 'apps.stats',
             defaultLabel: '统计日志',
             subtitle: {labelId: 'apps.stats_sub', defaultLabel: '邀请统计 · 调试日志'},

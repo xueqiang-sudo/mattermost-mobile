@@ -162,7 +162,7 @@ const MeScreen = ({currentUser}: Props) => {
     }, [intl]));
 
     const openSuppliers = usePreventDoubleTap(useCallback(() => {
-        const title = intl.formatMessage({id: 'me.my_suppliers', defaultMessage: '我的供应商'});
+        const title = intl.formatMessage({id: 'me.my_suppliers', defaultMessage: '供应商'});
         goToScreen(Screens.MY_SUPPLIERS, title, {});
     }, [intl]));
 
@@ -328,13 +328,13 @@ const MeScreen = ({currentUser}: Props) => {
                             testID='me.suppliers'
                         >
                             <CompassIcon
-                                name='truck-delivery-outline'
+                                name='store-outline'
                                 size={24}
                                 color={theme.centerChannelColor}
                                 style={styles.menuIcon}
                             />
                             <Text style={styles.menuLabel}>
-                                {intl.formatMessage({id: 'me.my_suppliers', defaultMessage: '我的供应商'})}
+                                {intl.formatMessage({id: 'me.my_suppliers', defaultMessage: '供应商'})}
                             </Text>
                             <CompassIcon
                                 name='chevron-right'

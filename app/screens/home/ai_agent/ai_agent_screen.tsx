@@ -406,14 +406,14 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
             <View style={style.contentArea}>
                 {segment === 0 ? (
                     botChannelId ? (
-                        <View style={style.channelContent}>
-                            <View style={{flex: 1}}>
-                                <ChannelPostList
-                                    channelId={botChannelId}
-                                    nativeID={botChannelId}
-                                />
-                            </View>
-                            <ExtraKeyboardProvider>
+                        <ExtraKeyboardProvider>
+                            <View style={style.channelContent}>
+                                <View style={{flex: 1}}>
+                                    <ChannelPostList
+                                        channelId={botChannelId}
+                                        nativeID={botChannelId}
+                                    />
+                                </View>
                                 <PostDraft
                                     channelId={botChannelId}
                                     containerHeight={containerHeight}
@@ -421,13 +421,14 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                                     canShowPostPriority={false}
                                     location={Screens.CHANNEL}
                                 />
-                            </ExtraKeyboardProvider>
-                        </View>
+                            </View>
+                        </ExtraKeyboardProvider>
                     ) : renderWelcome()
                 ) : (
                     // 笔记会话
                     snChannelId ? (
-                        <View style={style.channelContent}>
+                        <ExtraKeyboardProvider>
+                            <View style={style.channelContent}>
                             {/* Note title bar */}
                             {selectedNoteId && currentNote && (
                                 <View style={style.noteTitleBar}>
@@ -446,17 +447,16 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                                 />
                             </View>
                             {(selectedNoteId || isNewNote) ? (
-                                <ExtraKeyboardProvider>
-                                    <PostDraft
-                                        channelId={snChannelId}
-                                        containerHeight={containerHeight}
-                                        isChannelScreen={true}
-                                        canShowPostPriority={false}
-                                        location={Screens.CHANNEL}
-                                    />
-                                </ExtraKeyboardProvider>
+                                <PostDraft
+                                    channelId={snChannelId}
+                                    containerHeight={containerHeight}
+                                    isChannelScreen={true}
+                                    canShowPostPriority={false}
+                                    location={Screens.CHANNEL}
+                                />
                             ) : null}
                         </View>
+                    </ExtraKeyboardProvider>
                     ) : (
                         !hasNotebookNotes ? renderNotebookEmpty() : null
                     )

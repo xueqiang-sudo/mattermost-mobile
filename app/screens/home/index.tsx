@@ -197,6 +197,14 @@ export function HomeScreen(props: HomeProps) {
                             {() => <WorkspaceStack/>}
                         </Tab.Screen>
                         <Tab.Screen
+                            name={Screens.HOME_TAB_AI_AGENT}
+                            options={{tabBarButtonTestID: 'tab_bar.ai_agent.tab', freezeOnBlur: true, lazy: true}}
+                        >
+                            {() => (
+                                <AIAgentStack rnnHomeComponentId={props.componentId}/>
+                            )}
+                        </Tab.Screen>
+                        <Tab.Screen
                             name={Screens.HOME_TAB_APPS}
                             options={{tabBarButtonTestID: 'tab_bar.apps.tab', freezeOnBlur: true, lazy: true}}
                         >
@@ -209,14 +217,6 @@ export function HomeScreen(props: HomeProps) {
                             options={{tabBarButtonTestID: 'tab_bar.home.tab', freezeOnBlur: true}}
                         >
                             {() => <ChannelList {...props}/>}
-                        </Tab.Screen>
-                        <Tab.Screen
-                            name={Screens.HOME_TAB_AI_AGENT}
-                            options={{tabBarButtonTestID: 'tab_bar.ai_agent.tab', freezeOnBlur: true, lazy: true}}
-                        >
-                            {() => (
-                                <AIAgentStack rnnHomeComponentId={props.componentId}/>
-                            )}
                         </Tab.Screen>
                         <Tab.Screen
                             name={Screens.HOME_TAB_ME}

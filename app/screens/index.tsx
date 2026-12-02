@@ -85,7 +85,7 @@ Navigation.setLazyComponentRegistrator((screenName) => {
             screen = withServerDatabase(require('@screens/apps_form').default);
             break;
         case Screens.CONTACTS:
-            screen = withServerDatabase(require('@screens/home/contacts').default);
+            screen = withServerDatabase(require('@screens/home/contacts/contacts_wrapper').default);
             break;
         case Screens.WORKSPACE_TODOS:
             screen = withServerDatabase(require('@screens/home/workspace/todos_screen').default);
@@ -94,7 +94,7 @@ Navigation.setLazyComponentRegistrator((screenName) => {
             screen = withServerDatabase(require('@screens/home/workspace/schedules_screen').default);
             break;
         case Screens.MY_SUPPLIERS:
-            screen = withServerDatabase(require('@screens/home/apps/my_suppliers_screen').default);
+            screen = withServerDatabase(require('@screens/home/apps/my_suppliers_wrapper').default);
             break;
         case Screens.ACCOUNT_MODAL:
             screen = withServerDatabase(require('@screens/account_modal').default);
