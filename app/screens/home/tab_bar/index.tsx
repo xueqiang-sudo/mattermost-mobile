@@ -16,10 +16,10 @@ import {
     WECHAT_HOME_SECONDARY_TEXT_OPACITY,
 } from '@utils/theme';
 
-import Contacts from './contacts';
+import AIAgent from './ai_agent';
+import Apps from './apps';
 import Home from './home';
 import Me from './me';
-import Apps from './apps';
 import Workspace from './workspace';
 
 import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
@@ -51,16 +51,16 @@ const TabComponents: Record<string, any> = {
     [Screens.HOME_TAB_WORKSPACE]: Workspace,
     [Screens.HOME_TAB_APPS]: Apps,
     [Screens.HOME_TAB_CHAT]: Home,
-    [Screens.HOME_TAB_CONTACTS]: Contacts,
+    [Screens.HOME_TAB_AI_AGENT]: AIAgent,
     [Screens.HOME_TAB_ME]: Me,
 };
 
 const TAB_LABELS: Record<string, {id: string; defaultMessage: string}> = {
-    [Screens.HOME_TAB_WORKSPACE]: {id: 'tab_bar.workspace.label', defaultMessage: 'Workspace'},
-    [Screens.HOME_TAB_APPS]: {id: 'tab_bar.apps.label', defaultMessage: 'Apps'},
-    [Screens.HOME_TAB_CHAT]: {id: 'tab_bar.home.label', defaultMessage: 'Messages'},
-    [Screens.HOME_TAB_CONTACTS]: {id: 'tab_bar.contacts.label', defaultMessage: 'Contacts'},
-    [Screens.HOME_TAB_ME]: {id: 'tab_bar.me.label', defaultMessage: 'Me'},
+    [Screens.HOME_TAB_WORKSPACE]: {id: 'tab_bar.workspace.label', defaultMessage: '工作台'},
+    [Screens.HOME_TAB_APPS]: {id: 'tab_bar.apps.label', defaultMessage: '应用'},
+    [Screens.HOME_TAB_CHAT]: {id: 'tab_bar.home.label', defaultMessage: '消息'},
+    [Screens.HOME_TAB_AI_AGENT]: {id: 'tab_bar.ai_agent.label', defaultMessage: 'AI助手'},
+    [Screens.HOME_TAB_ME]: {id: 'tab_bar.me.label', defaultMessage: '我的'},
 };
 
 function TabBar({state, descriptors, navigation, theme}: BottomTabBarProps & {theme: Theme}) {

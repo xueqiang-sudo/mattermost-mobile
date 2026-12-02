@@ -30,8 +30,8 @@ import {logError} from '@utils/log';
 import {alertChannelArchived, alertChannelRemove} from '@utils/navigation';
 import {notificationError, type NotificationErrorType} from '@utils/notification';
 
+import AIAgentStack from './ai_agent';
 import ChannelList from './channel_list';
-import Contacts from './contacts';
 import TabBar from './tab_bar';
 import Me from './me';
 import AppsStack from './apps';
@@ -211,11 +211,11 @@ export function HomeScreen(props: HomeProps) {
                             {() => <ChannelList {...props}/>}
                         </Tab.Screen>
                         <Tab.Screen
-                            name={Screens.HOME_TAB_CONTACTS}
-                            options={{tabBarButtonTestID: 'tab_bar.contacts.tab', freezeOnBlur: true, lazy: true}}
+                            name={Screens.HOME_TAB_AI_AGENT}
+                            options={{tabBarButtonTestID: 'tab_bar.ai_agent.tab', freezeOnBlur: true, lazy: true}}
                         >
                             {() => (
-                                <Contacts rnnHomeComponentId={props.componentId}/>
+                                <AIAgentStack rnnHomeComponentId={props.componentId}/>
                             )}
                         </Tab.Screen>
                         <Tab.Screen

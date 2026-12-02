@@ -99,7 +99,7 @@ export const HOME = 'Home';
 export const HOME_TAB_CHAT = 'HomeTabChat';
 export const HOME_TAB_WORKSPACE = 'HomeTabWorkspace';
 export const HOME_TAB_APPS = 'HomeTabApps';
-export const HOME_TAB_CONTACTS = 'HomeTabContacts';
+export const HOME_TAB_AI_AGENT = 'HomeTabAIAgent';
 export const HOME_TAB_ME = 'HomeTabMe';
 export const APPS_HOME = 'AppsHome';
 export const APPS_MES = 'AppsMes';
@@ -298,7 +298,7 @@ export default {
     HOME,
     HOME_TAB_APPS,
     HOME_TAB_CHAT,
-    HOME_TAB_CONTACTS,
+    HOME_TAB_AI_AGENT,
     HOME_TAB_ME,
     HOME_TAB_WORKSPACE,
     APPS_HOME,
