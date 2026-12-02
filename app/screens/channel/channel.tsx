@@ -276,6 +276,8 @@ const Channel = ({
                             <ChannelPostList
                                 channelId={channelId}
                                 nativeID={channelId}
+                                selectedNoteId={selectedNoteId}
+                                isNewNote={isNewNote}
                             />
                         </View>
                     </View>

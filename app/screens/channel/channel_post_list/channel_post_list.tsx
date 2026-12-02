@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {type StyleProp, StyleSheet, type ViewStyle, DeviceEventEmitter} from 'react-native';
 import {type Edge, SafeAreaView} from 'react-native-safe-area-context';
 
@@ -32,6 +32,9 @@ type Props = {
     posts: PostModel[];
     shouldShowJoinLeaveMessages: boolean;
     unreadCount: number;
+    /** Smart notebook: filter posts by notebook_note_id */
+    selectedNoteId?: string | null;
+    isNewNote?: boolean;
 }
 
 const edges: Edge[] = [];
@@ -43,6 +46,7 @@ const styles = StyleSheet.create({
 const ChannelPostList = ({
     channelId, contentContainerStyle, isCRTEnabled,
     lastViewedAt, nativeID, posts, shouldShowJoinLeaveMessages, unreadCount,
+    selectedNoteId, isNewNote,
 }: Props) => {
     const appState = useAppState();
     const isTablet = useIsTablet();
@@ -182,6 +186,27 @@ const ChannelPostList = ({
         setSelectedPost(null);
     }, []);
 
+    // Smart notebook: filter posts by selected note_id
+    const filteredPosts = useMemo(() => {
+        if (!selectedNoteId && !isNewNote) {
+            return posts; // show all
+        }
+        return posts.filter((p: PostModel) => {
+            const props = p.props;
+            // Always show welcome posts
+            if (props?.welcome_post) {
+                return true;
+            }
+            if (selectedNoteId) {
+                // Only show posts matching the selected note_id
+                const noteId = props?.notebook_note_id as string | undefined;
+                return noteId === selectedNoteId;
+            }
+            // isNewNote mode: hide all normal posts (show empty channel)
+            return false;
+        });
+    }, [posts, selectedNoteId, isNewNote]);
+
     const intro = (<Intro channelId={channelId}/>);
 
     const postList = (
@@ -194,7 +219,7 @@ const ChannelPostList = ({
             location={Screens.CHANNEL}
             nativeID={nativeID}
             onEndReached={onEndReached}
-            posts={posts}
+            posts={filteredPosts}
             shouldShowJoinLeaveMessages={shouldShowJoinLeaveMessages}
             showMoreMessages={true}
             showNewMessageLine={false}
