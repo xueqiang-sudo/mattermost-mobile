@@ -136,11 +136,6 @@ const MySuppliersScreen = () => {
             >
                 {suppliers.length === 0 ? (
                     <View style={styles.emptyContainer}>
-                        <CompassIcon
-                            name='office-building'
-                            size={64}
-                            color={changeOpacity(theme.centerChannelColor, 0.24)}
-                        />
                         <Text style={styles.emptyText}>
                             {intl.formatMessage({
                                 id: 'apps.my_suppliers.empty',
@@ -165,7 +160,7 @@ const MySuppliersScreen = () => {
                             >
                                 <View style={styles.cardHeader}>
                                     <CompassIcon
-                                        name='office-building'
+                                        name='car-outline'
                                         size={24}
                                         color={theme.buttonBg}
                                     />

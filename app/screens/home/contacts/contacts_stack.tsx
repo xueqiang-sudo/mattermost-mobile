@@ -1,7 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
-// See LICENSE.txt for license information.
 
-import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
+import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import {createStackNavigator, type StackNavigationProp} from '@react-navigation/stack';
 import React, {createContext, useContext, useState, useCallback, useRef} from 'react';
 
@@ -14,7 +13,6 @@ import ContactsSearchScreen from './contacts_search';
 import {type ContactsStackParamList} from './contacts_stack_param_list';
 import ContactsDepartmentAddMembersScreen from './department_add_members';
 import ContactsDepartmentDetail from './department_detail';
-import ExternalContactsScreen from './external_contacts';
 import ContactsExternalAddScreen from './external_contacts_add';
 import ContactsInternalMemberAddScreen from './internal_member_add';
 
@@ -23,7 +21,6 @@ import type UserModel from '@typings/database/models/servers/user';
 
 const Stack = createStackNavigator<ContactsStackParamList>();
 
-/** 通讯录 Tab 所在 RNN Home 的 componentId；关管理弹窗等会触发 Home 的 componentWillAppear */
 export const ContactsRnnHomeComponentIdContext = createContext<string | undefined>(undefined);
 
 type ContactsStackProps = {
@@ -40,19 +37,6 @@ function DepartmentDetailWrapper({currentUserId}: {currentUserId?: string}) {
     const params = route.params;
     const [refreshKey, setRefreshKey] = useState(0);
     const isFirstFocus = useRef(true);
-
-    // 监听页面聚焦事件，添加成员返回后刷新数据
-    useFocusEffect(
-        useCallback(() => {
-            // 第一次聚焦时不刷新（初始加载）
-            if (isFirstFocus.current) {
-                isFirstFocus.current = false;
-                return;
-            }
-            // 后续聚焦时刷新数据（从添加成员页面返回）
-            setRefreshKey((prev) => prev + 1);
-        }, []),
-    );
 
     if (!params) {
         return null;
@@ -186,19 +170,8 @@ export function ContactsStack({currentUser, currentTeam, isEnterpriseManager, rn
                         />
                     )}
                 </Stack.Screen>
-                <Stack.Screen name={Screens.CONTACTS_DEPARTMENT_DETAIL} options={{headerShown: false}}>
-                    {() => <DepartmentDetailWrapper currentUserId={currentUser?.id}/>}
-                </Stack.Screen>
                 <Stack.Screen name={Screens.CONTACTS_SEARCH} options={{headerShown: false}}>
                     {() => <ContactsSearchWrapper currentUserId={currentUser?.id}/>}
-                </Stack.Screen>
-                <Stack.Screen name={Screens.CONTACTS_EXTERNAL} options={{headerShown: false}}>
-                    {() => (
-                        <ExternalContactsScreen
-                            currentUser={currentUser}
-                            currentTeam={currentTeam}
-                        />
-                    )}
                 </Stack.Screen>
                 <Stack.Screen name={Screens.CONTACTS_EXTERNAL_ADD} component={ContactsExternalAddScreen} options={{headerShown: false}}/>
                 <Stack.Screen name={Screens.INTERNAL_MEMBER_ADD} options={{headerShown: false}}>

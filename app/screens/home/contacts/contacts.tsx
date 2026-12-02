@@ -1,8 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {useIsFocused, useNavigation} from '@react-navigation/native';
-import {type StackNavigationProp} from '@react-navigation/stack';
+import {useIsFocused} from '@react-navigation/native';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Freeze} from 'react-freeze';
 import {useIntl} from 'react-intl';
@@ -11,6 +10,7 @@ import Animated, {useAnimatedStyle, withTiming} from 'react-native-reanimated';
 import {type Edge, SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {fetchTeamById} from '@actions/remote/team';
+import {goToScreen} from '@screens/navigation';
 import CompassIcon from '@components/compass_icon';
 import {Events, Screens} from '@constants';
 import {useServerUrl} from '@context/server';
@@ -173,23 +173,28 @@ const ContactsScreen = ({currentUser, currentTeam, isEnterpriseManager, rnnHomeC
     }, []);
 
     const handleExternalContacts = usePreventDoubleTap(useCallback(() => {
-        navigation.navigate(Screens.CONTACTS_EXTERNAL);
-    }, [navigation]));
+        goToScreen(Screens.CONTACTS_EXTERNAL, intl.formatMessage({id: 'contacts.external', defaultMessage: '外部联系人'}), {});
+    }, [intl]));
 
     const handleEnterpriseContacts = usePreventDoubleTap(useCallback(() => {
         const breadcrumb = [
             intl.formatMessage({id: 'contacts.enterprise', defaultMessage: 'Enterprise Contacts'}),
         ];
-        navigation.navigate(Screens.CONTACTS_DEPARTMENT_DETAIL, {
-            departmentId: null,
-            departmentName: intl.formatMessage({id: 'contacts.enterprise', defaultMessage: 'Enterprise Contacts'}),
-            breadcrumb,
-            companyId: currentTeamId ?? '',
-            companyName,
-            ownerId,
-            currentUserId: resolvedCurrentUserId,
-        });
-    }, [companyName, intl, currentTeamId, navigation, ownerId, resolvedCurrentUserId]));
+        goToScreen(
+            Screens.CONTACTS_DEPARTMENT_DETAIL,
+            companyName || intl.formatMessage({id: 'contacts.enterprise', defaultMessage: 'Enterprise Contacts'}),
+            {
+                departmentId: null,
+                departmentName: intl.formatMessage({id: 'contacts.enterprise', defaultMessage: 'Enterprise Contacts'}),
+                breadcrumb,
+                companyId: currentTeamId ?? '',
+                ownerId,
+                currentUserId: resolvedCurrentUserId,
+                managerIds: ownerId ? [ownerId] : undefined,
+                initialManageMode: undefined,
+            },
+        );
+    }, [companyName, intl, currentTeamId, ownerId, resolvedCurrentUserId]));
 
     const animated = useAnimatedStyle(() => ({
         opacity: withTiming(1, {duration: 150}),

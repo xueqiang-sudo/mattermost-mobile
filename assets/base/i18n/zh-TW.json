@@ -70,6 +70,8 @@
   "ai_agent.yesterday": "昨天",
   "ai_agent.note_meta": "{count}條訊息",
   "notebook.empty_note": "(空筆記)",
+  "notebook.delete_title": "刪除筆記",
+  "notebook.delete_message": "確定刪除這條筆記？筆記下的所有訊息都會被刪除。",
   "ai_agent.welcome": "你好，我是 AI 助手",
   "ai_agent.tab_assistant": "我的助手",
   "ai_agent.tab_notebook": "智能筆記",

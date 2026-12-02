@@ -69,6 +69,8 @@
   "ai_agent.yesterday": "昨天",
   "ai_agent.note_meta": "{count}条消息",
   "notebook.empty_note": "(空笔记)",
+  "notebook.delete_title": "删除笔记",
+  "notebook.delete_message": "确定删除这条笔记？笔记下的所有消息都会被删除。",
   "ai_agent.welcome": "你好，我是 AI 助手",
   "ai_agent.tab_assistant": "我的助手",
   "ai_agent.tab_notebook": "智能笔记",

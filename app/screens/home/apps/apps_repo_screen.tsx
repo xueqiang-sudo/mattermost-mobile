@@ -66,7 +66,7 @@ const AppsRepoScreen = () => {
     const items = [
         {
             key: 'knowledge_base',
-            icon: 'file-document-outline',
+            icon: 'notebook-outline',
             color: '#FF5722',
             title: intl.formatMessage({id: 'apps.knowledge_base', defaultMessage: '知识库'}),
             desc: intl.formatMessage({id: 'apps.knowledge_base_desc', defaultMessage: '浏览和管理团队知识文档'}),

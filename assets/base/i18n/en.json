@@ -3054,6 +3054,8 @@
   "ai_agent.yesterday": "Yesterday",
   "ai_agent.note_meta": "{count} messages",
   "notebook.empty_note": "(Empty note)",
+  "notebook.delete_title": "Delete Note",
+  "notebook.delete_message": "Delete this note? All messages in this note will be deleted.",
   "ai_agent.welcome": "Hello, I am AI Assistant",
   "ai_agent.tab_assistant": "Assistant",
   "ai_agent.tab_notebook": "Smart Notes",

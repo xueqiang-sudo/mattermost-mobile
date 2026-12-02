@@ -7,7 +7,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {BackHandler, DeviceEventEmitter, StyleSheet, Text, TouchableOpacity, ToastAndroid, View} from 'react-native';
 import Animated, {useAnimatedStyle, withTiming} from 'react-native-reanimated';
-import {type Edge, SafeAreaView} from 'react-native-safe-area-context';
+import {type Edge, SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {retryInitialTeamAndChannel} from '@actions/remote/retry';
 import {refetchCurrentUser} from '@actions/remote/user';
@@ -105,6 +105,7 @@ let hasRendered = false;
 
 const ChannelListScreen = (props: ChannelProps) => {
     const theme = useTheme();
+    const insets = useSafeAreaInsets();
     const [activeTab, setActiveTab] = useState<'channels' | 'todos'>('channels');
 
     // const managedConfig = useManagedConfig<ManagedConfig>();
@@ -300,7 +301,8 @@ const ChannelListScreen = (props: ChannelProps) => {
             <View style={{
                 flexDirection: 'row',
                 paddingHorizontal: 16,
-                paddingVertical: 8,
+                paddingTop: insets.top + 8,
+                paddingBottom: 6,
                 backgroundColor: getChatListBackdropColor(theme),
                 gap: 8,
             }}>

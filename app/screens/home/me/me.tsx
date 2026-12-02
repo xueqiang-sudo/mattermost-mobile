@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {useCallback, useMemo} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Freeze} from 'react-freeze';
 import {Alert} from 'react-native';
 import {useIntl} from 'react-intl';
@@ -19,6 +19,7 @@ import {useTheme} from '@context/theme';
 import {usePreventDoubleTap} from '@hooks/utils';
 import {alertServerLogout} from '@utils/server';
 import {goToScreen} from '@screens/navigation';
+import {checkErpSuppliers} from '../apps/api';
 import {changeOpacity, getChatListBackdropColor, makeStyleSheetFromTheme} from '@utils/theme';
 import {useDefaultHeaderHeight} from '@hooks/header';
 import {typography} from '@utils/typography';
@@ -120,6 +121,13 @@ const MeScreen = ({currentUser}: Props) => {
     const locale = useUserLocale();
     const isFocused = useIsFocused();
     const styles = getStyleSheet(theme);
+    const [hasSuppliers, setHasSuppliers] = useState(false);
+
+    useEffect(() => {
+        if (serverUrl) {
+            checkErpSuppliers(serverUrl).then(setHasSuppliers).catch(() => setHasSuppliers(false));
+        }
+    }, [serverUrl]);
 
     const fullName = useMemo(() => {
         if (!currentUser) {
@@ -158,7 +166,7 @@ const MeScreen = ({currentUser}: Props) => {
 
     const openContacts = usePreventDoubleTap(useCallback(() => {
         const title = intl.formatMessage({id: 'me.contacts', defaultMessage: '通讯录'});
-        goToScreen(Screens.CONTACTS, title, {});
+        goToScreen(Screens.CONTACTS, title, {}, {topBar: {visible: false}});
     }, [intl]));
 
     const openSuppliers = usePreventDoubleTap(useCallback(() => {
@@ -320,28 +328,32 @@ const MeScreen = ({currentUser}: Props) => {
                                 style={styles.menuChevron}
                             />
                         </TouchableOpacity>
-                        <View style={styles.divider}/>
-                        <TouchableOpacity
-                            style={styles.menuItem}
-                            onPress={openSuppliers}
-                            activeOpacity={0.7}
-                            testID='me.suppliers'
-                        >
-                            <CompassIcon
-                                name='office-building'
-                                size={24}
-                                color={theme.centerChannelColor}
-                                style={styles.menuIcon}
-                            />
-                            <Text style={styles.menuLabel}>
-                                {intl.formatMessage({id: 'me.my_suppliers', defaultMessage: '供应商'})}
-                            </Text>
-                            <CompassIcon
-                                name='chevron-right'
-                                size={20}
-                                style={styles.menuChevron}
-                            />
-                        </TouchableOpacity>
+                        {hasSuppliers && (
+                        <>
+                            <View style={styles.divider}/>
+                            <TouchableOpacity
+                                style={styles.menuItem}
+                                onPress={openSuppliers}
+                                activeOpacity={0.7}
+                                testID='me.suppliers'
+                            >
+                                <CompassIcon
+                                    name='car-outline'
+                                    size={24}
+                                    color={theme.centerChannelColor}
+                                    style={styles.menuIcon}
+                                />
+                                <Text style={styles.menuLabel}>
+                                    {intl.formatMessage({id: 'me.my_suppliers', defaultMessage: '供应商'})}
+                                </Text>
+                                <CompassIcon
+                                    name='chevron-right'
+                                    size={20}
+                                    style={styles.menuChevron}
+                                />
+                            </TouchableOpacity>
+                        </>
+                    )}
                         <View style={styles.divider}/>
                         <TouchableOpacity
                             style={styles.menuItem}
