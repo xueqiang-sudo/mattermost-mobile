@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 
-// AI Agent Screen — 豆包风格 AI 助手主页面
-// [普通会话] botgm_ 频道对话 | [笔记会话] sn_ 频道笔记本
+// AI Agent Screen — 豆包风格
+// 动态 Tab: [我的助手] [智能笔记] [+ERP]
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
@@ -43,6 +43,7 @@ import {
     selectNote,
     type Post,
 } from '../apps/smart_notebook/smart_notebook_api';
+import {checkErpSuppliers, getDashboardAccess, type DashboardAccess} from '../apps/api';
 
 // ---- Types ----
 
@@ -52,6 +53,8 @@ type NoteEntry = {
     postCount: number;
     updatedAt: number;
 };
+
+type TabKey = 'assistant' | 'notebook' | 'erp';
 
 type Props = {
     rnnHomeComponentId?: string;
@@ -89,16 +92,25 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     const serverUrl = useServerUrl();
     const style = getStyleSheet(theme);
 
-    // Segment: 0 = 普通会话, 1 = 笔记会话
-    const [segment, setSegment] = useState<0 | 1>(0);
+    // Tab state
+    const [activeTab, setActiveTab] = useState<TabKey>('assistant');
 
-    // Bot channel
-    const [botChannelId, setBotChannelId] = useState<string>('');
-    const [botLoading, setBotLoading] = useState(true);
+    // User type: erp_team | erp_client | normal
+    const [userType, setUserType] = useState<'erp_team' | 'erp_client' | 'normal'>('normal');
+    const [initLoading, setInitLoading] = useState(true);
 
-    // Notebook channel & state
-    const [snChannelId, setSnChannelId] = useState<string>('');
-    const [notebookLoading, setNotebookLoading] = useState(true);
+    // Default bot (我的助手)
+    const [botChannelId, setBotChannelId] = useState('');
+    const [hasDefaultBot, setHasDefaultBot] = useState(false);
+
+    // ERP bots
+    const [erpBots, setErpBots] = useState<any[]>([]);
+    const [selectedErpBotIndex, setSelectedErpBotIndex] = useState(0);
+    const [erpBotChannelId, setErpBotChannelId] = useState('');
+    const [showErpDropdown, setShowErpDropdown] = useState(false);
+
+    // Notebook
+    const [snChannelId, setSnChannelId] = useState('');
     const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
     const [isNewNote, setIsNewNote] = useState(false);
     const [hasNotebookNotes, setHasNotebookNotes] = useState(false);
@@ -111,30 +123,63 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     const drawerAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
     const overlayAnim = useRef(new Animated.Value(0)).current;
 
-    // Container height for PostDraft
-    const [containerHeight, setContainerHeight] = useState(0);
-
-    // ---- Init: user, bot channel, sn channel ----
+    // ---- Init ----
     useEffect(() => {
         const init = async () => {
             const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
             const uid = await getCurrentUserId(database);
             setUserId(uid);
 
-            // Get bot channel
+            const teamId = await getCurrentTeamId(database);
+            if (!teamId) { setInitLoading(false); return; }
+
+            // Determine user type
+            let type: 'erp_team' | 'erp_client' | 'normal' = 'normal';
+            let dashboardAccess: DashboardAccess | null = null;
             try {
-                const teamId = await getCurrentTeamId(database);
-                const client = NetworkManager.getClient(serverUrl);
-                const users = await client.getProfilesInTeam(teamId, 0, 200);
-                const bots = (users || []).filter((u: any) => u.is_bot && !u.delete_at);
-                if (bots.length > 0) {
-                    const result = await openDirectChannelWithBot(serverUrl, bots[0].id, teamId);
-                    if (result.data?.id) {
-                        setBotChannelId(result.data.id);
-                    }
+                dashboardAccess = await getDashboardAccess(serverUrl, teamId);
+                if (dashboardAccess?.erp_address) {
+                    type = 'erp_team';
                 }
             } catch { /* ignore */ }
-            setBotLoading(false);
+
+            // Check suppliers (ERP client)
+            let hasSuppliers = false;
+            try {
+                hasSuppliers = await checkErpSuppliers(serverUrl);
+            } catch { /* ignore */ }
+
+            if (type !== 'erp_team' && hasSuppliers) {
+                type = 'erp_client';
+            }
+            setUserType(type);
+
+            // Fetch bots
+            const client = NetworkManager.getClient(serverUrl);
+            const users = await client.getProfilesInTeam(teamId, 0, 200);
+            const allBots = (users || []).filter((u: any) => u.is_bot && !u.delete_at);
+
+            if (allBots.length > 0) {
+                // Default bot = first bot
+                const defaultResult = await openDirectChannelWithBot(serverUrl, allBots[0].id, teamId);
+                if (defaultResult.data?.id) {
+                    setBotChannelId(defaultResult.data.id);
+                    setHasDefaultBot(true);
+                }
+
+                // ERP clients: remaining bots are ERP bots
+                if (type === 'erp_client' && allBots.length > 1) {
+                    setErpBots(allBots.slice(1));
+                    const firstErpResult = await openDirectChannelWithBot(serverUrl, allBots[1].id, teamId);
+                    if (firstErpResult.data?.id) {
+                        setErpBotChannelId(firstErpResult.data.id);
+                    }
+                } else if (type === 'erp_client' && allBots.length === 1) {
+                    // One supplier, use the same bot as ERP
+                    setErpBots(allBots);
+                    setErpBotChannelId(defaultResult.data?.id || '');
+                }
+            }
 
             // Get/create sn channel
             try {
@@ -144,7 +189,8 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                 );
                 if (sn?.id) setSnChannelId(sn.id);
             } catch { /* ignore */ }
-            setNotebookLoading(false);
+
+            setInitLoading(false);
         };
         init();
     }, [serverUrl, intl]);
@@ -178,23 +224,21 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
             const hasNotes = entries.length > 0;
             setHasNotebookNotes(hasNotes);
 
-            // Auto-select first note in notebook mode
-            if (segment === 1 && !selectedNoteId && !isNewNote && hasNotes) {
+            if (activeTab === 'notebook' && !selectedNoteId && !isNewNote && hasNotes) {
                 setSelectedNoteId(entries[0].noteId);
             }
         } catch { /* ignore */ }
-    }, [serverUrl, snChannelId, segment, selectedNoteId, isNewNote, intl]);
+    }, [serverUrl, snChannelId, activeTab, selectedNoteId, isNewNote, intl]);
 
     useEffect(() => {
         if (snChannelId) loadNotes();
     }, [snChannelId]);
 
-    // Reload notes when switching to notebook segment
     useEffect(() => {
-        if (segment === 1 && snChannelId) loadNotes();
-    }, [segment]);
+        if (activeTab === 'notebook' && snChannelId) loadNotes();
+    }, [activeTab]);
 
-    // ---- Notebook: select / new / delete note ----
+    // ---- Notebook: select / new ----
     const callSelectNote = useCallback((noteId: string | null) => {
         if (!userId) return;
         selectNote(serverUrl, noteId || '', userId).catch(() => {});
@@ -216,8 +260,24 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         callSelectNote(newId);
         setHasNotebookNotes(true);
         setDrawerOpen(false);
-        loadNotes(); // trigger note polling
+        loadNotes();
     }, [callSelectNote, loadNotes]);
+
+    // ---- ERP bot switch ----
+    const handleErpBotSelect = useCallback(async (index: number) => {
+        setSelectedErpBotIndex(index);
+        setShowErpDropdown(false);
+        const bot = erpBots[index];
+        if (!bot) return;
+        try {
+            const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
+            const teamId = await getCurrentTeamId(database);
+            const result = await openDirectChannelWithBot(serverUrl, bot.id, teamId);
+            if (result.data?.id) {
+                setErpBotChannelId(result.data.id);
+            }
+        } catch { /* ignore */ }
+    }, [erpBots, serverUrl]);
 
     // ---- Drawer animation ----
     const openDrawer = useCallback(() => {
@@ -235,11 +295,38 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         ]).start(() => setDrawerOpen(false));
     }, [drawerAnim, overlayAnim]);
 
-    // ---- Render: suggestions (普通会话 welcome state) ----
+    // ---- Tabs ----
+    const tabs = useMemo(() => {
+        const t: {key: TabKey; labelId: string; defaultMessage: string}[] = [
+            {key: 'assistant', labelId: 'ai_agent.tab_assistant', defaultMessage: '我的助手'},
+            {key: 'notebook', labelId: 'ai_agent.tab_notebook', defaultMessage: '智能笔记'},
+        ];
+        if (userType === 'erp_client' && erpBots.length > 0) {
+            t.push({key: 'erp', labelId: 'ai_agent.tab_erp', defaultMessage: 'ERP'});
+        }
+        return t;
+    }, [userType, erpBots]);
+
+    // ---- Welcome message ----
+    const assistantWelcomeDesc = useMemo(() => {
+        if (userType === 'erp_team') {
+            return intl.formatMessage({id: 'ai_agent.welcome_erp_team', defaultMessage: '我可以帮你安排日程、管理待办、查询知识库、处理订单、查看库存和价格。'});
+        }
+        if (userType === 'erp_client') {
+            return intl.formatMessage({id: 'ai_agent.welcome_erp_client', defaultMessage: '我可以帮你安排日程、管理待办、查询知识库。需要查订单/库存/价格？请切换到 ERP Tab。'});
+        }
+        return intl.formatMessage({id: 'ai_agent.welcome_normal', defaultMessage: '我可以帮你安排日程、管理待办、查询知识库。'});
+    }, [userType, intl]);
+
+    const erpWelcomeDesc = useMemo(() => intl.formatMessage(
+        {id: 'ai_agent.welcome_erp', defaultMessage: '你好，能帮你查询订单、库存、价格。发送消息即可查询。'},
+    ), [intl]);
+
     const suggestionKeys = ['ai_agent.suggestion_1', 'ai_agent.suggestion_2', 'ai_agent.suggestion_3'];
     const suggestionIcons = ['📝', '📊', '📅'];
 
-    const renderWelcome = () => (
+    // ---- Render: assistant welcome ----
+    const renderAssistantWelcome = () => (
         <View style={style.welcomeContainer}>
             <View style={style.avatarWrap}>
                 <CompassIcon name='robot-happy' size={48} color={theme.buttonBg}/>
@@ -247,8 +334,8 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
             <Text style={style.welcomeTitle}>
                 {intl.formatMessage({id: 'ai_agent.welcome', defaultMessage: '你好，我是 AI 助手'})}
             </Text>
-            <Text style={style.welcomeSubtitle}>
-                {intl.formatMessage({id: 'ai_agent.welcome_sub', defaultMessage: '有什么可以帮助你的吗？'})}
+            <Text style={style.welcomeDesc}>
+                {assistantWelcomeDesc}
             </Text>
             {suggestionKeys.map((key, idx) => (
                 <TouchableOpacity key={key} style={style.suggestionCard} activeOpacity={0.7}>
@@ -260,11 +347,26 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         </View>
     );
 
+    // ---- Render: ERP welcome ----
+    const renderErpWelcome = () => (
+        <View style={style.welcomeContainer}>
+            <View style={[style.avatarWrap, {backgroundColor: changeOpacity('#FF9800', 0.1)}]}>
+                <CompassIcon name='domain' size={48} color='#FF9800'/>
+            </View>
+            <Text style={style.welcomeTitle}>
+                {erpBots.length > 0 ? (erpBots[selectedErpBotIndex]?.nickname || erpBots[selectedErpBotIndex]?.username || 'ERP') : 'ERP'}
+            </Text>
+            <Text style={style.welcomeDesc}>
+                {erpWelcomeDesc}
+            </Text>
+        </View>
+    );
+
     // ---- Render: notebook empty ----
     const renderNotebookEmpty = () => (
         <View style={style.welcomeContainer}>
             <View style={style.avatarWrap}>
-                <CompassIcon name='book-open-variant' size={48} color={changeOpacity(theme.centerChannelColor, 0.3)}/>
+                <CompassIcon name='book-open-outline' size={48} color={changeOpacity(theme.centerChannelColor, 0.3)}/>
             </View>
             <Text style={style.welcomeTitle}>
                 {intl.formatMessage({id: 'ai_agent.no_notes', defaultMessage: '还没有笔记'})}
@@ -275,16 +377,10 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         </View>
     );
 
-    // ---- Render: notebook selected ----
-    const currentNote = useMemo(() => {
-        if (!selectedNoteId) return null;
-        return notes.find((n) => n.noteId === selectedNoteId) || null;
-    }, [selectedNoteId, notes]);
-
-    // ---- Render: sidebar drawer ----
+    // ---- Render: drawer ----
     const renderDrawer = () => {
-        if (segment === 0) {
-            // 普通会话 drawer: 日程 / 待办
+        // 助手 tab: 日程安排 + 待办事项
+        if (activeTab !== 'notebook') {
             return (
                 <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
                     <SafeAreaView style={style.drawerContent}>
@@ -300,7 +396,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
             );
         }
 
-        // 笔记会话 drawer: 新建笔记 + 笔记列表 + 智能笔记入口
+        // 智能笔记 tab: 新建笔记 + 笔记列表 + 智能笔记入口
         return (
             <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
                 <SafeAreaView style={style.drawerContent}>
@@ -342,12 +438,13 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         );
     };
 
-    // ---- Effective channel ID for current segment ----
-    const effectiveChannelId = segment === 0 ? botChannelId : snChannelId;
-    const showContent = segment === 0 ? !botLoading && botChannelId : !notebookLoading && snChannelId;
-    const loading = segment === 0 ? botLoading : notebookLoading;
+    // ---- Effective channel ----
+    const currentNote = useMemo(() => {
+        if (!selectedNoteId) return null;
+        return notes.find((n) => n.noteId === selectedNoteId) || null;
+    }, [selectedNoteId, notes]);
 
-    if (loading) {
+    if (initLoading) {
         return (
             <SafeAreaView style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
                 <View style={style.loadingContainer}>
@@ -358,9 +455,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     }
 
     return (
-        <SafeAreaView
-            style={[style.container, {backgroundColor: theme.centerChannelBg}]}
-        >
+        <SafeAreaView style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
             {/* Drawer overlay */}
             {drawerOpen && (
                 <TouchableWithoutFeedback onPress={closeDrawer}>
@@ -368,7 +463,6 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                 </TouchableWithoutFeedback>
             )}
 
-            {/* Drawer */}
             {renderDrawer()}
 
             {/* Top navigation */}
@@ -377,89 +471,130 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                     <CompassIcon name='menu' size={24} color={theme.centerChannelColor}/>
                 </TouchableOpacity>
 
-                {/* Segment control */}
-                <View style={style.segmentControl}>
-                    <TouchableOpacity
-                        style={[style.segmentBtn, segment === 0 && style.segmentBtnActive]}
-                        onPress={() => setSegment(0)}
-                    >
-                        <Text style={[style.segmentText, segment === 0 && style.segmentTextActive]}>
-                            {intl.formatMessage({id: 'ai_agent.normal_chat', defaultMessage: '普通会话'})}
-                        </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[style.segmentBtn, segment === 1 && style.segmentBtnActive]}
-                        onPress={() => setSegment(1)}
-                    >
-                        <Text style={[style.segmentText, segment === 1 && style.segmentTextActive]}>
-                            {intl.formatMessage({id: 'ai_agent.note_chat', defaultMessage: '笔记会话'})}
-                        </Text>
-                    </TouchableOpacity>
+                {/* Tab bar */}
+                <View style={style.tabBar}>
+                    {tabs.map((tab) => (
+                        <TouchableOpacity
+                            key={tab.key}
+                            style={[style.tabBtn, activeTab === tab.key && style.tabBtnActive]}
+                            onPress={() => setActiveTab(tab.key)}
+                        >
+                            <Text style={[style.tabText, activeTab === tab.key && style.tabTextActive]}>
+                                {intl.formatMessage({id: tab.labelId, defaultMessage: tab.defaultMessage})}
+                            </Text>
+                        </TouchableOpacity>
+                    ))}
                 </View>
 
-                <TouchableOpacity style={style.navBtn}>
-                    <CompassIcon name='dots-horizontal' size={24} color={theme.centerChannelColor}/>
-                </TouchableOpacity>
+                {/* ERP bot selector */}
+                {activeTab === 'erp' && erpBots.length > 1 && (
+                    <TouchableOpacity
+                        style={style.erpSelector}
+                        onPress={() => setShowErpDropdown(!showErpDropdown)}
+                    >
+                        <Text style={style.erpSelectorText} numberOfLines={1}>
+                            {erpBots[selectedErpBotIndex]?.nickname || erpBots[selectedErpBotIndex]?.username || 'ERP'}
+                        </Text>
+                        <CompassIcon name='chevron-down' size={16} color={theme.centerChannelColor}/>
+                    </TouchableOpacity>
+                )}
+                {activeTab !== 'erp' && <View style={style.navBtn}/>}
             </View>
 
-            {/* Content area */}
+            {/* ERP dropdown */}
+            {showErpDropdown && activeTab === 'erp' && (
+                <View style={style.erpDropdown}>
+                    <TouchableWithoutFeedback onPress={() => setShowErpDropdown(false)}>
+                        <View style={style.erpDropdownOverlay}/>
+                    </TouchableWithoutFeedback>
+                    <View style={style.erpDropdownList}>
+                        {erpBots.map((bot, idx) => (
+                            <TouchableOpacity
+                                key={bot.id}
+                                style={[style.erpDropdownItem, idx === selectedErpBotIndex && style.erpDropdownItemActive]}
+                                onPress={() => handleErpBotSelect(idx)}
+                            >
+                                <Text style={style.erpDropdownItemText}>
+                                    {bot.nickname || bot.username}
+                                </Text>
+                                {idx === selectedErpBotIndex && (
+                                    <CompassIcon name='check' size={18} color={theme.buttonBg}/>
+                                )}
+                            </TouchableOpacity>
+                        ))}
+                    </View>
+                </View>
+            )}
+
+            {/* Content */}
             <View style={style.contentArea}>
-                {segment === 0 ? (
+                {activeTab === 'assistant' && (
                     botChannelId ? (
                         <ExtraKeyboardProvider>
                             <View style={style.channelContent}>
                                 <View style={{flex: 1}}>
-                                    <ChannelPostList
-                                        channelId={botChannelId}
-                                        nativeID={botChannelId}
-                                    />
+                                    <ChannelPostList channelId={botChannelId} nativeID={botChannelId}/>
                                 </View>
                                 <PostDraft
                                     channelId={botChannelId}
-                                    containerHeight={containerHeight}
                                     isChannelScreen={true}
                                     canShowPostPriority={false}
                                     location={Screens.CHANNEL}
                                 />
                             </View>
                         </ExtraKeyboardProvider>
-                    ) : renderWelcome()
-                ) : (
-                    // 笔记会话
+                    ) : renderAssistantWelcome()
+                )}
+
+                {activeTab === 'notebook' && (
                     snChannelId ? (
                         <ExtraKeyboardProvider>
                             <View style={style.channelContent}>
-                            {/* Note title bar */}
-                            {selectedNoteId && currentNote && (
-                                <View style={style.noteTitleBar}>
-                                    <Text style={style.noteTitleText} numberOfLines={1}>{currentNote.preview || '笔记'}</Text>
-                                    <Text style={style.noteTitleMeta}>
-                                        {intl.formatMessage({id: 'ai_agent.note_meta', defaultMessage: '{count}条消息'}, {count: currentNote.postCount}) + ' · ' + formatNoteDate(currentNote.updatedAt, intl)}
-                                    </Text>
+                                {selectedNoteId && currentNote && (
+                                    <View style={style.noteTitleBar}>
+                                        <Text style={style.noteTitleText} numberOfLines={1}>{currentNote.preview || '笔记'}</Text>
+                                        <Text style={style.noteTitleMeta}>
+                                            {intl.formatMessage({id: 'ai_agent.note_meta', defaultMessage: '{count}条消息'}, {count: currentNote.postCount}) + ' · ' + formatNoteDate(currentNote.updatedAt, intl)}
+                                        </Text>
+                                    </View>
+                                )}
+                                <View style={{flex: 1}}>
+                                    <ChannelPostList
+                                        channelId={snChannelId}
+                                        nativeID={snChannelId}
+                                        selectedNoteId={selectedNoteId}
+                                        isNewNote={isNewNote && !selectedNoteId}
+                                    />
                                 </View>
-                            )}
-                            <View style={{flex: 1}}>
-                                <ChannelPostList
-                                    channelId={snChannelId}
-                                    nativeID={snChannelId}
-                                    selectedNoteId={selectedNoteId}
-                                    isNewNote={isNewNote && !selectedNoteId}
-                                />
+                                {(selectedNoteId || isNewNote) ? (
+                                    <PostDraft
+                                        channelId={snChannelId}
+                                        isChannelScreen={true}
+                                        canShowPostPriority={false}
+                                        location={Screens.CHANNEL}
+                                    />
+                                ) : null}
                             </View>
-                            {(selectedNoteId || isNewNote) ? (
+                        </ExtraKeyboardProvider>
+                    ) : (!hasNotebookNotes ? renderNotebookEmpty() : null)
+                )}
+
+                {activeTab === 'erp' && (
+                    erpBotChannelId ? (
+                        <ExtraKeyboardProvider>
+                            <View style={style.channelContent}>
+                                <View style={{flex: 1}}>
+                                    <ChannelPostList channelId={erpBotChannelId} nativeID={erpBotChannelId}/>
+                                </View>
                                 <PostDraft
-                                    channelId={snChannelId}
-                                    containerHeight={containerHeight}
+                                    channelId={erpBotChannelId}
                                     isChannelScreen={true}
                                     canShowPostPriority={false}
                                     location={Screens.CHANNEL}
                                 />
-                            ) : null}
-                        </View>
-                    </ExtraKeyboardProvider>
-                    ) : (
-                        !hasNotebookNotes ? renderNotebookEmpty() : null
-                    )
+                            </View>
+                        </ExtraKeyboardProvider>
+                    ) : renderErpWelcome()
                 )}
             </View>
         </SafeAreaView>
@@ -469,14 +604,8 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
 // ---- Styles ----
 
 const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
-    container: {
-        flex: 1,
-    },
-    loadingContainer: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
+    container: {flex: 1},
+    loadingContainer: {flex: 1, alignItems: 'center', justifyContent: 'center'},
 
     // Top nav
     topNav: {
@@ -487,31 +616,74 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: changeOpacity(theme.centerChannelColor, 0.1),
     },
-    navBtn: {
-        padding: 8,
-    },
-    segmentControl: {
+    navBtn: {padding: 8, minWidth: 40},
+    tabBar: {
         flex: 1,
         flexDirection: 'row',
         justifyContent: 'center',
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
-        borderRadius: 20,
-        padding: 2,
+        gap: 4,
     },
-    segmentBtn: {
-        paddingHorizontal: 16,
+    tabBtn: {
+        paddingHorizontal: 14,
         paddingVertical: 6,
-        borderRadius: 18,
+        borderRadius: 16,
     },
-    segmentBtnActive: {
-        backgroundColor: theme.buttonBg,
-    },
-    segmentText: {
+    tabBtnActive: {backgroundColor: changeOpacity(theme.buttonBg, 0.12)},
+    tabText: {
         ...typography('Body', 75, 'SemiBold'),
         color: changeOpacity(theme.centerChannelColor, 0.6),
     },
-    segmentTextActive: {
-        color: theme.buttonColor,
+    tabTextActive: {color: theme.buttonBg},
+
+    // ERP selector
+    erpSelector: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 12,
+        backgroundColor: changeOpacity('#FF9800', 0.1),
+        gap: 4,
+    },
+    erpSelectorText: {
+        ...typography('Body', 50, 'SemiBold'),
+        color: '#E65100',
+        maxWidth: 60,
+    },
+    erpDropdown: {
+        position: 'absolute',
+        top: 0, left: 0, right: 0, bottom: 0,
+        zIndex: 30,
+    },
+    erpDropdownOverlay: {
+        position: 'absolute',
+        top: 0, left: 0, right: 0, bottom: 0,
+    },
+    erpDropdownList: {
+        position: 'absolute',
+        top: 50,
+        right: 12,
+        minWidth: 180,
+        backgroundColor: theme.centerChannelBg,
+        borderRadius: 12,
+        shadowColor: '#000',
+        shadowOffset: {width: 0, height: 4},
+        shadowOpacity: 0.15,
+        shadowRadius: 12,
+        elevation: 8,
+        paddingVertical: 4,
+    },
+    erpDropdownItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+    },
+    erpDropdownItemActive: {backgroundColor: changeOpacity(theme.buttonBg, 0.06)},
+    erpDropdownItemText: {
+        flex: 1,
+        ...typography('Body', 100),
+        color: theme.centerChannelColor,
     },
 
     // Welcome area
@@ -522,18 +694,23 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
         paddingHorizontal: 32,
     },
     avatarWrap: {
-        width: 80,
-        height: 80,
-        borderRadius: 40,
+        width: 80, height: 80, borderRadius: 40,
         backgroundColor: changeOpacity(theme.buttonBg, 0.1),
-        alignItems: 'center',
-        justifyContent: 'center',
+        alignItems: 'center', justifyContent: 'center',
         marginBottom: 16,
     },
     welcomeTitle: {
         ...typography('Heading', 100, 'SemiBold'),
         color: theme.centerChannelColor,
         marginBottom: 8,
+    },
+    welcomeDesc: {
+        ...typography('Body', 100),
+        color: changeOpacity(theme.centerChannelColor, 0.6),
+        textAlign: 'center',
+        lineHeight: 22,
+        marginBottom: 24,
+        paddingHorizontal: 8,
     },
     welcomeSubtitle: {
         ...typography('Body', 100),
@@ -542,11 +719,9 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
     },
     suggestionCard: {
         width: '100%',
-        paddingVertical: 14,
-        paddingHorizontal: 16,
+        paddingVertical: 14, paddingHorizontal: 16,
         backgroundColor: changeOpacity(theme.centerChannelColor, 0.04),
-        borderRadius: 12,
-        marginBottom: 10,
+        borderRadius: 12, marginBottom: 10,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: changeOpacity(theme.centerChannelColor, 0.08),
     },
@@ -556,17 +731,12 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
     },
 
     // Channel content
-    contentArea: {
-        flex: 1,
-    },
-    channelContent: {
-        flex: 1,
-    },
+    contentArea: {flex: 1},
+    channelContent: {flex: 1},
 
     // Note title bar
     noteTitleBar: {
-        paddingHorizontal: 16,
-        paddingVertical: 10,
+        paddingHorizontal: 16, paddingVertical: 10,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: changeOpacity(theme.centerChannelColor, 0.08),
         backgroundColor: changeOpacity(theme.centerChannelColor, 0.02),
@@ -583,75 +753,39 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
 
     // Drawer
     drawer: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        bottom: 0,
-        width: DRAWER_WIDTH,
-        backgroundColor: theme.centerChannelBg,
-        zIndex: 20,
-        elevation: 20,
-        shadowColor: '#000',
-        shadowOffset: {width: 2, height: 0},
-        shadowOpacity: 0.3,
-        shadowRadius: 10,
+        position: 'absolute', top: 0, left: 0, bottom: 0,
+        width: DRAWER_WIDTH, backgroundColor: theme.centerChannelBg,
+        zIndex: 20, elevation: 20,
+        shadowColor: '#000', shadowOffset: {width: 2, height: 0},
+        shadowOpacity: 0.3, shadowRadius: 10,
     },
-    drawerContent: {
-        flex: 1,
-        paddingHorizontal: 16,
-        paddingTop: 16,
-    },
+    drawerContent: {flex: 1, paddingHorizontal: 16, paddingTop: 16},
     drawerTitle: {
         ...typography('Heading', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
-        marginBottom: 16,
+        color: theme.centerChannelColor, marginBottom: 16,
     },
-    drawerItem: {
-        paddingVertical: 12,
-    },
-    drawerItemText: {
-        ...typography('Body', 100),
-        color: theme.centerChannelColor,
-    },
+    drawerItem: {paddingVertical: 12},
+    drawerItemText: {...typography('Body', 100), color: theme.centerChannelColor},
     drawerNewNote: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 10,
-        paddingHorizontal: 12,
+        flexDirection: 'row', alignItems: 'center',
+        paddingVertical: 10, paddingHorizontal: 12,
         backgroundColor: changeOpacity(theme.buttonBg, 0.1),
-        borderRadius: 10,
-        gap: 8,
-        marginBottom: 8,
+        borderRadius: 10, gap: 8, marginBottom: 8,
     },
-    drawerNewNoteText: {
-        ...typography('Body', 100, 'SemiBold'),
-        color: theme.buttonBg,
-    },
+    drawerNewNoteText: {...typography('Body', 100, 'SemiBold'), color: theme.buttonBg},
     drawerDivider: {
         height: StyleSheet.hairlineWidth,
         backgroundColor: changeOpacity(theme.centerChannelColor, 0.1),
         marginVertical: 8,
     },
     drawerNoteItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 10,
-        paddingHorizontal: 10,
-        borderRadius: 8,
-        marginBottom: 2,
+        flexDirection: 'row', alignItems: 'center',
+        paddingVertical: 10, paddingHorizontal: 10,
+        borderRadius: 8, marginBottom: 2,
     },
-    drawerNoteItemSelected: {
-        backgroundColor: changeOpacity(theme.buttonBg, 0.1),
-    },
-    drawerNoteDate: {
-        ...typography('Body', 50),
-        color: changeOpacity(theme.centerChannelColor, 0.5),
-    },
-    drawerNotePreview: {
-        ...typography('Body', 100),
-        color: theme.centerChannelColor,
-        marginTop: 2,
-    },
+    drawerNoteItemSelected: {backgroundColor: changeOpacity(theme.buttonBg, 0.1)},
+    drawerNoteDate: {...typography('Body', 50), color: changeOpacity(theme.centerChannelColor, 0.5)},
+    drawerNotePreview: {...typography('Body', 100), color: theme.centerChannelColor, marginTop: 2},
     drawerNoteCount: {
         ...typography('Body', 50, 'SemiBold'),
         color: changeOpacity(theme.centerChannelColor, 0.4),
@@ -665,13 +799,8 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
 
     // Overlay
     overlay: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0,0,0,0.4)',
-        zIndex: 15,
+        position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+        backgroundColor: 'rgba(0,0,0,0.4)', zIndex: 15,
     },
 }));
 
