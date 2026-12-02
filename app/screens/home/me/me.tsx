@@ -157,7 +157,7 @@ const MeScreen = ({currentUser}: Props) => {
     }, [intl]));
 
     const openContacts = usePreventDoubleTap(useCallback(() => {
-        const title = intl.formatMessage({id: 'me.contacts', defaultMessage: '企业通讯录'});
+        const title = intl.formatMessage({id: 'me.contacts', defaultMessage: '通讯录'});
         goToScreen(Screens.CONTACTS, title, {});
     }, [intl]));
 
@@ -312,7 +312,7 @@ const MeScreen = ({currentUser}: Props) => {
                                 style={styles.menuIcon}
                             />
                             <Text style={styles.menuLabel}>
-                                {intl.formatMessage({id: 'me.contacts', defaultMessage: '企业通讯录'})}
+                                {intl.formatMessage({id: 'me.contacts', defaultMessage: '通讯录'})}
                             </Text>
                             <CompassIcon
                                 name='chevron-right'
@@ -328,7 +328,7 @@ const MeScreen = ({currentUser}: Props) => {
                             testID='me.suppliers'
                         >
                             <CompassIcon
-                                name='store-outline'
+                                name='office-building'
                                 size={24}
                                 color={theme.centerChannelColor}
                                 style={styles.menuIcon}

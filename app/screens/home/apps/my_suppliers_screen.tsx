@@ -137,7 +137,7 @@ const MySuppliersScreen = () => {
                 {suppliers.length === 0 ? (
                     <View style={styles.emptyContainer}>
                         <CompassIcon
-                            name='truck-delivery-outline'
+                            name='office-building'
                             size={64}
                             color={changeOpacity(theme.centerChannelColor, 0.24)}
                         />

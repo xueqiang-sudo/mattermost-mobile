@@ -168,6 +168,7 @@ export function ContactsStack({currentUser, currentTeam, isEnterpriseManager, rn
         <ContactsRnnHomeComponentIdContext.Provider value={rnnHomeComponentId}>
             <Stack.Navigator
                 screenOptions={{
+                    headerShown: false,
                     headerStyle: {backgroundColor: headerBg},
                     headerTintColor: theme.centerChannelColor,
                     headerTitleStyle: {fontWeight: '600', fontSize: 17, color: theme.centerChannelColor},
@@ -191,7 +192,7 @@ export function ContactsStack({currentUser, currentTeam, isEnterpriseManager, rn
                 <Stack.Screen name={Screens.CONTACTS_SEARCH} options={{headerShown: false}}>
                     {() => <ContactsSearchWrapper currentUserId={currentUser?.id}/>}
                 </Stack.Screen>
-                <Stack.Screen name={Screens.CONTACTS_EXTERNAL} options={{title: '外部联系人'}}>
+                <Stack.Screen name={Screens.CONTACTS_EXTERNAL} options={{headerShown: false}}>
                     {() => (
                         <ExternalContactsScreen
                             currentUser={currentUser}

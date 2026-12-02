@@ -22,7 +22,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
-import {openDirectChannelWithBot} from '@screens/channel/ai_actions/ai_api';
+import {makeBotGroupChannel} from '@actions/remote/channel';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
 import {ExtraKeyboardProvider} from '@context/extra_keyboard';
@@ -161,7 +161,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
 
             if (allBots.length > 0) {
                 // Default bot = first bot
-                const defaultResult = await openDirectChannelWithBot(serverUrl, allBots[0].id, teamId);
+                const defaultResult = await makeBotGroupChannel(serverUrl, allBots[0].id, teamId, false);
                 if (defaultResult.data?.id) {
                     setBotChannelId(defaultResult.data.id);
                     setHasDefaultBot(true);
@@ -170,7 +170,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                 // ERP clients: remaining bots are ERP bots
                 if (type === 'erp_client' && allBots.length > 1) {
                     setErpBots(allBots.slice(1));
-                    const firstErpResult = await openDirectChannelWithBot(serverUrl, allBots[1].id, teamId);
+                    const firstErpResult = await makeBotGroupChannel(serverUrl, allBots[1].id, teamId, false);
                     if (firstErpResult.data?.id) {
                         setErpBotChannelId(firstErpResult.data.id);
                     }
@@ -272,7 +272,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         try {
             const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
             const teamId = await getCurrentTeamId(database);
-            const result = await openDirectChannelWithBot(serverUrl, bot.id, teamId);
+            const result = await makeBotGroupChannel(serverUrl, bot.id, teamId, false);
             if (result.data?.id) {
                 setErpBotChannelId(result.data.id);
             }
@@ -429,11 +429,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                             </Text>
                         }
                     />
-                    <View style={style.drawerDivider}/>
-                    <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.APPS_SMART_NOTEBOOK, intl.formatMessage({id: 'ai_agent.smart_notebook', defaultMessage: '主题列表'}), {}); }}>
-                        <Text style={style.drawerItemText}>{'📊 ' + intl.formatMessage({id: 'ai_agent.smart_notebook', defaultMessage: '主题列表'})}</Text>
-                    </TouchableOpacity>
-                </SafeAreaView>
+                    </SafeAreaView>
             </Animated.View>
         );
     };
@@ -455,8 +451,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     }
 
     return (
-        <SafeAreaView style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
-            {/* Drawer overlay */}
+        <SafeAreaView edges={['top', 'left', 'right']} style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
             {drawerOpen && (
                 <TouchableWithoutFeedback onPress={closeDrawer}>
                     <Animated.View style={[style.overlay, {opacity: overlayAnim}]}/>
@@ -498,7 +493,17 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                         <CompassIcon name='chevron-down' size={16} color={theme.centerChannelColor}/>
                     </TouchableOpacity>
                 )}
-                {activeTab !== 'erp' && <View style={style.navBtn}/>}
+                {activeTab !== 'erp' && (
+                    <View style={style.navBtn}/>
+                )}
+                {activeTab === 'notebook' && (
+                    <TouchableOpacity
+                        style={style.navBtn}
+                        onPress={() => goToScreen(Screens.APPS_SMART_NOTEBOOK, intl.formatMessage({id: 'ai_agent.smart_notebook', defaultMessage: '主题列表'}), {})}
+                    >
+                        <CompassIcon name='dots-horizontal' size={24} color={theme.centerChannelColor}/>
+                    </TouchableOpacity>
+                )}
             </View>
 
             {/* ERP dropdown */}
