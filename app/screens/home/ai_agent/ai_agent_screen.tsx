@@ -67,7 +67,7 @@ function isSystemPost(post: Post): boolean {
     return (post.type && post.type.startsWith('system_')) || post.props?.welcome_post;
 }
 
-function formatNoteDate(timestamp: number): string {
+function formatNoteDate(timestamp: number, intl: ReturnType<typeof useIntl>): string {
     const d = new Date(timestamp);
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -76,7 +76,7 @@ function formatNoteDate(timestamp: number): string {
     const mi = String(d.getMinutes()).padStart(2, '0');
 
     if (timestamp >= today) return `${hh}:${mi}`;
-    if (timestamp >= yesterday) return `昨天 ${hh}:${mi}`;
+    if (timestamp >= yesterday) return intl.formatMessage({id: 'ai_agent.yesterday', defaultMessage: '昨天'}) + ` ${hh}:${mi}`;
     if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mi}`;
     return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
@@ -166,7 +166,8 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                 } else {
                     noteMap.set(noteId, {
                         noteId,
-                        preview: msg.substring(0, NOTE_PREVIEW_LENGTH) || '(空笔记)',
+                        preview: msg.substring(0, NOTE_PREVIEW_LENGTH) ||
+                            intl.formatMessage({id: 'notebook.empty_note', defaultMessage: '(空笔记)'}),
                         postCount: 1,
                         updatedAt: post.create_at,
                     });
@@ -182,7 +183,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                 setSelectedNoteId(entries[0].noteId);
             }
         } catch { /* ignore */ }
-    }, [serverUrl, snChannelId, segment, selectedNoteId, isNewNote]);
+    }, [serverUrl, snChannelId, segment, selectedNoteId, isNewNote, intl]);
 
     useEffect(() => {
         if (snChannelId) loadNotes();
@@ -320,7 +321,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                                 onPress={() => handleSelectNote(item.noteId)}
                             >
                                 <View style={{flex: 1}}>
-                                    <Text style={style.drawerNoteDate}>{formatNoteDate(item.updatedAt)}</Text>
+                                    <Text style={style.drawerNoteDate}>{formatNoteDate(item.updatedAt, intl)}</Text>
                                     <Text style={style.drawerNotePreview} numberOfLines={1}>{item.preview}</Text>
                                 </View>
                                 <Text style={style.drawerNoteCount}>{item.postCount}</Text>
@@ -432,7 +433,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                                 <View style={style.noteTitleBar}>
                                     <Text style={style.noteTitleText} numberOfLines={1}>{currentNote.preview || '笔记'}</Text>
                                     <Text style={style.noteTitleMeta}>
-                                        {currentNote.postCount}条消息 · {formatNoteDate(currentNote.updatedAt)}
+                                        {intl.formatMessage({id: 'ai_agent.note_meta', defaultMessage: '{count}条消息'}, {count: currentNote.postCount}) + ' · ' + formatNoteDate(currentNote.updatedAt, intl)}
                                     </Text>
                                 </View>
                             )}
