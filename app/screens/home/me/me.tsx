@@ -156,6 +156,11 @@ const MeScreen = ({currentUser}: Props) => {
         goToScreen(Screens.ABOUT, title);
     }, [intl]));
 
+    const openContacts = usePreventDoubleTap(useCallback(() => {
+        const title = intl.formatMessage({id: 'me.contacts', defaultMessage: '企业通讯录'});
+        goToScreen(Screens.CONTACTS, title, {});
+    }, [intl]));
+
     const handleLogout = usePreventDoubleTap(useCallback(() => {
         alertServerLogout(serverDisplayName, () => logout(serverUrl, intl), intl);
     }, [intl, serverDisplayName, serverUrl]));
@@ -280,6 +285,29 @@ const MeScreen = ({currentUser}: Props) => {
                             />
                             <Text style={styles.menuLabel}>
                                 {intl.formatMessage({id: 'account.settings', defaultMessage: 'Settings'})}
+                            </Text>
+                            <CompassIcon
+                                name='chevron-right'
+                                size={20}
+                                style={styles.menuChevron}
+                            />
+                        </TouchableOpacity>
+                        <View style={styles.divider}/>
+                        <View style={styles.divider}/>
+                        <TouchableOpacity
+                            style={styles.menuItem}
+                            onPress={openContacts}
+                            activeOpacity={0.7}
+                            testID='me.contacts'
+                        >
+                            <CompassIcon
+                                name='account-multiple-outline'
+                                size={24}
+                                color={theme.centerChannelColor}
+                                style={styles.menuIcon}
+                            />
+                            <Text style={styles.menuLabel}>
+                                {intl.formatMessage({id: 'me.contacts', defaultMessage: '企业通讯录'})}
                             </Text>
                             <CompassIcon
                                 name='chevron-right'

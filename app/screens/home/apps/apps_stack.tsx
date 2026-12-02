@@ -10,6 +10,8 @@ import {getChatListBackdropColor} from '@utils/theme';
 
 import AppsScreen from './apps';
 import AppWebView from './app_webview';
+import AppsRepoScreen from './apps_repo_screen';
+import AppsStatsScreen from './apps_stats_screen';
 import CloudDriveScreen from './cloud_drive/cloud_drive_screen';
 import ConversationsScreen from './conversations/conversations_screen';
 import ApprovalsScreen from './erp/approvals_screen';
@@ -66,7 +68,7 @@ export function AppsStack({currentUser, currentTeam, rnnHomeComponentId}: AppsSt
                 }}
                 initialRouteName={Screens.APPS_HOME}
             >
-                <Stack.Screen name={Screens.APPS_HOME} options={{title: '应用中心'}}>
+                <Stack.Screen name={Screens.APPS_HOME} options={{title: '应用'}}>
                     {() => (
                         <AppsScreen
                             currentUser={currentUser}
@@ -100,6 +102,8 @@ export function AppsStack({currentUser, currentTeam, rnnHomeComponentId}: AppsSt
                 <Stack.Screen name={Screens.APPS_WAREHOUSE_INOUT} component={WarehouseInoutScreen} options={{title: '出入库'}}/>
                 <Stack.Screen name={Screens.MY_SUPPLIERS} component={MySuppliersScreen} options={{title: '我的供应商'}}/>
                 <Stack.Screen name={'SupplierDetail' as any} component={SupplierDetailScreen} options={{title: '供应商详情' as any}}/>
+                <Stack.Screen name={Screens.APPS_REPO} component={AppsRepoScreen} options={{title: '资料库'}}/>
+                <Stack.Screen name={Screens.APPS_STATS} component={AppsStatsScreen} options={{title: '统计日志'}}/>
                 <Stack.Screen name={Screens.WORKSPACE_TODOS} component={TodosScreen} options={{title: '待办事项'}}/>
                 <Stack.Screen name={Screens.WORKSPACE_SCHEDULES} component={SchedulesScreen} options={{title: '日程安排'}}/>
             </Stack.Navigator>

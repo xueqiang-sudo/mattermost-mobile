@@ -57,6 +57,8 @@ export type AppsStackParamList = {
         content?: string;
     };
     [Screens.APPS_CONVERSATIONS]: undefined;
+    [Screens.APPS_REPO]: undefined;
+    [Screens.APPS_STATS]: undefined;
     [Screens.APPS_APPROVALS]: undefined;
     [Screens.APPS_FINANCE]: undefined;
     [Screens.APPS_HOT_PRODUCTS]: undefined;

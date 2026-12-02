@@ -114,6 +114,8 @@ export const SMART_NOTE_DETAIL = 'SmartNoteDetail';
 export const QUICK_NOTE_DETAIL = 'QuickNoteDetail';
 export const ENTITY_DETAIL = 'EntityDetail';
 export const APPS_CONVERSATIONS = 'AppsConversations';
+export const APPS_REPO = 'AppsRepo';
+export const APPS_STATS = 'AppsStats';
 export const APPS_HOT_PRODUCTS = 'AppsHotProducts';
 export const APPS_APPROVALS = 'AppsApprovals';
 export const APPS_FINANCE = 'AppsFinance';
@@ -319,6 +321,8 @@ export default {
     QUICK_NOTE_DETAIL,
     ENTITY_DETAIL,
     APPS_CONVERSATIONS,
+    APPS_REPO,
+    APPS_STATS,
     APPS_HOT_PRODUCTS,
     APPS_APPROVALS,
     APPS_FINANCE,
