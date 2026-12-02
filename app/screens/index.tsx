@@ -91,10 +91,10 @@ Navigation.setLazyComponentRegistrator((screenName) => {
             screen = withServerDatabase(require('@screens/home/contacts/external_contacts_wrapper').default);
             break;
         case Screens.WORKSPACE_TODOS:
-            screen = withServerDatabase(require('@screens/home/workspace/todos_screen').default);
+            screen = withServerDatabase(require('@screens/home/workspace/todos_wrapper').default);
             break;
         case Screens.WORKSPACE_SCHEDULES:
-            screen = withServerDatabase(require('@screens/home/workspace/schedules_screen').default);
+            screen = withServerDatabase(require('@screens/home/workspace/schedules_wrapper').default);
             break;
         case Screens.MY_SUPPLIERS:
             screen = withServerDatabase(require('@screens/home/apps/my_suppliers_wrapper').default);

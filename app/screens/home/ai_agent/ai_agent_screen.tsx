@@ -448,7 +448,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     }
 
     return (
-        <SafeAreaView edges={['top', 'left', 'right']} style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
+        <SafeAreaView edges={['bottom', 'left', 'right']} style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
             {drawerOpen && (
                 <TouchableWithoutFeedback onPress={closeDrawer}>
                     <Animated.View style={[style.overlay, {opacity: overlayAnim}]}/>
