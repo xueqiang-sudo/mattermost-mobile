@@ -84,6 +84,18 @@ Navigation.setLazyComponentRegistrator((screenName) => {
         case Screens.APPS_FORM:
             screen = withServerDatabase(require('@screens/apps_form').default);
             break;
+        case Screens.CONTACTS:
+            screen = withServerDatabase(require('@screens/home/contacts').default);
+            break;
+        case Screens.WORKSPACE_TODOS:
+            screen = withServerDatabase(require('@screens/home/workspace/todos_screen').default);
+            break;
+        case Screens.WORKSPACE_SCHEDULES:
+            screen = withServerDatabase(require('@screens/home/workspace/schedules_screen').default);
+            break;
+        case Screens.MY_SUPPLIERS:
+            screen = withServerDatabase(require('@screens/home/apps/my_suppliers_screen').default);
+            break;
         case Screens.ACCOUNT_MODAL:
             screen = withServerDatabase(require('@screens/account_modal').default);
             break;

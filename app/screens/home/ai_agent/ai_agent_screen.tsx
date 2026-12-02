@@ -235,11 +235,8 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     }, [drawerAnim, overlayAnim]);
 
     // ---- Render: suggestions (普通会话 welcome state) ----
-    const suggestions = [
-        {icon: '📝', text: '帮我写一份会议纪要', key: 'meeting_notes'},
-        {icon: '📊', text: '帮我分析最近的项目进度', key: 'project_progress'},
-        {icon: '📅', text: '整理今天的待办事项', key: 'today_todos'},
-    ];
+    const suggestionKeys = ['ai_agent.suggestion_1', 'ai_agent.suggestion_2', 'ai_agent.suggestion_3'];
+    const suggestionIcons = ['📝', '📊', '📅'];
 
     const renderWelcome = () => (
         <View style={style.welcomeContainer}>
@@ -252,9 +249,11 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
             <Text style={style.welcomeSubtitle}>
                 {intl.formatMessage({id: 'ai_agent.welcome_sub', defaultMessage: '有什么可以帮助你的吗？'})}
             </Text>
-            {suggestions.map((s) => (
-                <TouchableOpacity key={s.key} style={style.suggestionCard} activeOpacity={0.7}>
-                    <Text style={style.suggestionText}>{s.icon}  {s.text}</Text>
+            {suggestionKeys.map((key, idx) => (
+                <TouchableOpacity key={key} style={style.suggestionCard} activeOpacity={0.7}>
+                    <Text style={style.suggestionText}>
+                        {suggestionIcons[idx] + '  ' + intl.formatMessage({id: key, defaultMessage: ['帮我写一份会议纪要', '帮我分析最近的项目进度', '整理今天的待办事项'][idx]})}
+                    </Text>
                 </TouchableOpacity>
             ))}
         </View>
@@ -288,15 +287,15 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
             return (
                 <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
                     <SafeAreaView style={style.drawerContent}>
-                        <Text style={style.drawerTitle}>AI助手</Text>
-                        <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_SCHEDULES, '日程安排', {}); }}>
-                            <Text style={style.drawerItemText}>📅 日程安排</Text>
+                        <Text style={style.drawerTitle}>{intl.formatMessage({id: 'ai_agent.drawer_title', defaultMessage: 'AI助手'})}</Text>
+                        <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_SCHEDULES, intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}), {}); }}>
+                            <Text style={style.drawerItemText}>{'📅 ' + intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_TODOS, '待办事项', {}); }}>
-                            <Text style={style.drawerItemText}>✅ AI新建待办</Text>
+                        <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_TODOS, intl.formatMessage({id: 'ai_agent.todos', defaultMessage: '待办事项'}), {}); }}>
+                            <Text style={style.drawerItemText}>{'✅ ' + intl.formatMessage({id: 'ai_agent.ai_create_todo', defaultMessage: 'AI新建待办'})}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity style={style.drawerItem} onPress={closeDrawer}>
-                            <Text style={style.drawerItemText}>🔔 提醒</Text>
+                            <Text style={style.drawerItemText}>{'🔔 ' + intl.formatMessage({id: 'ai_agent.reminders', defaultMessage: '提醒'})}</Text>
                         </TouchableOpacity>
                     </SafeAreaView>
                 </Animated.View>
@@ -307,7 +306,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         return (
             <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
                 <SafeAreaView style={style.drawerContent}>
-                    <Text style={style.drawerTitle}>笔记</Text>
+                    <Text style={style.drawerTitle}>{intl.formatMessage({id: 'ai_agent.notes', defaultMessage: '笔记'})}</Text>
                     <TouchableOpacity style={style.drawerNewNote} onPress={handleNewNote}>
                         <CompassIcon name='plus' size={16} color={theme.buttonBg}/>
                         <Text style={style.drawerNewNoteText}>
@@ -337,8 +336,8 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                         }
                     />
                     <View style={style.drawerDivider}/>
-                    <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.APPS_SMART_NOTEBOOK, '主题列表', {}); }}>
-                        <Text style={style.drawerItemText}>📊 智能笔记</Text>
+                    <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.APPS_SMART_NOTEBOOK, intl.formatMessage({id: 'ai_agent.smart_notebook', defaultMessage: '主题列表'}), {}); }}>
+                        <Text style={style.drawerItemText}>{'📊 ' + intl.formatMessage({id: 'ai_agent.smart_notebook', defaultMessage: '主题列表'})}</Text>
                     </TouchableOpacity>
                 </SafeAreaView>
             </Animated.View>
@@ -386,13 +385,17 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                         style={[style.segmentBtn, segment === 0 && style.segmentBtnActive]}
                         onPress={() => setSegment(0)}
                     >
-                        <Text style={[style.segmentText, segment === 0 && style.segmentTextActive]}>普通会话</Text>
+                        <Text style={[style.segmentText, segment === 0 && style.segmentTextActive]}>
+                            {intl.formatMessage({id: 'ai_agent.normal_chat', defaultMessage: '普通会话'})}
+                        </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                         style={[style.segmentBtn, segment === 1 && style.segmentBtnActive]}
                         onPress={() => setSegment(1)}
                     >
-                        <Text style={[style.segmentText, segment === 1 && style.segmentTextActive]}>笔记会话</Text>
+                        <Text style={[style.segmentText, segment === 1 && style.segmentTextActive]}>
+                            {intl.formatMessage({id: 'ai_agent.note_chat', defaultMessage: '笔记会话'})}
+                        </Text>
                     </TouchableOpacity>
                 </View>
 
