@@ -388,10 +388,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                         <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_SCHEDULES, intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}), {}); }}>
                             <Text style={style.drawerItemText}>{'📅 ' + intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_TODOS, intl.formatMessage({id: 'ai_agent.todos', defaultMessage: '待办事项'}), {}); }}>
-                            <Text style={style.drawerItemText}>{'✅ ' + intl.formatMessage({id: 'ai_agent.todos', defaultMessage: '待办事项'})}</Text>
-                        </TouchableOpacity>
-                    </SafeAreaView>
+                                            </SafeAreaView>
                 </Animated.View>
             );
         }

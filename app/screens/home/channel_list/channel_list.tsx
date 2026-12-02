@@ -29,10 +29,12 @@ import {setTeamLoading} from '@store/team_load_store';
 import {isMainActivity} from '@utils/helpers';
 import {tryRunAppReview} from '@utils/reviews';
 import {addSentryContext} from '@utils/sentry';
-import {getChatListBackdropColor} from '@utils/theme';
+import {changeOpacity, getChatListBackdropColor} from '@utils/theme';
+import {typography} from '@utils/typography';
 
 import AdditionalTabletView from './additional_tablet_view';
 import CategoriesList from './categories_list';
+import TodoList from './todo_list/todo_list';
 
 import type {LaunchType} from '@typings/launch';
 
@@ -103,6 +105,7 @@ let hasRendered = false;
 
 const ChannelListScreen = (props: ChannelProps) => {
     const theme = useTheme();
+    const [activeTab, setActiveTab] = useState<'channels' | 'todos'>('channels');
 
     // const managedConfig = useManagedConfig<ManagedConfig>();
     const intl = useIntl();
@@ -293,6 +296,47 @@ const ChannelListScreen = (props: ChannelProps) => {
             {props.isLicensed &&
                 <AnnouncementBanner/>
             }
+            {/* Tab bar */}
+            <View style={{
+                flexDirection: 'row',
+                paddingHorizontal: 16,
+                paddingVertical: 8,
+                backgroundColor: getChatListBackdropColor(theme),
+                gap: 8,
+            }}>
+                <TouchableOpacity
+                    style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 6,
+                        borderRadius: 16,
+                        backgroundColor: activeTab === 'channels' ? changeOpacity(theme.buttonBg, 0.12) : 'transparent',
+                    }}
+                    onPress={() => setActiveTab('channels')}
+                >
+                    <Text style={{
+                        ...typography('Body', 75, 'SemiBold'),
+                        color: activeTab === 'channels' ? theme.buttonBg : changeOpacity(theme.centerChannelColor, 0.6),
+                    }}>
+                        {intl.formatMessage({id: 'channel_list.tab_channels', defaultMessage: '所有群组'})}
+                    </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 6,
+                        borderRadius: 16,
+                        backgroundColor: activeTab === 'todos' ? changeOpacity(theme.buttonBg, 0.12) : 'transparent',
+                    }}
+                    onPress={() => setActiveTab('todos')}
+                >
+                    <Text style={{
+                        ...typography('Body', 75, 'SemiBold'),
+                        color: activeTab === 'todos' ? theme.buttonBg : changeOpacity(theme.centerChannelColor, 0.6),
+                    }}>
+                        {intl.formatMessage({id: 'channel_list.tab_todos', defaultMessage: '待办事项'})}
+                    </Text>
+                </TouchableOpacity>
+            </View>
             <View style={styles.content}>
                 <Animated.View
                     style={[styles.content, animated]}
@@ -318,11 +362,15 @@ const ChannelListScreen = (props: ChannelProps) => {
                             </TouchableOpacity>
                         </View>
                     )}
-                    <CategoriesList
-                        iconPad={false}
-                        moreThanOneTeam={props.hasMoreThanOneTeam}
-                        hasChannels={props.hasChannels}
-                    />
+                    {activeTab === 'channels' ? (
+                        <CategoriesList
+                            iconPad={false}
+                            moreThanOneTeam={props.hasMoreThanOneTeam}
+                            hasChannels={props.hasChannels}
+                        />
+                    ) : (
+                        <TodoList currentUserId={props.currentUserId}/>
+                    )}
                     {isTablet && props.hasChannels &&
                         <AdditionalTabletView/>
                     }
