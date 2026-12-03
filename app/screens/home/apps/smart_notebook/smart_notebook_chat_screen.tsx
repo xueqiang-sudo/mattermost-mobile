@@ -99,6 +99,7 @@ const SmartNotebookChatScreen = () => {
     const [drawerOpen, setDrawerOpen] = useState(false);
     const drawerAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
     const overlayAnim = useRef(new Animated.Value(0)).current;
+    const drawerAnimatingRef = useRef(false);
 
     // ---- Init ----
     useEffect(() => {
@@ -222,23 +223,29 @@ const SmartNotebookChatScreen = () => {
 
     // ---- Drawer animation ----
     const openDrawer = useCallback(() => {
+        if (drawerAnimatingRef.current) return;
+        drawerAnimatingRef.current = true;
         drawerAnim.stopAnimation();
         overlayAnim.stopAnimation();
         setDrawerOpen(true);
         Animated.parallel([
             Animated.timing(drawerAnim, {toValue: 0, duration: 250, useNativeDriver: true}),
             Animated.timing(overlayAnim, {toValue: 1, duration: 250, useNativeDriver: true}),
-        ]).start();
+        ]).start(() => { drawerAnimatingRef.current = false; });
     }, [drawerAnim, overlayAnim]);
 
     const closeDrawer = useCallback(() => {
+        if (drawerAnimatingRef.current) return;
+        drawerAnimatingRef.current = true;
         drawerAnim.stopAnimation();
         overlayAnim.stopAnimation();
-        setDrawerOpen(false);
         Animated.parallel([
             Animated.timing(drawerAnim, {toValue: -DRAWER_WIDTH, duration: 200, useNativeDriver: true}),
             Animated.timing(overlayAnim, {toValue: 0, duration: 200, useNativeDriver: true}),
-        ]).start();
+        ]).start(() => {
+            setDrawerOpen(false);
+            drawerAnimatingRef.current = false;
+        });
     }, [drawerAnim, overlayAnim]);
 
     // ---- Header config ----
