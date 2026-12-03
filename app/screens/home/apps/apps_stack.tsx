@@ -18,6 +18,7 @@ import KbAddScreen from './knowledge_base/kb_add_screen';
 import KbDetailScreen from './knowledge_base/kb_detail_screen';
 import KbEditScreen from './knowledge_base/kb_edit_screen';
 import SmartNotebookScreen from './smart_notebook/smart_notebook_screen';
+import SmartNotebookChatScreen from './smart_notebook/smart_notebook_chat_screen';
 import SmartNoteDetailScreen from './smart_notebook/smart_note_detail_screen';
 import QuickNoteDetailScreen from './smart_notebook/quick_note_detail_screen';
 import PromotionScreen from './promotion/promotion_screen';
@@ -67,6 +68,7 @@ export function AppsStack({currentUser, currentTeam, rnnHomeComponentId}: AppsSt
                 <Stack.Screen name={Screens.KB_DETAIL} component={KbDetailScreen} options={{title: '文档详情'}}/>
                 <Stack.Screen name={Screens.KB_ADD} component={KbAddScreen} options={{title: '新建文档'}}/>
                 <Stack.Screen name={Screens.KB_EDIT} component={KbEditScreen} options={{title: '编辑文档'}}/>
+                <Stack.Screen name={Screens.APPS_NOTEBOOK} component={SmartNotebookChatScreen} options={{headerShown: true, title: '智能笔记'}}/>
                 <Stack.Screen name={Screens.APPS_SMART_NOTEBOOK} component={SmartNotebookScreen} options={{headerShown: false}}/>
                 <Stack.Screen name={Screens.SMART_NOTE_DETAIL} component={SmartNoteDetailScreen} options={{title: '笔记详情'}}/>
                 <Stack.Screen name={Screens.QUICK_NOTE_DETAIL} component={QuickNoteDetailScreen} options={{title: '快速笔记'}}/>

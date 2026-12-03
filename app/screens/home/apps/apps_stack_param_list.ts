@@ -25,6 +25,7 @@ export type AppsStackParamList = {
         doc: any;
         onDocUpdated?: () => void;
     };
+    [Screens.APPS_NOTEBOOK]: undefined;
     [Screens.APPS_SMART_NOTEBOOK]: undefined;
     [Screens.SMART_NOTE_DETAIL]: {
         postId: string;

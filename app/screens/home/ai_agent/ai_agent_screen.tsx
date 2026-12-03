@@ -1,16 +1,14 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 
 // AI Agent Screen — 豆包风格
-// 动态 Tab: [我的助手] [智能笔记] [+ERP]
+// 动态 Tab: [我的助手] [+ERP]
 
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
-    Alert,
     Animated,
     Dimensions,
-    FlatList,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -19,10 +17,9 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
-import {useNavigation} from '@react-navigation/native';
+import {useIsFocused, useNavigation} from '@react-navigation/native';
 
 import {makeBotGroupChannel} from '@actions/remote/channel';
-import {fetchPosts} from '@actions/remote/post';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
 import {ExtraKeyboardProvider} from '@context/extra_keyboard';
@@ -31,31 +28,17 @@ import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
-import {getCurrentTeamId, getCurrentUserId} from '@queries/servers/system';
+import {getCurrentTeamId} from '@queries/servers/system';
 import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
 import ChannelPostList from '../../channel/channel_post_list';
-import {
-    deletePost,
-    getChannelPosts,
-    getOrCreateSmartNotebookChannel,
-    selectNote,
-    type Post,
-} from '../apps/smart_notebook/smart_notebook_api';
 import {checkErpSuppliers, getDashboardAccess, type DashboardAccess} from '../apps/api';
 
 // ---- Types ----
 
-type NoteEntry = {
-    noteId: string;
-    preview: string;
-    postCount: number;
-    updatedAt: number;
-};
-
-type TabKey = 'assistant' | 'notebook' | 'erp';
+type TabKey = 'assistant' | 'erp';
 
 type Props = {
     rnnHomeComponentId?: string;
@@ -63,28 +46,6 @@ type Props = {
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const DRAWER_WIDTH = SCREEN_WIDTH * 0.75;
-const NOTE_PREVIEW_LENGTH = 15;
-
-// ---- Helpers ----
-
-function isSystemPost(post: Post): boolean {
-    return (post.type && post.type.startsWith('system_')) || post.props?.welcome_post;
-}
-
-function formatNoteDate(timestamp: number, intl: ReturnType<typeof useIntl>): string {
-    const d = new Date(timestamp);
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const yesterday = today - 86400000;
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mi = String(d.getMinutes()).padStart(2, '0');
-
-    if (timestamp >= today) return `${hh}:${mi}`;
-    if (timestamp >= yesterday) return intl.formatMessage({id: 'ai_agent.yesterday', defaultMessage: '昨天'}) + ` ${hh}:${mi}`;
-    if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mi}`;
-    return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
-}
-
 // ---- Component ----
 
 const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
@@ -93,6 +54,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     const serverUrl = useServerUrl();
     const style = getStyleSheet(theme);
     const navigation = useNavigation();
+    const isFocused = useIsFocused();
 
     // Tab state
     const [activeTab, setActiveTab] = useState<TabKey>('assistant');
@@ -111,15 +73,6 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     const [erpBotChannelId, setErpBotChannelId] = useState('');
     const [showErpDropdown, setShowErpDropdown] = useState(false);
 
-    // Notebook
-    const [snChannelId, setSnChannelId] = useState('');
-    const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-    const [isNewNote, setIsNewNote] = useState(false);
-    const [hasNotebookNotes, setHasNotebookNotes] = useState(false);
-    const pendingNoteIdRef = useRef<string | null>(null);
-    const [notes, setNotes] = useState<NoteEntry[]>([]);
-    const [userId, setUserId] = useState('');
-
     // Drawer
     const [drawerOpen, setDrawerOpen] = useState(false);
     const drawerAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
@@ -129,9 +82,6 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     useEffect(() => {
         const init = async () => {
             const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-            const uid = await getCurrentUserId(database);
-            setUserId(uid);
-
             const teamId = await getCurrentTeamId(database);
             if (!teamId) { setInitLoading(false); return; }
 
@@ -183,121 +133,10 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                 }
             }
 
-            // Get/create sn channel
-            try {
-                const sn = await getOrCreateSmartNotebookChannel(
-                    serverUrl,
-                    intl.formatMessage({id: 'smart_notebook.channel_display_name', defaultMessage: '智能笔记'}),
-                );
-                if (sn?.id) setSnChannelId(sn.id);
-            } catch { /* ignore */ }
-
             setInitLoading(false);
         };
         init();
     }, [serverUrl, intl]);
-
-    // ---- Notebook: load notes ----
-    const loadNotes = useCallback(async () => {
-        if (!snChannelId) return;
-        try {
-            const posts = await getChannelPosts(serverUrl, snChannelId, 200);
-            const noteMap = new Map<string, NoteEntry>();
-            for (const post of posts) {
-                if (post.delete_at || isSystemPost(post)) continue;
-                const noteId = (post.props?.notebook_note_id as string) || post.id;
-                const msg = post.message || '';
-                if (noteMap.has(noteId)) {
-                    const entry = noteMap.get(noteId)!;
-                    entry.postCount++;
-                    if (post.create_at > entry.updatedAt) entry.updatedAt = post.create_at;
-                } else {
-                    noteMap.set(noteId, {
-                        noteId,
-                        preview: msg.substring(0, NOTE_PREVIEW_LENGTH) ||
-                            intl.formatMessage({id: 'notebook.empty_note', defaultMessage: '(空笔记)'}),
-                        postCount: 1,
-                        updatedAt: post.create_at,
-                    });
-                }
-            }
-            const entries = Array.from(noteMap.values()).sort((a, b) => b.updatedAt - a.updatedAt);
-            setNotes(entries);
-            const hasNotes = entries.length > 0;
-            setHasNotebookNotes(hasNotes);
-
-            if (activeTab === 'notebook' && !selectedNoteId && !isNewNote && hasNotes) {
-                setSelectedNoteId(entries[0].noteId);
-            }
-        } catch { /* ignore */ }
-    }, [serverUrl, snChannelId, activeTab, selectedNoteId, isNewNote, intl]);
-
-    useEffect(() => {
-        if (snChannelId) loadNotes();
-    }, [snChannelId]);
-
-    useEffect(() => {
-        if (activeTab === 'notebook' && snChannelId) {
-            loadNotes();
-            // 同步帖子到本地数据库，触发 ChannelPostList 数据观察
-            fetchPosts(serverUrl, snChannelId).catch(() => {});
-        }
-    }, [activeTab, serverUrl, snChannelId]);
-
-    // ---- Notebook: select / new ----
-    const callSelectNote = useCallback((noteId: string | null) => {
-        if (!userId) return;
-        selectNote(serverUrl, noteId || '', userId).catch(() => {});
-    }, [serverUrl, userId]);
-
-    const handleSelectNote = useCallback((noteId: string | null) => {
-        setSelectedNoteId(noteId);
-        setIsNewNote(false);
-        pendingNoteIdRef.current = null;
-        callSelectNote(noteId);
-        setDrawerOpen(false);
-    }, [callSelectNote]);
-
-    // Delete note: delete all posts for this note_id
-    const handleDeleteNote = useCallback((note: NoteEntry) => {
-        Alert.alert(
-            intl.formatMessage({id: 'notebook.delete_title', defaultMessage: '删除笔记'}),
-            intl.formatMessage({id: 'notebook.delete_message', defaultMessage: '确定删除这条笔记？笔记下的所有消息都会被删除。'}),
-            [
-                {text: intl.formatMessage({id: 'todo.cancel', defaultMessage: '取消'}), style: 'cancel'},
-                {
-                    text: intl.formatMessage({id: 'todo.delete', defaultMessage: '删除'}),
-                    style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            const posts = await getChannelPosts(serverUrl, snChannelId, 200);
-                            for (const post of posts) {
-                                const nid = (post.props?.notebook_note_id as string) || post.id;
-                                if (nid === note.noteId) {
-                                    await deletePost(serverUrl, post.id).catch(() => {});
-                                }
-                            }
-                            if (selectedNoteId === note.noteId) {
-                                setSelectedNoteId(null);
-                            }
-                            loadNotes();
-                        } catch { /* ignore */ }
-                    },
-                },
-            ],
-        );
-    }, [serverUrl, snChannelId, selectedNoteId, loadNotes, intl]);
-
-    const handleNewNote = useCallback(() => {
-        const newId = `new_${Date.now()}`;
-        setIsNewNote(true);
-        setSelectedNoteId(null);
-        pendingNoteIdRef.current = newId;
-        callSelectNote(newId);
-        setHasNotebookNotes(true);
-        setDrawerOpen(false);
-        loadNotes();
-    }, [callSelectNote, loadNotes]);
 
     // ---- ERP bot switch ----
     const handleErpBotSelect = useCallback(async (index: number) => {
@@ -335,7 +174,6 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     const tabs = useMemo(() => {
         const t: {key: TabKey; labelId: string; defaultMessage: string}[] = [
             {key: 'assistant', labelId: 'ai_agent.tab_assistant', defaultMessage: '我的助手'},
-            {key: 'notebook', labelId: 'ai_agent.tab_notebook', defaultMessage: '智能笔记'},
         ];
         if (userType === 'erp_client' && erpBots.length > 0) {
             t.push({key: 'erp', labelId: 'ai_agent.tab_erp', defaultMessage: 'ERP'});
@@ -345,11 +183,11 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
 
     // ---- Header: inject drawer button + tab bar + right button into navigation header ----
     useLayoutEffect(() => {
-        // RNN push 后 screen 失焦，setOptions 会抛异常，try-catch 防护
-        try {
-            navigation.setOptions({
+        // RNN push 后 screen 失焦，跳过 setOptions 避免崩溃
+        if (!isFocused) return;
+        navigation.setOptions({
             headerLeft: () => (
-                <TouchableOpacity style={{paddingLeft: 8}} onPress={openDrawer}>
+                <TouchableOpacity style={{paddingLeft: 8}} onPress={() => drawerOpen ? closeDrawer() : openDrawer()}>
                     <CompassIcon name='menu' size={24} color={theme.centerChannelColor}/>
                 </TouchableOpacity>
             ),
@@ -382,21 +220,10 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                         </TouchableOpacity>
                     );
                 }
-                if (activeTab === 'notebook') {
-                    return (
-                        <TouchableOpacity
-                            style={{paddingRight: 8}}
-                            onPress={() => goToScreen(Screens.APPS_SMART_NOTEBOOK, intl.formatMessage({id: 'ai_agent.smart_notebook', defaultMessage: '主题列表'}), {})}
-                        >
-                            <CompassIcon name='dots-horizontal' size={24} color={theme.centerChannelColor}/>
-                        </TouchableOpacity>
-                    );
-                }
                 return null;
             },
         });
-        } catch {}
-    }, [navigation, theme, activeTab, tabs, erpBots, selectedErpBotIndex, intl]);
+    }, [isFocused, navigation, theme, activeTab, tabs, erpBots, selectedErpBotIndex, intl]);
 
     // ---- Welcome message ----
     const assistantWelcomeDesc = useMemo(() => {
@@ -454,88 +281,21 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     );
 
     // ---- Render: notebook empty ----
-    const renderNotebookEmpty = () => (
-        <View style={style.welcomeContainer}>
-            <View style={style.avatarWrap}>
-                <CompassIcon name='book-open-outline' size={48} color={changeOpacity(theme.centerChannelColor, 0.3)}/>
-            </View>
-            <Text style={style.welcomeTitle}>
-                {intl.formatMessage({id: 'ai_agent.no_notes', defaultMessage: '还没有笔记'})}
-            </Text>
-            <Text style={style.welcomeSubtitle}>
-                {intl.formatMessage({id: 'ai_agent.no_notes_hint', defaultMessage: '点击左上角新建你的第一条笔记'})}
-            </Text>
-        </View>
-    );
-
     // ---- Render: drawer ----
-    const renderDrawer = () => {
-        // 助手 tab: 日程安排 + 待办事项
-        if (activeTab !== 'notebook') {
-            return (
-                <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
-                    <SafeAreaView style={style.drawerContent}>
-                        <TouchableWithoutFeedback onPress={closeDrawer}>
-                            <View style={{flex: 1, paddingHorizontal: 16, paddingTop: 16}}>
-                                <Text style={style.drawerTitle}>{intl.formatMessage({id: 'ai_agent.drawer_title', defaultMessage: 'AI助手'})}</Text>
-                                <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_SCHEDULES, intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}), {}); }}>
-                                    <Text style={style.drawerItemText}>{'📅 ' + intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}</Text>
-                                </TouchableOpacity>
-                            </View>
-                        </TouchableWithoutFeedback>
-                    </SafeAreaView>
-                </Animated.View>
-            );
-        }
-
-        // 智能笔记 tab: 新建笔记 + 笔记列表 + 智能笔记入口
-        return (
-            <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
-                <SafeAreaView style={style.drawerContent}>
-                        <TouchableWithoutFeedback onPress={closeDrawer}>
-                            <View style={{flex: 1, paddingHorizontal: 16, paddingTop: 16}}>
-                                <Text style={style.drawerTitle}>{intl.formatMessage({id: 'ai_agent.notes', defaultMessage: '笔记'})}</Text>
-                                <TouchableOpacity style={style.drawerNewNote} onPress={handleNewNote}>
-                                    <CompassIcon name='plus' size={16} color={theme.buttonBg}/>
-                                    <Text style={style.drawerNewNoteText}>
-                                        {intl.formatMessage({id: 'notebook.new_note', defaultMessage: '新建笔记'})}
-                                    </Text>
-                                </TouchableOpacity>
-                                <View style={style.drawerDivider}/>
-                                <FlatList
-                                    data={notes}
-                                    keyExtractor={(item) => item.noteId}
-                                    renderItem={({item}) => (
-                                        <TouchableOpacity
-                                            style={[style.drawerNoteItem, selectedNoteId === item.noteId && style.drawerNoteItemSelected]}
-                                            onPress={() => handleSelectNote(item.noteId)}
-                                            onLongPress={() => handleDeleteNote(item)}
-                                        >
-                                            <View style={{flex: 1}}>
-                                                <Text style={style.drawerNoteDate}>{formatNoteDate(item.updatedAt, intl)}</Text>
-                                                <Text style={style.drawerNotePreview} numberOfLines={1}>{item.preview}</Text>
-                                            </View>
-                                            <Text style={style.drawerNoteCount}>{item.postCount}</Text>
-                                        </TouchableOpacity>
-                                    )}
-                                    ListEmptyComponent={
-                                        <Text style={style.drawerEmptyText}>
-                                            {intl.formatMessage({id: 'notebook.empty', defaultMessage: '暂无笔记'})}
-                                        </Text>
-                                    }
-                                />
-                            </View>
-                        </TouchableWithoutFeedback>
-                        </SafeAreaView>
-            </Animated.View>
-        );
-    };
-
-    // ---- Effective channel ----
-    const currentNote = useMemo(() => {
-        if (!selectedNoteId) return null;
-        return notes.find((n) => n.noteId === selectedNoteId) || null;
-    }, [selectedNoteId, notes]);
+    const renderDrawer = () => (
+        <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
+            <SafeAreaView style={style.drawerContent}>
+                <TouchableWithoutFeedback onPress={closeDrawer}>
+                    <View style={{flex: 1, paddingHorizontal: 16, paddingTop: 16}}>
+                        <Text style={style.drawerTitle}>{intl.formatMessage({id: 'ai_agent.drawer_title', defaultMessage: 'AI助手'})}</Text>
+                        <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_SCHEDULES, intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}), {}); }}>
+                            <Text style={style.drawerItemText}>{'📅 ' + intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}</Text>
+                        </TouchableOpacity>
+                    </View>
+                </TouchableWithoutFeedback>
+            </SafeAreaView>
+        </Animated.View>
+    );
 
     if (initLoading) {
         return (
@@ -600,31 +360,6 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                             </View>
                         </ExtraKeyboardProvider>
                     ) : renderAssistantWelcome()
-                )}
-
-                {activeTab === 'notebook' && (
-                    snChannelId ? (
-                        <ExtraKeyboardProvider>
-                            <View style={style.channelContent}>
-                                <View style={{flex: 1}}>
-                                    <ChannelPostList
-                                        channelId={snChannelId}
-                                        nativeID={snChannelId}
-                                        selectedNoteId={selectedNoteId}
-                                        isNewNote={isNewNote && !selectedNoteId}
-                                    />
-                                </View>
-                                {(selectedNoteId || isNewNote) ? (
-                                    <PostDraft
-                                        channelId={snChannelId}
-                                        isChannelScreen={true}
-                                        canShowPostPriority={false}
-                                        location={Screens.CHANNEL}
-                                    />
-                                ) : null}
-                            </View>
-                        </ExtraKeyboardProvider>
-                    ) : (!hasNotebookNotes ? renderNotebookEmpty() : null)
                 )}
 
                 {activeTab === 'erp' && (
@@ -760,11 +495,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
         marginBottom: 24,
         paddingHorizontal: 8,
     },
-    welcomeSubtitle: {
-        ...typography('Body', 100),
-        color: changeOpacity(theme.centerChannelColor, 0.5),
-        marginBottom: 24,
-    },
     suggestionCard: {
         width: '100%',
         paddingVertical: 14, paddingHorizontal: 16,
@@ -782,23 +512,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
     contentArea: {flex: 1},
     channelContent: {flex: 1},
 
-    // Note title bar
-    noteTitleBar: {
-        paddingHorizontal: 16, paddingVertical: 10,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.08),
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.02),
-    },
-    noteTitleText: {
-        ...typography('Body', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
-    },
-    noteTitleMeta: {
-        ...typography('Body', 50),
-        color: changeOpacity(theme.centerChannelColor, 0.5),
-        marginTop: 2,
-    },
-
     // Drawer
     drawer: {
         position: 'absolute', top: 0, left: 0, bottom: 0,
@@ -814,36 +527,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
     },
     drawerItem: {paddingVertical: 12},
     drawerItemText: {...typography('Body', 100), color: theme.centerChannelColor},
-    drawerNewNote: {
-        flexDirection: 'row', alignItems: 'center',
-        paddingVertical: 10, paddingHorizontal: 12,
-        backgroundColor: changeOpacity(theme.buttonBg, 0.1),
-        borderRadius: 10, gap: 8, marginBottom: 8,
-    },
-    drawerNewNoteText: {...typography('Body', 100, 'SemiBold'), color: theme.buttonBg},
-    drawerDivider: {
-        height: StyleSheet.hairlineWidth,
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.1),
-        marginVertical: 8,
-    },
-    drawerNoteItem: {
-        flexDirection: 'row', alignItems: 'center',
-        paddingVertical: 10, paddingHorizontal: 10,
-        borderRadius: 8, marginBottom: 2,
-    },
-    drawerNoteItemSelected: {backgroundColor: changeOpacity(theme.buttonBg, 0.1)},
-    drawerNoteDate: {...typography('Body', 50), color: changeOpacity(theme.centerChannelColor, 0.5)},
-    drawerNotePreview: {...typography('Body', 100), color: theme.centerChannelColor, marginTop: 2},
-    drawerNoteCount: {
-        ...typography('Body', 50, 'SemiBold'),
-        color: changeOpacity(theme.centerChannelColor, 0.4),
-        marginLeft: 8,
-    },
-    drawerEmptyText: {
-        ...typography('Body', 75),
-        color: changeOpacity(theme.centerChannelColor, 0.4),
-        paddingVertical: 8,
-    },
 
     // Overlay
     overlay: {

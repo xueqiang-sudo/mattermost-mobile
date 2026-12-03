@@ -11,6 +11,7 @@ import {type Edge, SafeAreaView} from 'react-native-safe-area-context';
 
 import {retryInitialTeamAndChannel} from '@actions/remote/retry';
 import {refetchCurrentUser} from '@actions/remote/user';
+import CompassIcon from '@components/compass_icon';
 import FloatingCallContainer from '@calls/components/floating_call_container';
 
 import {Navigation as NavigationConstants, Screens} from '@constants';
@@ -51,8 +52,8 @@ type ChannelProps = {
     showIncomingCalls: boolean;
 };
 
-/** 顶部由 SafeAreaView 处理状态栏避让；底部 TabBar 自行处理不重复加 inset */
-const edges: Edge[] = ['top', 'left', 'right'];
+/** 顶部由 ChannelListHeader 内部 insets.top 处理；底部 TabBar 自行处理 */
+const edges: Edge[] = ['left', 'right'];
 
 const styles = StyleSheet.create({
     content: {
@@ -286,45 +287,11 @@ const ChannelListScreen = (props: ChannelProps) => {
         }, [serverUrl]),
     );
 
-    const tabBarHeader = useMemo(() => (
-        <View style={{
-            flexDirection: 'row',
-            gap: 8,
-        }}>
-            <TouchableOpacity
-                style={{
-                    paddingHorizontal: 14,
-                    paddingVertical: 6,
-                    borderRadius: 16,
-                    backgroundColor: activeTab === 'channels' ? changeOpacity(theme.buttonBg, 0.12) : 'transparent',
-                }}
-                onPress={() => setActiveTab('channels')}
-            >
-                <Text style={{
-                    ...typography('Body', 75, 'SemiBold'),
-                    color: activeTab === 'channels' ? theme.buttonBg : changeOpacity(theme.centerChannelColor, 0.6),
-                }}>
-                    {intl.formatMessage({id: 'channel_list.tab_channels', defaultMessage: '所有群组'})}
-                </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-                style={{
-                    paddingHorizontal: 14,
-                    paddingVertical: 6,
-                    borderRadius: 16,
-                    backgroundColor: activeTab === 'todos' ? changeOpacity(theme.buttonBg, 0.12) : 'transparent',
-                }}
-                onPress={() => setActiveTab('todos')}
-            >
-                <Text style={{
-                    ...typography('Body', 75, 'SemiBold'),
-                    color: activeTab === 'todos' ? theme.buttonBg : changeOpacity(theme.centerChannelColor, 0.6),
-                }}>
-                    {intl.formatMessage({id: 'channel_list.tab_todos', defaultMessage: '待办事项'})}
-                </Text>
-            </TouchableOpacity>
-        </View>
-    ), [activeTab, theme, intl]);
+    const todoButton = useMemo(() => (
+        <TouchableOpacity onPress={() => setActiveTab('todos')} hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+            <CompassIcon name='format-list-bulleted' size={24} color={changeOpacity(theme.centerChannelColor, 0.64)}/>
+        </TouchableOpacity>
+    ), [theme]);
 
     return (
         <SafeAreaView
@@ -336,49 +303,64 @@ const ChannelListScreen = (props: ChannelProps) => {
                 <Animated.View
                     style={[styles.content, animated]}
                 >
-                    <View style={{flex: 1}}>
-                    {showLoadTimeout && (
-                        <View style={styles.loadTimeoutContainer}>
-                            <Text style={[styles.loadTimeoutText, {color: theme.centerChannelColor}]}>
-                                {intl.formatMessage({
-                                    id: 'channel_list.load_timeout',
-                                    defaultMessage: '加载团队信息超时，请检查网络后重试',
-                                })}
-                            </Text>
-                            <TouchableOpacity
-                                onPress={handleRetryLoadTeams}
-                                style={[styles.loadTimeoutButton, {backgroundColor: theme.buttonBg}]}
-                            >
-                                <Text style={[styles.loadTimeoutButtonText, {color: theme.buttonColor}]}>
-                                    {intl.formatMessage({
-                                        id: 'channel_list.retry',
-                                        defaultMessage: '重新加载',
-                                    })}
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
-                    )}
                     {activeTab === 'channels' ? (
-                        <CategoriesList
-                            iconPad={false}
-                            moreThanOneTeam={props.hasMoreThanOneTeam}
-                            hasChannels={props.hasChannels}
-                            headersBetween={tabBarHeader}
-                        />
+                        <>
+                            {showLoadTimeout && (
+                                <View style={styles.loadTimeoutContainer}>
+                                    <Text style={[styles.loadTimeoutText, {color: theme.centerChannelColor}]}>
+                                        {intl.formatMessage({
+                                            id: 'channel_list.load_timeout',
+                                            defaultMessage: '加载团队信息超时，请检查网络后重试',
+                                        })}
+                                    </Text>
+                                    <TouchableOpacity
+                                        onPress={handleRetryLoadTeams}
+                                        style={[styles.loadTimeoutButton, {backgroundColor: theme.buttonBg}]}
+                                    >
+                                        <Text style={[styles.loadTimeoutButtonText, {color: theme.buttonColor}]}>
+                                            {intl.formatMessage({
+                                                id: 'channel_list.retry',
+                                                defaultMessage: '重新加载',
+                                            })}
+                                        </Text>
+                                    </TouchableOpacity>
+                                </View>
+                            )}
+                            <CategoriesList
+                                iconPad={false}
+                                moreThanOneTeam={props.hasMoreThanOneTeam}
+                                hasChannels={props.hasChannels}
+                                threadsButton={todoButton}
+                            />
+                        </>
                     ) : (
                         <>
                             <View style={{
                                 flexDirection: 'row',
-                                paddingHorizontal: 16,
+                                alignItems: 'center',
+                                paddingHorizontal: 12,
                                 paddingVertical: 10,
-                                gap: 8,
+                                backgroundColor: getChatListBackdropColor(theme),
+                                borderBottomWidth: StyleSheet.hairlineWidth,
+                                borderBottomColor: changeOpacity(theme.centerChannelColor, 0.08),
                             }}>
-                                {tabBarHeader}
+                                <TouchableOpacity
+                                    style={{padding: 8}}
+                                    onPress={() => setActiveTab('channels')}
+                                >
+                                    <CompassIcon name='arrow-left' size={24} color={theme.centerChannelColor}/>
+                                </TouchableOpacity>
+                                <Text style={{
+                                    ...typography('Heading', 200, 'SemiBold'),
+                                    color: theme.centerChannelColor,
+                                    marginLeft: 4,
+                                }}>
+                                    {intl.formatMessage({id: 'channel_list.tab_todos', defaultMessage: '待办事项'})}
+                                </Text>
                             </View>
                             <TodoList currentUserId={props.currentUserId}/>
                         </>
                     )}
-                    </View>
                     {activeTab === 'channels' && isTablet && props.hasChannels &&
                         <AdditionalTabletView/>}
                     {props.showIncomingCalls && !isTablet &&

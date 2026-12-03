@@ -182,6 +182,7 @@ export function HomeScreen(props: HomeProps) {
                             headerShown: false,
                             freezeOnBlur: false,
                             lazy: true,
+                            tabBarHideOnKeyboard: false,
                         }}
                         backBehavior='none'
                         tabBar={(tabProps: BottomTabBarProps) => (
