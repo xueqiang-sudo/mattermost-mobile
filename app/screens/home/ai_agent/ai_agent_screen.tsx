@@ -269,7 +269,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                 return null;
             },
         });
-    }, [isFocused, navigation, theme, activeTab, tabs, erpBots, selectedErpBotIndex, intl]);
+    }, [isFocused, navigation, theme, activeTab, tabs, erpBots, selectedErpBotIndex, intl, drawerOpen, closeDrawer, openDrawer]);
 
     // ---- Welcome message ----
     const assistantWelcomeDesc = useMemo(() => {

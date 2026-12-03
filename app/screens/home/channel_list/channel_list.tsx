@@ -296,7 +296,16 @@ const ChannelListScreen = (props: ChannelProps) => {
 
     const todoButton = useMemo(() => (
         <TouchableOpacity onPress={() => goToScreen(Screens.WORKSPACE_TODOS, intl.formatMessage({id: 'channel_list.tab_todos', defaultMessage: '待办事项'}))} hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
-            <CompassIcon name='format-list-bulleted' size={24} color={hasPendingTodos ? '#E64340' : changeOpacity(theme.centerChannelColor, 0.64)}/>
+            <View style={{
+                backgroundColor: changeOpacity(theme.centerChannelColor, 0.08),
+                height: 32,
+                width: 32,
+                borderRadius: 16,
+                justifyContent: 'center',
+                alignItems: 'center',
+            }}>
+                <CompassIcon name='format-list-bulleted' size={22} color={hasPendingTodos ? '#E64340' : changeOpacity(theme.centerChannelColor, 0.8)}/>
+            </View>
         </TouchableOpacity>
     ), [theme, hasPendingTodos, intl]);
 

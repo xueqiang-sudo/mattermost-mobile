@@ -270,7 +270,7 @@ const SmartNotebookChatScreen = () => {
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, theme, intl, openDrawer]);
+    }, [navigation, theme, intl, openDrawer, closeDrawer, drawerOpen]);
 
     // ---- Render: drawer ----
     const renderDrawer = () => (
