@@ -19,13 +19,13 @@ import {useTheme} from '@context/theme';
 import {usePreventDoubleTap} from '@hooks/utils';
 import {alertServerLogout} from '@utils/server';
 import {goToScreen} from '@screens/navigation';
-import {checkErpSuppliers} from '../apps/api';
+import {checkErpSuppliers, getDashboardAccess} from '../apps/api';
 import {changeOpacity, getChatListBackdropColor, makeStyleSheetFromTheme} from '@utils/theme';
 import {useDefaultHeaderHeight} from '@hooks/header';
 import {typography} from '@utils/typography';
 import {formatFullName} from '@utils/display_name';
 import {useUserLocale} from '@context/user_locale';
-import {getCurrentUserId} from '@queries/servers/system';
+import {getCurrentTeamId, getCurrentUserId} from '@queries/servers/system';
 import DatabaseManager from '@database/manager';
 import {ClientError} from '@client/rest/error';
 
@@ -122,10 +122,21 @@ const MeScreen = ({currentUser}: Props) => {
     const isFocused = useIsFocused();
     const styles = getStyleSheet(theme);
     const [hasSuppliers, setHasSuppliers] = useState(false);
+    const [isErpTeam, setIsErpTeam] = useState(false);
 
     useEffect(() => {
         if (serverUrl) {
             checkErpSuppliers(serverUrl).then(setHasSuppliers).catch(() => setHasSuppliers(false));
+            // ERP 团队不显示供应商条目
+            const checkErpTeam = async () => {
+                try {
+                    const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
+                    const teamId = await getCurrentTeamId(database);
+                    const access = await getDashboardAccess(serverUrl, teamId || undefined);
+                    setIsErpTeam(Boolean(access?.erp_address));
+                } catch { setIsErpTeam(false); }
+            };
+            checkErpTeam();
         }
     }, [serverUrl]);
 
@@ -328,7 +339,7 @@ const MeScreen = ({currentUser}: Props) => {
                                 style={styles.menuChevron}
                             />
                         </TouchableOpacity>
-                        {hasSuppliers && (
+                        {hasSuppliers && !isErpTeam && (
                         <>
                             <View style={styles.divider}/>
                             <TouchableOpacity
@@ -338,7 +349,7 @@ const MeScreen = ({currentUser}: Props) => {
                                 testID='me.suppliers'
                             >
                                 <CompassIcon
-                                    name='car-outline'
+                                    name='office-building'
                                     size={24}
                                     color={theme.centerChannelColor}
                                     style={styles.menuIcon}

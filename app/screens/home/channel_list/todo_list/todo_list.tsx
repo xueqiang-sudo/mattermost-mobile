@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {Freeze} from 'react-freeze';
 import {useIntl} from 'react-intl';
 import {
@@ -43,8 +43,6 @@ type GroupedTodos = {
     channelName: string;
     todos: UserTodo[];
 };
-
-const EMPTY_TITLE = '';
 
 const TodoList = ({currentUserId: _currentUserId}: Props) => {
     const intl = useIntl();
@@ -215,7 +213,7 @@ const TodoList = ({currentUserId: _currentUserId}: Props) => {
 
     return (
         <Freeze freeze={!isFocused}>
-            <SafeAreaView edges={['bottom', 'left', 'right']} style={style.container}>
+            <SafeAreaView edges={['left', 'right']} style={style.container}>
                 {/* Edit modal */}
                 {editTodo && (
                     <View style={style.editOverlay}>

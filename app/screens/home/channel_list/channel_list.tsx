@@ -7,12 +7,11 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {BackHandler, DeviceEventEmitter, StyleSheet, Text, TouchableOpacity, ToastAndroid, View} from 'react-native';
 import Animated, {useAnimatedStyle, withTiming} from 'react-native-reanimated';
-import {type Edge, SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {type Edge, SafeAreaView} from 'react-native-safe-area-context';
 
 import {retryInitialTeamAndChannel} from '@actions/remote/retry';
 import {refetchCurrentUser} from '@actions/remote/user';
 import FloatingCallContainer from '@calls/components/floating_call_container';
-import AnnouncementBanner from '@components/announcement_banner';
 
 import {Navigation as NavigationConstants, Screens} from '@constants';
 import {useServerUrl} from '@context/server';
@@ -52,8 +51,8 @@ type ChannelProps = {
     showIncomingCalls: boolean;
 };
 
-/** 顶栏延伸至状态栏，顶部 inset 由 Header 自行 padding；底/左右仍走 SafeAreaView */
-const edges: Edge[] = ['bottom', 'left', 'right'];
+/** 顶部由 SafeAreaView 处理状态栏避让；底部 TabBar 自行处理不重复加 inset */
+const edges: Edge[] = ['top', 'left', 'right'];
 
 const styles = StyleSheet.create({
     content: {
@@ -105,7 +104,6 @@ let hasRendered = false;
 
 const ChannelListScreen = (props: ChannelProps) => {
     const theme = useTheme();
-    const insets = useSafeAreaInsets();
     const [activeTab, setActiveTab] = useState<'channels' | 'todos'>('channels');
 
     // const managedConfig = useManagedConfig<ManagedConfig>();
@@ -294,55 +292,50 @@ const ChannelListScreen = (props: ChannelProps) => {
             edges={edges}
             testID='channel_list.screen'
         >
-            {props.isLicensed &&
-                <AnnouncementBanner/>
-            }
-            {/* Tab bar */}
-            <View style={{
-                flexDirection: 'row',
-                paddingHorizontal: 16,
-                paddingTop: insets.top + 8,
-                paddingBottom: 6,
-                backgroundColor: getChatListBackdropColor(theme),
-                gap: 8,
-            }}>
-                <TouchableOpacity
-                    style={{
-                        paddingHorizontal: 14,
-                        paddingVertical: 6,
-                        borderRadius: 16,
-                        backgroundColor: activeTab === 'channels' ? changeOpacity(theme.buttonBg, 0.12) : 'transparent',
-                    }}
-                    onPress={() => setActiveTab('channels')}
-                >
-                    <Text style={{
-                        ...typography('Body', 75, 'SemiBold'),
-                        color: activeTab === 'channels' ? theme.buttonBg : changeOpacity(theme.centerChannelColor, 0.6),
-                    }}>
-                        {intl.formatMessage({id: 'channel_list.tab_channels', defaultMessage: '所有群组'})}
-                    </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                    style={{
-                        paddingHorizontal: 14,
-                        paddingVertical: 6,
-                        borderRadius: 16,
-                        backgroundColor: activeTab === 'todos' ? changeOpacity(theme.buttonBg, 0.12) : 'transparent',
-                    }}
-                    onPress={() => setActiveTab('todos')}
-                >
-                    <Text style={{
-                        ...typography('Body', 75, 'SemiBold'),
-                        color: activeTab === 'todos' ? theme.buttonBg : changeOpacity(theme.centerChannelColor, 0.6),
-                    }}>
-                        {intl.formatMessage({id: 'channel_list.tab_todos', defaultMessage: '待办事项'})}
-                    </Text>
-                </TouchableOpacity>
-            </View>
             <View style={styles.content}>
                 <Animated.View
                     style={[styles.content, animated]}
                 >
+                    {/* Tab bar — 在列表区域内 */}
+                    <View style={{
+                        flexDirection: 'row',
+                        paddingHorizontal: 16,
+                        paddingVertical: 8,
+                        gap: 8,
+                    }}>
+                        <TouchableOpacity
+                            style={{
+                                paddingHorizontal: 14,
+                                paddingVertical: 6,
+                                borderRadius: 16,
+                                backgroundColor: activeTab === 'channels' ? changeOpacity(theme.buttonBg, 0.12) : 'transparent',
+                            }}
+                            onPress={() => setActiveTab('channels')}
+                        >
+                            <Text style={{
+                                ...typography('Body', 75, 'SemiBold'),
+                                color: activeTab === 'channels' ? theme.buttonBg : changeOpacity(theme.centerChannelColor, 0.6),
+                            }}>
+                                {intl.formatMessage({id: 'channel_list.tab_channels', defaultMessage: '所有群组'})}
+                            </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={{
+                                paddingHorizontal: 14,
+                                paddingVertical: 6,
+                                borderRadius: 16,
+                                backgroundColor: activeTab === 'todos' ? changeOpacity(theme.buttonBg, 0.12) : 'transparent',
+                            }}
+                            onPress={() => setActiveTab('todos')}
+                        >
+                            <Text style={{
+                                ...typography('Body', 75, 'SemiBold'),
+                                color: activeTab === 'todos' ? theme.buttonBg : changeOpacity(theme.centerChannelColor, 0.6),
+                            }}>
+                                {intl.formatMessage({id: 'channel_list.tab_todos', defaultMessage: '待办事项'})}
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
                     {showLoadTimeout && (
                         <View style={styles.loadTimeoutContainer}>
                             <Text style={[styles.loadTimeoutText, {color: theme.centerChannelColor}]}>
@@ -373,9 +366,8 @@ const ChannelListScreen = (props: ChannelProps) => {
                     ) : (
                         <TodoList currentUserId={props.currentUserId}/>
                     )}
-                    {isTablet && props.hasChannels &&
-                        <AdditionalTabletView/>
-                    }
+                    {activeTab === 'channels' && isTablet && props.hasChannels &&
+                        <AdditionalTabletView/>}
                     {props.showIncomingCalls && !isTablet &&
                         <FloatingCallContainer
                             showIncomingCalls={props.showIncomingCalls}

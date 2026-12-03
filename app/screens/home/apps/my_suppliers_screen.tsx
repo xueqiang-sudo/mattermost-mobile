@@ -81,7 +81,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     emptyText: {
         ...typography('Body', 200, 'Regular'),
         color: changeOpacity(theme.centerChannelColor, 0.56),
-        marginTop: 16,
         textAlign: 'center',
     },
 }));

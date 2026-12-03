@@ -7,15 +7,14 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
+    Alert,
     Animated,
+    DeviceEventEmitter,
     Dimensions,
     FlatList,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
+    Keyboard,
     StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     TouchableWithoutFeedback,
     View,
@@ -26,7 +25,7 @@ import {makeBotGroupChannel} from '@actions/remote/channel';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
 import {ExtraKeyboardProvider} from '@context/extra_keyboard';
-import {Screens} from '@constants';
+import {Events, Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
@@ -123,6 +122,23 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     const [drawerOpen, setDrawerOpen] = useState(false);
     const drawerAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
     const overlayAnim = useRef(new Animated.Value(0)).current;
+
+    // ---- Keyboard: hide bottom tab bar when keyboard is shown ----
+    useEffect(() => {
+        const showListener = Keyboard.addListener('keyboardDidShow', () => {
+            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, false);
+        });
+        const hideListener = Keyboard.addListener('keyboardDidHide', () => {
+            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, true);
+        });
+
+        return () => {
+            showListener.remove();
+            hideListener.remove();
+            // Ensure tab bar is shown when this screen unmounts
+            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, true);
+        };
+    }, []);
 
     // ---- Init ----
     useEffect(() => {
@@ -252,35 +268,6 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         callSelectNote(noteId);
         setDrawerOpen(false);
     }, [callSelectNote]);
-
-    const handleDeleteNote = useCallback((note: NoteEntry) => {
-        Alert.alert(
-            intl.formatMessage({id: 'notebook.delete_title', defaultMessage: '删除笔记'}),
-            intl.formatMessage({id: 'notebook.delete_message', defaultMessage: '确定删除这条笔记？笔记下的所有消息都会被删除。'}),
-            [
-                {text: intl.formatMessage({id: 'todo.cancel', defaultMessage: '取消'}), style: 'cancel'},
-                {
-                    text: intl.formatMessage({id: 'todo.delete', defaultMessage: '删除'}),
-                    style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            const posts = await getChannelPosts(serverUrl, snChannelId, 200);
-                            for (const post of posts) {
-                                const nid = (post.props?.notebook_note_id as string) || post.id;
-                                if (nid === note.noteId) {
-                                    await deletePost(serverUrl, post.id).catch(() => {});
-                                }
-                            }
-                            if (selectedNoteId === note.noteId) {
-                                setSelectedNoteId(null);
-                            }
-                            loadNotes();
-                        } catch { /* ignore */ }
-                    },
-                },
-            ],
-        );
-    }, [serverUrl, snChannelId, selectedNoteId, loadNotes, intl]);
 
     // Delete note: delete all posts for this note_id
     const handleDeleteNote = useCallback((note: NoteEntry) => {
@@ -513,7 +500,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     }
 
     return (
-        <SafeAreaView edges={['bottom', 'left', 'right']} style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
+        <SafeAreaView edges={['left', 'right']} style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
             {drawerOpen && (
                 <TouchableWithoutFeedback onPress={closeDrawer}>
                     <Animated.View style={[style.overlay, {opacity: overlayAnim}]}/>
