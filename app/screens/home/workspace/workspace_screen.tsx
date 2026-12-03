@@ -11,8 +11,6 @@ import {addChannelToDefaultCategory} from '@actions/local/category';
 import {switchToChannelById} from '@actions/remote/channel';
 import {getErpPermissions, type ErpPermissionsResponse} from '@actions/remote/erp_permissions';
 import CompassIcon from '@components/compass_icon';
-import SlideUpPanelItem, {ITEM_HEIGHT} from '@components/slide_up_panel_item';
-import {openDirectChannelWithBot} from '@screens/channel/ai_actions/ai_api';
 import {Navigation, Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
@@ -20,9 +18,7 @@ import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
 import {getChannelById} from '@queries/servers/channel';
 import {getCurrentTeamId} from '@queries/servers/system';
-import {bottomSheet} from '@screens/navigation';
 import {debugLog} from '@store/debug_log';
-import {bottomSheetSnapPoint} from '@utils/helpers';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -66,7 +62,6 @@ const CARD_DOCTYPE_MAP: Record<string, string> = {
 };
 
 const CARDS: WorkspaceCard[] = [
-    {key: 'ai_assistant', icon: 'robot-happy', labelId: 'workspace.card.ai_assistant', defaultLabel: 'AI Assistant'},
     {key: 'approvals', icon: 'check-circle-outline', labelId: 'workspace.card.approvals', defaultLabel: 'Approvals', screen: Screens.APPS_APPROVALS},
     {key: 'hot_products', icon: 'fire', labelId: 'erp.module.hot_products', defaultLabel: 'Hot Products', screen: Screens.APPS_HOT_PRODUCTS, analyticsDoctypes: ['Sales Order', 'Sales Invoice']},
     {key: 'work_orders', icon: 'cog-outline', labelId: 'erp.module.work_orders', defaultLabel: 'Manufacturing', screen: Screens.ERP_WORK_ORDERS, doctype: 'Work Order'},
@@ -510,82 +505,6 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         } catch { /* silently handle */ }
     }, [serverUrl, intl]);
 
-    const handleAIAssistant = useCallback(async () => {
-        try {
-            const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-            const client = NetworkManager.getClient(serverUrl);
-            const teamId = await getCurrentTeamId(database);
-            if (!teamId) {
-                return;
-            }
-
-            // Query bot users in the current team via server API
-            const users = await client.getProfilesInTeam(teamId, 0, 200);
-            const bots = (users || []).filter((u: any) => u.is_bot && !u.delete_at);
-
-            if (bots.length === 0) {
-                Alert.alert(
-                    intl.formatMessage({id: 'ai_assistant.no_bots', defaultMessage: 'No AI assistants'}),
-                    intl.formatMessage({id: 'ai_assistant.no_bots_detail', defaultMessage: 'No AI assistants configured for this team. Please contact your administrator.'}),
-                );
-                return;
-            }
-
-            const openBotChat = async (botUserId: string) => {
-                const result = await openDirectChannelWithBot(serverUrl, botUserId, teamId);
-                if (result.data) {
-                    DeviceEventEmitter.emit(Navigation.NAVIGATE_TO_TAB, {screen: Screens.HOME_TAB_CHAT});
-                    setTimeout(() => {
-                        switchToChannelById(serverUrl, result.data!.id);
-                    }, 300);
-                } else {
-                    Alert.alert(
-                        intl.formatMessage({id: 'ai_assistant.error', defaultMessage: 'Error'}),
-                        intl.formatMessage({id: 'ai_assistant.create_channel_failed', defaultMessage: 'Failed to create bot channel. Please try again.'}),
-                    );
-                }
-            };
-
-            if (bots.length === 1) {
-                await openBotChat(bots[0].id);
-                return;
-            }
-
-            // Multiple bots: show bottom sheet for selection
-            const CLOSE_BUTTON_ID = 'close-bot-selection';
-            const snapPoint = bottomSheetSnapPoint(bots.length, ITEM_HEIGHT);
-
-            const renderContent = () => (
-                <View>
-                    {bots.map((bot: any) => (
-                        <SlideUpPanelItem
-                            key={bot.id}
-                            leftIcon='robot-happy'
-                            onPress={async () => {
-                                await openBotChat(bot.id);
-                            }}
-                            text={bot.nickname || bot.username}
-                            testID={`bot_selection.${bot.id}`}
-                        />
-                    ))}
-                </View>
-            );
-
-            bottomSheet({
-                closeButtonId: CLOSE_BUTTON_ID,
-                title: intl.formatMessage({id: 'ai_assistant.select_bot', defaultMessage: 'Select AI Assistant'}),
-                snapPoints: [1, snapPoint],
-                renderContent,
-                theme,
-            });
-        } catch (error) {
-            Alert.alert(
-                intl.formatMessage({id: 'ai_assistant.error', defaultMessage: 'Failed to load AI assistants'}),
-                intl.formatMessage({id: 'ai_assistant.error_detail', defaultMessage: 'Please try again later.'}),
-            );
-        }
-    }, [serverUrl, intl, theme]);
-
     // ---- Helper: Check if button is enabled ----
     // 使用 ERP DocPerm 权限矩阵控制按钮可见性：
     // - 有 read 权限 → 显示按钮
@@ -594,11 +513,6 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         // If not ERP team, all buttons disabled
         if (!isErpTeam) {
             return false;
-        }
-
-        // AI Assistant is always available for ERP users
-        if (card.key === 'ai_assistant') {
-            return true;
         }
 
         // If no permissions loaded yet, disable all buttons until permissions arrive
@@ -662,12 +576,10 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
 
         if (card.key === 'notebook') {
             handleSmartNotebook();
-        } else if (card.key === 'ai_assistant') {
-            handleAIAssistant();
         } else if (card.screen) {
             navigation.navigate(card.screen);
         }
-    }, [navigation, handleSmartNotebook, handleAIAssistant, isErpTeam, isButtonEnabled, intl]);
+    }, [navigation, handleSmartNotebook, isErpTeam, isButtonEnabled, intl]);
 
     // ---- Render: Normal card ----
     const renderCard = (card: WorkspaceCard) => {
