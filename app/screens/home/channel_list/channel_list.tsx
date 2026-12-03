@@ -11,10 +11,11 @@ import {type Edge, SafeAreaView} from 'react-native-safe-area-context';
 
 import {retryInitialTeamAndChannel} from '@actions/remote/retry';
 import {refetchCurrentUser} from '@actions/remote/user';
+import {goToScreen} from '@screens/navigation';
 import CompassIcon from '@components/compass_icon';
 import FloatingCallContainer from '@calls/components/floating_call_container';
 
-import {Navigation as NavigationConstants, Screens} from '@constants';
+import {Events, Navigation as NavigationConstants, Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import {useIsTablet} from '@hooks/device';
@@ -34,7 +35,6 @@ import {typography} from '@utils/typography';
 
 import AdditionalTabletView from './additional_tablet_view';
 import CategoriesList from './categories_list';
-import TodoList from './todo_list/todo_list';
 
 import type {LaunchType} from '@typings/launch';
 
@@ -105,7 +105,14 @@ let hasRendered = false;
 
 const ChannelListScreen = (props: ChannelProps) => {
     const theme = useTheme();
-    const [activeTab, setActiveTab] = useState<'channels' | 'todos'>('channels');
+    const [hasPendingTodos, setHasPendingTodos] = useState(false);
+
+    useEffect(() => {
+        const sub = DeviceEventEmitter.addListener(Events.TODO_LIST_UPDATED, (hasPending: boolean) => {
+            setHasPendingTodos(hasPending);
+        });
+        return () => sub.remove();
+    }, []);
 
     // const managedConfig = useManagedConfig<ManagedConfig>();
     const intl = useIntl();
@@ -288,10 +295,10 @@ const ChannelListScreen = (props: ChannelProps) => {
     );
 
     const todoButton = useMemo(() => (
-        <TouchableOpacity onPress={() => setActiveTab('todos')} hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
-            <CompassIcon name='format-list-bulleted' size={24} color={changeOpacity(theme.centerChannelColor, 0.64)}/>
+        <TouchableOpacity onPress={() => goToScreen(Screens.WORKSPACE_TODOS, intl.formatMessage({id: 'channel_list.tab_todos', defaultMessage: '待办事项'}))} hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+            <CompassIcon name='format-list-bulleted' size={24} color={hasPendingTodos ? '#E64340' : changeOpacity(theme.centerChannelColor, 0.64)}/>
         </TouchableOpacity>
-    ), [theme]);
+    ), [theme, hasPendingTodos, intl]);
 
     return (
         <SafeAreaView
@@ -303,9 +310,7 @@ const ChannelListScreen = (props: ChannelProps) => {
                 <Animated.View
                     style={[styles.content, animated]}
                 >
-                    {activeTab === 'channels' ? (
-                        <>
-                            {showLoadTimeout && (
+                    {showLoadTimeout && (
                                 <View style={styles.loadTimeoutContainer}>
                                     <Text style={[styles.loadTimeoutText, {color: theme.centerChannelColor}]}>
                                         {intl.formatMessage({
@@ -332,36 +337,7 @@ const ChannelListScreen = (props: ChannelProps) => {
                                 hasChannels={props.hasChannels}
                                 threadsButton={todoButton}
                             />
-                        </>
-                    ) : (
-                        <>
-                            <View style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                paddingHorizontal: 12,
-                                paddingVertical: 10,
-                                backgroundColor: getChatListBackdropColor(theme),
-                                borderBottomWidth: StyleSheet.hairlineWidth,
-                                borderBottomColor: changeOpacity(theme.centerChannelColor, 0.08),
-                            }}>
-                                <TouchableOpacity
-                                    style={{padding: 8}}
-                                    onPress={() => setActiveTab('channels')}
-                                >
-                                    <CompassIcon name='arrow-left' size={24} color={theme.centerChannelColor}/>
-                                </TouchableOpacity>
-                                <Text style={{
-                                    ...typography('Heading', 200, 'SemiBold'),
-                                    color: theme.centerChannelColor,
-                                    marginLeft: 4,
-                                }}>
-                                    {intl.formatMessage({id: 'channel_list.tab_todos', defaultMessage: '待办事项'})}
-                                </Text>
-                            </View>
-                            <TodoList currentUserId={props.currentUserId}/>
-                        </>
-                    )}
-                    {activeTab === 'channels' && isTablet && props.hasChannels &&
+                        {isTablet && props.hasChannels &&
                         <AdditionalTabletView/>}
                     {props.showIncomingCalls && !isTablet &&
                         <FloatingCallContainer

@@ -222,6 +222,8 @@ const SmartNotebookChatScreen = () => {
 
     // ---- Drawer animation ----
     const openDrawer = useCallback(() => {
+        drawerAnim.stopAnimation();
+        overlayAnim.stopAnimation();
         setDrawerOpen(true);
         Animated.parallel([
             Animated.timing(drawerAnim, {toValue: 0, duration: 250, useNativeDriver: true}),
@@ -230,10 +232,13 @@ const SmartNotebookChatScreen = () => {
     }, [drawerAnim, overlayAnim]);
 
     const closeDrawer = useCallback(() => {
+        drawerAnim.stopAnimation();
+        overlayAnim.stopAnimation();
+        setDrawerOpen(false);
         Animated.parallel([
             Animated.timing(drawerAnim, {toValue: -DRAWER_WIDTH, duration: 200, useNativeDriver: true}),
             Animated.timing(overlayAnim, {toValue: 0, duration: 200, useNativeDriver: true}),
-        ]).start(() => setDrawerOpen(false));
+        ]).start();
     }, [drawerAnim, overlayAnim]);
 
     // ---- Header config ----
@@ -263,10 +268,9 @@ const SmartNotebookChatScreen = () => {
     // ---- Render: drawer ----
     const renderDrawer = () => (
         <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
-            <SafeAreaView style={style.drawerContent}>
+            <SafeAreaView edges={['bottom']} style={style.drawerContent}>
                 <TouchableWithoutFeedback onPress={closeDrawer}>
                     <View style={{flex: 1, paddingHorizontal: 16, paddingTop: 16}}>
-                        <Text style={style.drawerTitle}>{intl.formatMessage({id: 'ai_agent.notes', defaultMessage: '笔记'})}</Text>
                         <TouchableOpacity style={style.drawerNewNote} onPress={handleNewNote}>
                             <CompassIcon name='plus' size={16} color={theme.buttonBg}/>
                             <Text style={style.drawerNewNoteText}>
@@ -306,7 +310,7 @@ const SmartNotebookChatScreen = () => {
     const renderNotebookEmpty = () => (
         <View style={style.welcomeContainer}>
             <View style={style.avatarWrap}>
-                <CompassIcon name='book-open-outline' size={48} color={changeOpacity(theme.centerChannelColor, 0.3)}/>
+                <CompassIcon name='notebook-outline' size={48} color={changeOpacity(theme.centerChannelColor, 0.3)}/>
             </View>
             <Text style={style.welcomeTitle}>
                 {intl.formatMessage({id: 'ai_agent.no_notes', defaultMessage: '还没有笔记'})}
@@ -348,6 +352,7 @@ const SmartNotebookChatScreen = () => {
                                     nativeID={snChannelId}
                                     selectedNoteId={selectedNoteId}
                                     isNewNote={isNewNote && !selectedNoteId}
+                                    hideWelcomePosts={true}
                                 />
                             </View>
                             {(selectedNoteId || isNewNote) ? (
@@ -408,7 +413,7 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
         shadowColor: '#000', shadowOffset: {width: 2, height: 0},
         shadowOpacity: 0.3, shadowRadius: 10,
     },
-    drawerContent: {flex: 1, paddingHorizontal: 16, paddingTop: 16},
+    drawerContent: {flex: 1, paddingHorizontal: 16, paddingTop: 0},
     drawerTitle: {
         ...typography('Heading', 200, 'SemiBold'),
         color: theme.centerChannelColor, marginBottom: 16,

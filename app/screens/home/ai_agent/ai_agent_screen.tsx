@@ -8,7 +8,10 @@ import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
     Animated,
+    DeviceEventEmitter,
     Dimensions,
+    Keyboard,
+    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -17,13 +20,13 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
-import {useIsFocused, useNavigation} from '@react-navigation/native';
+import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
 
 import {makeBotGroupChannel} from '@actions/remote/channel';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
 import {ExtraKeyboardProvider} from '@context/extra_keyboard';
-import {Screens} from '@constants';
+import {Events, Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
@@ -55,6 +58,12 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     const style = getStyleSheet(theme);
     const navigation = useNavigation();
     const isFocused = useIsFocused();
+    const navigatedAwayRef = useRef(false);
+
+    // ---- Reset navigatedAway flag when screen regains focus ----
+    useFocusEffect(useCallback(() => {
+        navigatedAwayRef.current = false;
+    }, []));
 
     // Tab state
     const [activeTab, setActiveTab] = useState<TabKey>('assistant');
@@ -138,6 +147,32 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         init();
     }, [serverUrl, intl]);
 
+    // ---- Keyboard listener: hide tab bar when keyboard appears (avoids tab bar gap between input and keyboard) ----
+    useEffect(() => {
+        const showEvent = Platform.select({ios: 'keyboardWillShow', default: 'keyboardDidShow'});
+        const hideEvent = Platform.select({ios: 'keyboardWillHide', default: 'keyboardDidHide'});
+
+        const showSub = Keyboard.addListener(showEvent, () => {
+            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, false);
+        });
+        const hideSub = Keyboard.addListener(hideEvent, () => {
+            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, true);
+        });
+        return () => {
+            showSub.remove();
+            hideSub.remove();
+            // Ensure tab bar is visible when this screen unmounts
+            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, true);
+        };
+    }, []);
+
+    // ---- Reset tab bar visibility when screen regains focus ----
+    useFocusEffect(useCallback(() => {
+        if (!Keyboard.isVisible()) {
+            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, true);
+        }
+    }, []));
+
     // ---- ERP bot switch ----
     const handleErpBotSelect = useCallback(async (index: number) => {
         setSelectedErpBotIndex(index);
@@ -156,6 +191,8 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
 
     // ---- Drawer animation ----
     const openDrawer = useCallback(() => {
+        drawerAnim.stopAnimation();
+        overlayAnim.stopAnimation();
         setDrawerOpen(true);
         Animated.parallel([
             Animated.timing(drawerAnim, {toValue: 0, duration: 250, useNativeDriver: true}),
@@ -164,10 +201,13 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     }, [drawerAnim, overlayAnim]);
 
     const closeDrawer = useCallback(() => {
+        drawerAnim.stopAnimation();
+        overlayAnim.stopAnimation();
+        setDrawerOpen(false);
         Animated.parallel([
             Animated.timing(drawerAnim, {toValue: -DRAWER_WIDTH, duration: 200, useNativeDriver: true}),
             Animated.timing(overlayAnim, {toValue: 0, duration: 200, useNativeDriver: true}),
-        ]).start(() => setDrawerOpen(false));
+        ]).start();
     }, [drawerAnim, overlayAnim]);
 
     // ---- Tabs ----
@@ -183,8 +223,8 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
 
     // ---- Header: inject drawer button + tab bar + right button into navigation header ----
     useLayoutEffect(() => {
-        // RNN push 后 screen 失焦，跳过 setOptions 避免崩溃
-        if (!isFocused) return;
+        // RNN push 后 screen 失焦 / navigatedAwayRef 标记，跳过 setOptions
+        if (!isFocused || navigatedAwayRef.current) return;
         navigation.setOptions({
             headerLeft: () => (
                 <TouchableOpacity style={{paddingLeft: 8}} onPress={() => drawerOpen ? closeDrawer() : openDrawer()}>
@@ -284,11 +324,10 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     // ---- Render: drawer ----
     const renderDrawer = () => (
         <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
-            <SafeAreaView style={style.drawerContent}>
+            <SafeAreaView edges={['bottom']} style={style.drawerContent}>
                 <TouchableWithoutFeedback onPress={closeDrawer}>
                     <View style={{flex: 1, paddingHorizontal: 16, paddingTop: 16}}>
-                        <Text style={style.drawerTitle}>{intl.formatMessage({id: 'ai_agent.drawer_title', defaultMessage: 'AI助手'})}</Text>
-                        <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_SCHEDULES, intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}), {}); }}>
+                        <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); navigatedAwayRef.current = true; goToScreen(Screens.WORKSPACE_SCHEDULES, intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}), {}); }}>
                             <Text style={style.drawerItemText}>{'📅 ' + intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}</Text>
                         </TouchableOpacity>
                     </View>

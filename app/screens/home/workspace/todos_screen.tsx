@@ -7,6 +7,7 @@ import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
     Alert,
+    DeviceEventEmitter,
     FlatList,
     Modal,
     Text,
@@ -17,6 +18,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
+import {Events} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
@@ -183,8 +185,11 @@ const TodosScreen = () => {
             setTeamId(tid);
             const data = await fetchUserTodos(serverUrl, tid);
             setTodos(data);
+            const pendingCount = data.filter((t: UserTodo) => !t.text.startsWith('✅ ')).length;
+            DeviceEventEmitter.emit(Events.TODO_LIST_UPDATED, pendingCount > 0);
         } catch (e) {
             setTodos([]);
+            DeviceEventEmitter.emit(Events.TODO_LIST_UPDATED, false);
         } finally {
             setLoading(false);
         }

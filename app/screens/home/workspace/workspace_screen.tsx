@@ -448,8 +448,8 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                 defaultMessage: 'Smart Notes',
             });
             const welcomeMessage = intl.formatMessage({
-                id: 'apps.smart_notebook.welcome',
-                defaultMessage: 'Welcome to Smart Notes! Record your ideas and notes here.',
+                id: 'smart_notebook.welcome_post',
+                defaultMessage: 'Send messages anytime, auto-synced to your knowledge graph to build your personal knowledge network.',
             });
             const channel = await getOrCreateSmartNotebookChannel(serverUrl, displayName, welcomeMessage);
             if (channel?.id) {

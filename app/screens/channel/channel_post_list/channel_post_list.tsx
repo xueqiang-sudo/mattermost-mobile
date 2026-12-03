@@ -35,6 +35,8 @@ type Props = {
     /** Smart notebook: filter posts by notebook_note_id */
     selectedNoteId?: string | null;
     isNewNote?: boolean;
+    /** Hide welcome posts (e.g. from bot initial messages) */
+    hideWelcomePosts?: boolean;
 }
 
 const edges: Edge[] = [];
@@ -46,7 +48,7 @@ const styles = StyleSheet.create({
 const ChannelPostList = ({
     channelId, contentContainerStyle, isCRTEnabled,
     lastViewedAt, nativeID, posts, shouldShowJoinLeaveMessages, unreadCount,
-    selectedNoteId, isNewNote,
+    selectedNoteId, isNewNote, hideWelcomePosts,
 }: Props) => {
     const appState = useAppState();
     const isTablet = useIsTablet();
@@ -193,13 +195,13 @@ const ChannelPostList = ({
         }
         return posts.filter((p: PostModel) => {
             const props = p.props;
-            // Always show welcome posts
+            // Show welcome posts only if not hidden
             if (props?.welcome_post) {
-                return true;
+                return !hideWelcomePosts;
             }
             if (selectedNoteId) {
                 // Only show posts matching the selected note_id
-                const noteId = props?.notebook_note_id as string | undefined;
+                const noteId = (props?.notebook_note_id as string | undefined) || p.id;
                 return noteId === selectedNoteId;
             }
             // isNewNote mode: hide all normal posts (show empty channel)

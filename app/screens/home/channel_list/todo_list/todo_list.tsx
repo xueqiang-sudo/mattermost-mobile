@@ -7,6 +7,7 @@ import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
     Alert,
+    DeviceEventEmitter,
     FlatList,
     StyleSheet,
     Text,
@@ -18,6 +19,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {switchToChannelById} from '@actions/remote/channel';
 import CompassIcon from '@components/compass_icon';
+import {Events} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
@@ -81,6 +83,8 @@ const TodoList = ({currentUserId: _currentUserId}: Props) => {
                 groupMap.get(cid)!.todos.push(t);
             }
             setGroupedTodos(Array.from(groupMap.values()));
+            const pendingCount = todos.filter(t => !t.text.startsWith('✅ ')).length;
+            DeviceEventEmitter.emit(Events.TODO_LIST_UPDATED, pendingCount > 0);
         } catch {
             // silently handle
         } finally {

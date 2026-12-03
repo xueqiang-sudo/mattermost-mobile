@@ -22,6 +22,7 @@ export default keyMirror({
     SERVER_LOGOUT: null,
     SERVER_VERSION_CHANGED: null,
     SESSION_EXPIRED: null,
+    TODO_LIST_UPDATED: null,
     TAB_BAR_VISIBLE: null,
     TEAM_LOAD_ERROR: null,
     TEAM_SWITCH: null,

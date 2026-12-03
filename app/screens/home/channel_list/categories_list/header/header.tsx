@@ -89,6 +89,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     rightButtonsContainer: {
         flexDirection: 'row',
         alignItems: 'center',
+        gap: 8,
     },
     plusButton: {
         backgroundColor: changeOpacity(theme.centerChannelColor, 0.08),

@@ -105,7 +105,7 @@ const AppsScreen = ({currentUser, currentTeam, rnnHomeComponentId}: Props) => {
     const appItems: AppItem[] = useMemo(() => [
         {
             key: 'smart_notebook',
-            icon: 'book-open-outline',
+            icon: 'notebook-outline',
             labelId: 'apps.smart_notebook',
             defaultLabel: '智能笔记',
             subtitle: {labelId: 'apps.smart_notebook_sub', defaultLabel: '写笔记 · 笔记列表'},
