@@ -29,6 +29,7 @@ type ChannelListProps = {
     iconPad?: boolean;
     moreThanOneTeam: boolean;
     playbooksEnabled?: boolean;
+    headersBetween?: React.ReactNode;
 };
 
 const getTabletWidth = (moreThanOneTeam: boolean) => {
@@ -40,6 +41,7 @@ const CategoriesList = ({
     iconPad,
     moreThanOneTeam,
     playbooksEnabled,
+    headersBetween,
 }: ChannelListProps) => {
     const theme = useTheme();
     const styles = getStyleSheet(theme);
@@ -96,6 +98,7 @@ const CategoriesList = ({
                 showMenuButton={moreThanOneTeam}
             />
             <SubHeader/>
+            {headersBetween}
             {content}
         </Animated.View>
     );

@@ -36,7 +36,7 @@ function AIAgentStack({rnnHomeComponentId}: Props) {
         >
             <Stack.Screen
                 name={AI_AGENT_SCREEN}
-                options={{headerShown: false, title: 'AI助手'}}
+                options={{headerShown: true, headerTitleAlign: 'center', title: 'AI助手'}}
             >
                 {() => (
                     <AIAgentScreen rnnHomeComponentId={rnnHomeComponentId}/>

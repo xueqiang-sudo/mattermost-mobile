@@ -3,16 +3,14 @@
 // AI Agent Screen — 豆包风格
 // 动态 Tab: [我的助手] [智能笔记] [+ERP]
 
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
     Alert,
     Animated,
-    DeviceEventEmitter,
     Dimensions,
     FlatList,
-    Keyboard,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -21,11 +19,13 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
+import {useNavigation} from '@react-navigation/native';
+
 import {makeBotGroupChannel} from '@actions/remote/channel';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
 import {ExtraKeyboardProvider} from '@context/extra_keyboard';
-import {Events, Screens} from '@constants';
+import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
@@ -91,6 +91,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     const theme = useTheme();
     const serverUrl = useServerUrl();
     const style = getStyleSheet(theme);
+    const navigation = useNavigation();
 
     // Tab state
     const [activeTab, setActiveTab] = useState<TabKey>('assistant');
@@ -122,23 +123,6 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     const [drawerOpen, setDrawerOpen] = useState(false);
     const drawerAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
     const overlayAnim = useRef(new Animated.Value(0)).current;
-
-    // ---- Keyboard: hide bottom tab bar when keyboard is shown ----
-    useEffect(() => {
-        const showListener = Keyboard.addListener('keyboardDidShow', () => {
-            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, false);
-        });
-        const hideListener = Keyboard.addListener('keyboardDidHide', () => {
-            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, true);
-        });
-
-        return () => {
-            showListener.remove();
-            hideListener.remove();
-            // Ensure tab bar is shown when this screen unmounts
-            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, true);
-        };
-    }, []);
 
     // ---- Init ----
     useEffect(() => {
@@ -354,6 +338,58 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         return t;
     }, [userType, erpBots]);
 
+    // ---- Header: inject drawer button + tab bar + right button into navigation header ----
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            headerLeft: () => (
+                <TouchableOpacity style={{paddingLeft: 8}} onPress={openDrawer}>
+                    <CompassIcon name='menu' size={24} color={theme.centerChannelColor}/>
+                </TouchableOpacity>
+            ),
+            headerTitle: () => (
+                <View style={{flexDirection: 'row', gap: 4}}>
+                    {tabs.map((tab) => (
+                        <TouchableOpacity
+                            key={tab.key}
+                            style={[style.tabBtn, activeTab === tab.key && style.tabBtnActive]}
+                            onPress={() => setActiveTab(tab.key)}
+                        >
+                            <Text style={[style.tabText, activeTab === tab.key && style.tabTextActive]}>
+                                {intl.formatMessage({id: tab.labelId, defaultMessage: tab.defaultMessage})}
+                            </Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>
+            ),
+            headerRight: () => {
+                if (activeTab === 'erp' && erpBots.length > 1) {
+                    return (
+                        <TouchableOpacity
+                            style={style.erpSelector}
+                            onPress={() => setShowErpDropdown(prev => !prev)}
+                        >
+                            <Text style={style.erpSelectorText} numberOfLines={1}>
+                                {erpBots[selectedErpBotIndex]?.nickname || erpBots[selectedErpBotIndex]?.username || 'ERP'}
+                            </Text>
+                            <CompassIcon name='chevron-down' size={16} color={theme.centerChannelColor}/>
+                        </TouchableOpacity>
+                    );
+                }
+                if (activeTab === 'notebook') {
+                    return (
+                        <TouchableOpacity
+                            style={{paddingRight: 8}}
+                            onPress={() => goToScreen(Screens.APPS_SMART_NOTEBOOK, intl.formatMessage({id: 'ai_agent.smart_notebook', defaultMessage: '主题列表'}), {})}
+                        >
+                            <CompassIcon name='dots-horizontal' size={24} color={theme.centerChannelColor}/>
+                        </TouchableOpacity>
+                    );
+                }
+                return null;
+            },
+        });
+    }, [navigation, theme, activeTab, tabs, openDrawer, erpBots, selectedErpBotIndex, style, intl]);
+
     // ---- Welcome message ----
     const assistantWelcomeDesc = useMemo(() => {
         if (userType === 'erp_team') {
@@ -509,52 +545,6 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
 
             {renderDrawer()}
 
-            {/* Top navigation */}
-            <View style={style.topNav}>
-                <TouchableOpacity style={style.navBtn} onPress={openDrawer}>
-                    <CompassIcon name='menu' size={24} color={theme.centerChannelColor}/>
-                </TouchableOpacity>
-
-                {/* Tab bar */}
-                <View style={style.tabBar}>
-                    {tabs.map((tab) => (
-                        <TouchableOpacity
-                            key={tab.key}
-                            style={[style.tabBtn, activeTab === tab.key && style.tabBtnActive]}
-                            onPress={() => setActiveTab(tab.key)}
-                        >
-                            <Text style={[style.tabText, activeTab === tab.key && style.tabTextActive]}>
-                                {intl.formatMessage({id: tab.labelId, defaultMessage: tab.defaultMessage})}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
-
-                {/* ERP bot selector */}
-                {activeTab === 'erp' && erpBots.length > 1 && (
-                    <TouchableOpacity
-                        style={style.erpSelector}
-                        onPress={() => setShowErpDropdown(!showErpDropdown)}
-                    >
-                        <Text style={style.erpSelectorText} numberOfLines={1}>
-                            {erpBots[selectedErpBotIndex]?.nickname || erpBots[selectedErpBotIndex]?.username || 'ERP'}
-                        </Text>
-                        <CompassIcon name='chevron-down' size={16} color={theme.centerChannelColor}/>
-                    </TouchableOpacity>
-                )}
-                {activeTab !== 'erp' && (
-                    <View style={style.navBtn}/>
-                )}
-                {activeTab === 'notebook' && (
-                    <TouchableOpacity
-                        style={style.navBtn}
-                        onPress={() => goToScreen(Screens.APPS_SMART_NOTEBOOK, intl.formatMessage({id: 'ai_agent.smart_notebook', defaultMessage: '主题列表'}), {})}
-                    >
-                        <CompassIcon name='dots-horizontal' size={24} color={theme.centerChannelColor}/>
-                    </TouchableOpacity>
-                )}
-            </View>
-
             {/* ERP dropdown */}
             {showErpDropdown && activeTab === 'erp' && (
                 <View style={style.erpDropdown}>
@@ -707,7 +697,7 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
     },
     erpDropdownList: {
         position: 'absolute',
-        top: 50,
+        top: 4,
         right: 12,
         minWidth: 180,
         backgroundColor: theme.centerChannelBg,
