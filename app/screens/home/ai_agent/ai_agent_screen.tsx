@@ -22,6 +22,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 
 import {makeBotGroupChannel} from '@actions/remote/channel';
+import {fetchPosts} from '@actions/remote/post';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
 import {ExtraKeyboardProvider} from '@context/extra_keyboard';
@@ -236,8 +237,12 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     }, [snChannelId]);
 
     useEffect(() => {
-        if (activeTab === 'notebook' && snChannelId) loadNotes();
-    }, [activeTab]);
+        if (activeTab === 'notebook' && snChannelId) {
+            loadNotes();
+            // 同步帖子到本地数据库，触发 ChannelPostList 数据观察
+            fetchPosts(serverUrl, snChannelId).catch(() => {});
+        }
+    }, [activeTab, serverUrl, snChannelId]);
 
     // ---- Notebook: select / new ----
     const callSelectNote = useCallback((noteId: string | null) => {
@@ -340,7 +345,9 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
 
     // ---- Header: inject drawer button + tab bar + right button into navigation header ----
     useLayoutEffect(() => {
-        navigation.setOptions({
+        // RNN push 后 screen 失焦，setOptions 会抛异常，try-catch 防护
+        try {
+            navigation.setOptions({
             headerLeft: () => (
                 <TouchableOpacity style={{paddingLeft: 8}} onPress={openDrawer}>
                     <CompassIcon name='menu' size={24} color={theme.centerChannelColor}/>
@@ -388,7 +395,8 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
                 return null;
             },
         });
-    }, [navigation, theme, activeTab, tabs, openDrawer, erpBots, selectedErpBotIndex, style, intl]);
+        } catch {}
+    }, [navigation, theme, activeTab, tabs, erpBots, selectedErpBotIndex, intl]);
 
     // ---- Welcome message ----
     const assistantWelcomeDesc = useMemo(() => {
@@ -467,11 +475,15 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
             return (
                 <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
                     <SafeAreaView style={style.drawerContent}>
-                        <Text style={style.drawerTitle}>{intl.formatMessage({id: 'ai_agent.drawer_title', defaultMessage: 'AI助手'})}</Text>
-                        <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_SCHEDULES, intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}), {}); }}>
-                            <Text style={style.drawerItemText}>{'📅 ' + intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}</Text>
-                        </TouchableOpacity>
-                                            </SafeAreaView>
+                        <TouchableWithoutFeedback onPress={closeDrawer}>
+                            <View style={{flex: 1, paddingHorizontal: 16, paddingTop: 16}}>
+                                <Text style={style.drawerTitle}>{intl.formatMessage({id: 'ai_agent.drawer_title', defaultMessage: 'AI助手'})}</Text>
+                                <TouchableOpacity style={style.drawerItem} onPress={() => { closeDrawer(); goToScreen(Screens.WORKSPACE_SCHEDULES, intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}), {}); }}>
+                                    <Text style={style.drawerItemText}>{'📅 ' + intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </TouchableWithoutFeedback>
+                    </SafeAreaView>
                 </Animated.View>
             );
         }
