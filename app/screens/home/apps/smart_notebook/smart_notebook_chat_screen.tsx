@@ -178,8 +178,8 @@ const SmartNotebookChatScreen = () => {
         setIsNewNote(false);
         pendingNoteIdRef.current = null;
         callSelectNote(noteId);
-        setDrawerOpen(false);
-    }, [callSelectNote]);
+        closeDrawer();
+    }, [callSelectNote, closeDrawer]);
 
     const handleDeleteNote = useCallback((note: NoteEntry) => {
         Alert.alert(
@@ -217,9 +217,9 @@ const SmartNotebookChatScreen = () => {
         pendingNoteIdRef.current = newId;
         callSelectNote(newId);
         setHasNotebookNotes(true);
-        setDrawerOpen(false);
+        closeDrawer();
         loadNotes();
-    }, [callSelectNote, loadNotes]);
+    }, [callSelectNote, loadNotes, closeDrawer]);
 
     // ---- Drawer animation ----
     const openDrawer = useCallback(() => {
