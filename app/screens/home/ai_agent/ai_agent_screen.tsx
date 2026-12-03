@@ -8,10 +8,7 @@ import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
     Animated,
-    DeviceEventEmitter,
     Dimensions,
-    Keyboard,
-    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -26,7 +23,7 @@ import {makeBotGroupChannel} from '@actions/remote/channel';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
 import {ExtraKeyboardProvider} from '@context/extra_keyboard';
-import {Events, Screens} from '@constants';
+import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
@@ -147,31 +144,6 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         };
         init();
     }, [serverUrl, intl]);
-
-    // ---- Keyboard listener: hide tab bar when keyboard appears (Android adjustResize workaround) ----
-    useEffect(() => {
-        if (Platform.OS !== 'android') return;
-
-        const showSub = Keyboard.addListener('keyboardDidShow', () => {
-            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, false);
-        });
-        const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, true);
-        });
-        return () => {
-            showSub.remove();
-            hideSub.remove();
-            // Ensure tab bar is visible when this screen unmounts
-            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, true);
-        };
-    }, []);
-
-    // ---- Reset tab bar visibility when screen regains focus ----
-    useFocusEffect(useCallback(() => {
-        if (!Keyboard.isVisible()) {
-            DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, true);
-        }
-    }, []));
 
     // ---- ERP bot switch ----
     const handleErpBotSelect = useCallback(async (index: number) => {
