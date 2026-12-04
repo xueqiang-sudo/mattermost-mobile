@@ -7,7 +7,7 @@ import {combineLatest, of} from 'rxjs';
 import {combineLatestWith, map, shareReplay, switchMap} from 'rxjs/operators';
 
 import {observeCurrentChannelId, observeCurrentTeamId, observeCurrentUserId} from '@queries/servers/system';
-import {queryChannelsById} from '@queries/servers/channel';
+import {observeBotGmChannelIds, queryChannelsById} from '@queries/servers/channel';
 import {observeTeam} from '@queries/servers/team';
 import {observeCurrentUser, observeUserIdsInTeam} from '@queries/servers/user';
 import {queryCategoriesByTeamIds} from '@queries/servers/categories';
@@ -164,11 +164,15 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
 
     // Filtered channels: team-scoped, DM/GM/smart-notebook only if in built-in or custom category
     const channels = allUserChannels.pipe(
-        combineLatestWith(currentTeamId, builtInCategoryChannelIds, customCategoryChannelIds),
-        map(([chs, teamId, builtInIds, customIds]) => {
+        combineLatestWith(currentTeamId, builtInCategoryChannelIds, customCategoryChannelIds, observeBotGmChannelIds(database)),
+        map(([chs, teamId, builtInIds, customIds, botGmIds]) => {
             return chs.filter((ch) => {
                 // 智能笔记频道（sn_ 前缀）不在转发列表显示，仅在应用-智能笔记里使用
                 if (ch.name?.startsWith('sn_')) {
+                    return false;
+                }
+                // bot 两人群组不在转发列表显示（机器人会话入口在首页/聊天页）
+                if (botGmIds.has(ch.id)) {
                     return false;
                 }
                 const isDmOrGm = ch.type === 'D' || ch.type === 'G';

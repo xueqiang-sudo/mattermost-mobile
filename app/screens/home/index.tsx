@@ -30,7 +30,6 @@ import {logError} from '@utils/log';
 import {alertChannelArchived, alertChannelRemove} from '@utils/navigation';
 import {notificationError, type NotificationErrorType} from '@utils/notification';
 
-import AIAgentStack from './ai_agent';
 import ChannelList from './channel_list';
 import TabBar from './tab_bar';
 import Me from './me';
@@ -196,14 +195,6 @@ export function HomeScreen(props: HomeProps) {
                             options={{tabBarButtonTestID: 'tab_bar.home_tab.tab', freezeOnBlur: true, lazy: true}}
                         >
                             {() => <WorkspaceStack/>}
-                        </Tab.Screen>
-                        <Tab.Screen
-                            name={Screens.HOME_TAB_AI_AGENT}
-                            options={{tabBarButtonTestID: 'tab_bar.ai_agent.tab', freezeOnBlur: true, lazy: true}}
-                        >
-                            {() => (
-                                <AIAgentStack rnnHomeComponentId={props.componentId}/>
-                            )}
                         </Tab.Screen>
                         <Tab.Screen
                             name={Screens.HOME_TAB_APPS}

@@ -5,7 +5,7 @@ import {withDatabase, withObservables} from '@nozbe/watermelondb/react';
 import {Observable, of as of$} from 'rxjs';
 import {combineLatestWith, distinctUntilChanged, switchMap} from 'rxjs/operators';
 
-import {queryMyRecentChannels} from '@queries/servers/channel';
+import {observeBotGmChannelIds, queryMyRecentChannels} from '@queries/servers/channel';
 import {observeCurrentTeamId} from '@queries/servers/system';
 import {observeTeam, queryJoinedTeams} from '@queries/servers/team';
 import {filterChannelsToCurrentTeam, removeChannelsFromArchivedTeams, retrieveChannels} from '@screens/find_channels/utils';
@@ -27,8 +27,8 @@ const enhanced = withObservables([], ({database}: WithDatabaseArgs) => {
             switchMap((myChannels) => retrieveChannels(database, myChannels, true)),
             combineLatestWith(teamIds),
             switchMap(([myChannels, tmIds]) => of$(removeChannelsFromArchivedTeams(myChannels, tmIds))),
-            combineLatestWith(observeCurrentTeamId(database)),
-            switchMap(([channels, currentTeamId]) => of$(filterChannelsToCurrentTeam(channels, currentTeamId))),
+            combineLatestWith(observeCurrentTeamId(database), observeBotGmChannelIds(database)),
+            switchMap(([channels, currentTeamId, botGmIds]) => of$(filterChannelsToCurrentTeam(channels, currentTeamId, botGmIds))),
         );
 
     const currentTeamDisplayName = observeCurrentTeamId(database).pipe(

@@ -16,8 +16,10 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
+import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
+import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -39,6 +41,22 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
+    },
+    // 联系供应商机器人按钮
+    contactBotButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        marginHorizontal: 16,
+        marginTop: 12,
+        paddingVertical: 10,
+        borderRadius: 10,
+        backgroundColor: changeOpacity(theme.buttonBg, 0.1),
+    },
+    contactBotText: {
+        ...typography('Body', 100, 'SemiBold'),
+        color: theme.buttonBg,
     },
     tabs: {
         flexDirection: 'row',
@@ -239,6 +257,25 @@ const SupplierDetailScreen = () => {
 
     return (
         <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
+            {/* 联系供应商机器人（huaxian_bot，按供应商团队建群） */}
+            <TouchableOpacity
+                style={styles.contactBotButton}
+                onPress={() => goToScreen(Screens.WORKSPACE_BOT_CHAT, teamName, {
+                    botUsername: 'huaxian_bot',
+                    title: teamName,
+                    teamId,
+                }, {topBar: {visible: false}})}
+                activeOpacity={0.7}
+            >
+                <CompassIcon
+                    name='robot-happy'
+                    size={20}
+                    color={theme.buttonBg}
+                />
+                <Text style={styles.contactBotText}>
+                    {intl.formatMessage({id: 'supplier_detail.contact_bot', defaultMessage: '联系机器人'})}
+                </Text>
+            </TouchableOpacity>
             <View style={styles.tabs}>
                 <TouchableOpacity
                     style={[styles.tab, activeTab === 'orders' && styles.tabActive]}

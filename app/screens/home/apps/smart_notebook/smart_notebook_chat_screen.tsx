@@ -30,7 +30,7 @@ import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {getCurrentTeamId, getCurrentUserId} from '@queries/servers/system';
-import {goToScreen} from '@screens/navigation';
+import {goToScreen, popTopScreen} from '@screens/navigation';
 import {debugLog} from '@store/debug_log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
@@ -79,7 +79,14 @@ function formatNoteDate(timestamp: number, intl: ReturnType<typeof useIntl>): st
 
 // ---- Component ----
 
-const SmartNotebookChatScreen = () => {
+type Props = {
+
+    /** RNN 推送（无底部导航栏）场景：返回键用 popTopScreen 弹出 RNN 页；
+        应用 Tab 内（AppsStack）不传，用 navigation.goBack */
+    popOnBack?: boolean;
+};
+
+const SmartNotebookChatScreen = ({popOnBack}: Props) => {
     const intl = useIntl();
     const theme = useTheme();
     const serverUrl = useServerUrl();
@@ -271,7 +278,7 @@ const SmartNotebookChatScreen = () => {
         navigation.setOptions({
             headerLeft: () => (
                 <View style={{flexDirection: 'row', alignItems: 'center'}}>
-                    <TouchableOpacity style={{paddingRight: 12}} onPress={() => navigation.goBack()}>
+                    <TouchableOpacity style={{paddingRight: 12}} onPress={() => (popOnBack ? popTopScreen() : navigation.goBack())}>
                         <CompassIcon name='arrow-left' size={24} color={theme.centerChannelColor}/>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => {
@@ -291,7 +298,7 @@ const SmartNotebookChatScreen = () => {
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, theme, intl, openDrawer, closeDrawer, drawerOpen]);
+    }, [navigation, theme, intl, openDrawer, closeDrawer, drawerOpen, popOnBack]);
 
     // ---- Render: drawer ----
     const renderDrawer = () => (

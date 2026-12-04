@@ -374,6 +374,65 @@ export const observeMyChannel = (database: Database, channelId: string) => {
     );
 };
 
+/** 频道成员按 channel_id 分组（用于 bot 两人群组判定） */
+const groupMembershipsByChannel = (memberships: ChannelMembershipModel[]): Map<string, string[]> => {
+    const byChannel = new Map<string, string[]>();
+    for (const m of memberships) {
+        const arr = byChannel.get(m.channelId) ?? [];
+        arr.push(m.userId);
+        byChannel.set(m.channelId, arr);
+    }
+    return byChannel;
+};
+
+/** 按成员分组判定哪些频道是「我 + 单个 bot」的两人群组 */
+const resolveBotGmChannelIds = (database: Database, byChannel: Map<string, string[]>): Observable<Set<string>> => {
+    const candidates = new Set<string>();
+    for (const ids of byChannel.values()) {
+        if (ids.length === 2) {
+            for (const uid of ids) {
+                candidates.add(uid);
+            }
+        }
+    }
+    if (candidates.size === 0) {
+        return of$(new Set<string>());
+    }
+    return database.get<UserModel>(USER).query(Q.where('id', Q.oneOf([...candidates]))).observe().pipe(
+        map$((users) => {
+            const botIds = new Set(users.filter((u) => u.isBot).map((u) => u.id));
+            const result = new Set<string>();
+            if (botIds.size > 0) {
+                for (const [chId, ids] of byChannel) {
+                    if (ids.length === 2 && ids.some((uid) => botIds.has(uid))) {
+                        result.add(chId);
+                    }
+                }
+            }
+            return result;
+        }),
+    );
+};
+
+/**
+ * bot 两人群组 id 集合（成员 = 我 + 单个 bot 的 GM 频道）。
+ * 机器人会话的入口在首页卡片/聊天页（makeBotGroupChannel 建立），
+ * 这些群组不在消息频道列表/查找/转发等消息相关列表显示。
+ */
+export const observeBotGmChannelIds = (database: Database): Observable<Set<string>> => {
+    return database.get<ChannelModel>(CHANNEL).query(Q.where('type', 'G')).observe().pipe(
+        switchMap((gmChannels) => {
+            const gmIds = gmChannels.map((c) => c.id);
+            if (gmIds.length === 0) {
+                return of$(new Set<string>());
+            }
+            return database.get<ChannelMembershipModel>(CHANNEL_MEMBERSHIP).query(Q.where('channel_id', Q.oneOf(gmIds))).observe().pipe(
+                switchMap((memberships) => resolveBotGmChannelIds(database, groupMembershipsByChannel(memberships))),
+            );
+        }),
+    );
+};
+
 export const observeMyChannelRoles = (database: Database, channelId: string) => {
     return observeMyChannel(database, channelId).pipe(
         switchMap((v) => of$(v?.roles)),

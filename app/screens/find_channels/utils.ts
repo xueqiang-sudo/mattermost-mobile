@@ -38,14 +38,17 @@ export const removeChannelsFromArchivedTeams = (recentChannels: ChannelModel[], 
 
 /**
  * 查找/最近列表：公开与私有频道仅保留当前团队（企业）；DM/GM 在模型上无 team_id，不做团队过滤。
- * 智能笔记频道（sn_ 前缀）不在消息相关列表显示，直接剔除。
+ * 智能笔记频道（sn_ 前缀）与 bot 两人群组不在消息相关列表显示，直接剔除。
  */
-export const filterChannelsToCurrentTeam = (channels: ChannelModel[], currentTeamId: string): ChannelModel[] => {
+export const filterChannelsToCurrentTeam = (channels: ChannelModel[], currentTeamId: string, excludeChannelIds?: Set<string>): ChannelModel[] => {
     if (!currentTeamId) {
         return channels;
     }
     return channels.filter((channel) => {
         if (channel.type === General.DM_CHANNEL || channel.type === General.GM_CHANNEL) {
+            if (excludeChannelIds?.has(channel.id)) {
+                return false;
+            }
             return true;
         }
         if (channel.name?.startsWith('sn_')) {

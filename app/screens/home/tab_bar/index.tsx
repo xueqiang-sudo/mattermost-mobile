@@ -16,7 +16,6 @@ import {
     WECHAT_HOME_SECONDARY_TEXT_OPACITY,
 } from '@utils/theme';
 
-import AIAgent from './ai_agent';
 import Apps from './apps';
 import Home from './home';
 import Me from './me';
@@ -51,7 +50,6 @@ const TabComponents: Record<string, any> = {
     [Screens.HOME_TAB_HOME]: Portal,
     [Screens.HOME_TAB_APPS]: Apps,
     [Screens.HOME_TAB_CHAT]: Home,
-    [Screens.HOME_TAB_AI_AGENT]: AIAgent,
     [Screens.HOME_TAB_ME]: Me,
 };
 
@@ -59,7 +57,6 @@ const TAB_LABELS: Record<string, {id: string; defaultMessage: string}> = {
     [Screens.HOME_TAB_HOME]: {id: 'tab_bar.home_tab.label', defaultMessage: '首页'},
     [Screens.HOME_TAB_APPS]: {id: 'tab_bar.apps.label', defaultMessage: '应用'},
     [Screens.HOME_TAB_CHAT]: {id: 'tab_bar.home.label', defaultMessage: '消息'},
-    [Screens.HOME_TAB_AI_AGENT]: {id: 'tab_bar.ai_agent.label', defaultMessage: 'AI助手'},
     [Screens.HOME_TAB_ME]: {id: 'tab_bar.me.label', defaultMessage: '我的'},
 };
 

@@ -20,7 +20,7 @@ import {MM_TABLES} from '@constants/database';
 import {Preferences} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
-import {queryChannelsById, parseUserIdsFromGroupedChannelName} from '@queries/servers/channel';
+import {observeBotGmChannelIds, queryChannelsById, parseUserIdsFromGroupedChannelName} from '@queries/servers/channel';
 import {queryCategoriesByTeamIds} from '@queries/servers/categories';
 import {queryPreferencesByCategoryAndName} from '@queries/servers/preference';
 import {observeUserIdsInTeam} from '@queries/servers/user';
@@ -560,14 +560,22 @@ const enhanced = withObservables(
                 }),
             );
 
+        // bot 两人群组（成员 = 我 + 单个 bot 的 GM）：机器人会话入口在首页/聊天页，
+        // 不在消息频道列表显示
+        const botGmChannelIds = observeBotGmChannelIds(database);
+
         // Filter: channels in current team (by team_id), DM/GM only if in a built-in category for this team.
         // This matches webapp behavior where DM/GM channels are team-scoped via category membership.
         const builtInChannelIds = allUserChannels.pipe(
-            combineLatestWith(customCategoryChannelIds, currentTeamId$, builtInCategoryChannelIds),
-            map(([channels, customIds, teamId, builtInIds]) => {
+            combineLatestWith(customCategoryChannelIds, currentTeamId$, builtInCategoryChannelIds, botGmChannelIds),
+            map(([channels, customIds, teamId, builtInIds, botGmIds]) => {
                 const filtered = channels.filter(ch => {
                     // 智能笔记频道（sn_ 前缀）不在消息频道列表显示，仅在应用-智能笔记里使用
                     if (ch.name?.startsWith('sn_')) {
+                        return false;
+                    }
+                    // bot 两人群组不在消息频道列表显示
+                    if (botGmIds.has(ch.id)) {
                         return false;
                     }
                     const isDmOrGm = ch.type === 'D' || ch.type === 'G';

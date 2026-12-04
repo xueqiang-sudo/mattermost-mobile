@@ -4,29 +4,26 @@
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {Alert, DeviceEventEmitter, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Q} from '@nozbe/watermelondb';
 
-import {addChannelToDefaultCategory} from '@actions/local/category';
-import {switchToChannelById} from '@actions/remote/channel';
 import {getErpPermissions, type ErpPermissionsResponse} from '@actions/remote/erp_permissions';
 import CompassIcon from '@components/compass_icon';
-import {Navigation, Screens} from '@constants';
+import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
-import {getChannelById} from '@queries/servers/channel';
-import {getCurrentTeamId} from '@queries/servers/system';
 import {debugLog} from '@store/debug_log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {fetchApprovals, fetchHotProducts, fetchUserTodos} from '../apps/api';
-import {getOrCreateSmartNotebookChannel} from '../apps/smart_notebook/smart_notebook_api';
+import {checkErpSuppliers, fetchApprovals, fetchHotProducts, fetchUserTodos} from '../apps/api';
+import {goToScreen} from '@screens/navigation';
 import MarqueeList from './marquee_list';
 
+import type {Options} from 'react-native-navigation';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import type ChannelModel from '@typings/database/models/servers/channel';
 import type ChannelInfoModel from '@typings/database/models/servers/channel_info';
@@ -90,21 +87,40 @@ type CommonCard = {
     labelId: string;
     defaultLabel: string;
 
-    /** 目标路由（同栈内）；无 screen 且无 ai/notebook 标记为占位按钮 */
-    screen?: string;
-
-    /** AI助手：切换到底部导航 AI助手 Tab */
-    ai?: boolean;
-
-    /** 智能笔记：创建/复用笔记频道并切到消息 Tab（沿用工作台原智能笔记卡片行为） */
-    notebook?: boolean;
+    /** RNN 推送目标（无底部导航条）；无 rnn 为占位按钮 */
+    rnn?: {name: string; title: string; passProps?: Record<string, unknown>; options?: Record<string, unknown>};
 };
 
+const BOT_CHAT_TOPBAR_HIDDEN = {topBar: {visible: false}};
+
 const COMMON_CARDS: CommonCard[] = [
-    {key: 'ai', icon: 'robot-happy', labelId: 'home.grid.ai', defaultLabel: 'AI助手', ai: true},
-    {key: 'notebook', icon: 'notebook-outline', labelId: 'home.grid.notebook', defaultLabel: '智能笔记', notebook: true},
-    {key: 'schedules', icon: 'calendar-outline', labelId: 'home.grid.schedules', defaultLabel: '日程安排', screen: Screens.WORKSPACE_SCHEDULES},
+    // AI助手：RNN 推送到与 huaxian_bot 的两人群组聊天页（无底部导航条）
+    {
+        key: 'ai',
+        icon: 'robot-happy',
+        labelId: 'home.grid.ai',
+        defaultLabel: 'AI助手',
+        rnn: {name: Screens.WORKSPACE_BOT_CHAT, title: 'AI助手', passProps: {botUsername: 'huaxian_bot', title: 'AI助手'}, options: BOT_CHAT_TOPBAR_HIDDEN},
+    },
+    {key: 'notebook', icon: 'notebook-outline', labelId: 'home.grid.notebook', defaultLabel: '智能笔记', rnn: {name: Screens.WORKSPACE_NOTEBOOK, title: '智能笔记'}},
+    // 日程安排：RNN 推送到与 sche_bot 的两人群组聊天页（左上角三横线看所有日程）
+    {
+        key: 'schedules',
+        icon: 'calendar-outline',
+        labelId: 'home.grid.schedules',
+        defaultLabel: '日程安排',
+        rnn: {name: Screens.WORKSPACE_BOT_CHAT, title: '日程安排', passProps: {botUsername: 'sche_bot', title: '日程安排', showSchedulesDrawer: true}, options: BOT_CHAT_TOPBAR_HIDDEN},
+    },
 ];
+
+// 供应商卡片（仅 ERP 客户显示）：进供应商列表（含机器人会话/订单/项目）
+const SUPPLIER_CARD: CommonCard = {
+    key: 'suppliers',
+    icon: 'account-multiple-outline',
+    labelId: 'home.grid.suppliers',
+    defaultLabel: '供应商',
+    rnn: {name: Screens.MY_SUPPLIERS, title: '我的供应商'},
+};
 
 // 非 ERP 团队的占位卡片（功能后续接入）
 const NON_ERP_PLACEHOLDER_CARDS: CommonCard[] = [
@@ -405,7 +421,11 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     // ---- State ----
     const [isErpTeam, setIsErpTeam] = useState(false);
     const [erpChecked, setErpChecked] = useState(false);
+
+    // ERP 客户（不属于 ERP 团队但关联了供应商）：首页显示供应商卡片
+    const [isErpClient, setIsErpClient] = useState(false);
     const [approvalCount, setApprovalCount] = useState(0);
+    const [approvalItems, setApprovalItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
     const [erpPermissions, setErpPermissions] = useState<ErpPermissionsResponse | null>(null);
 
     // React to team changes
@@ -447,7 +467,24 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         checkErpTeam();
     }, [serverUrl, currentTeamId, currentTeam]);
 
-    // ---- Fetch pending approval count ----
+    // ---- ERP 客户判定（关联供应商，首页显示供应商卡片） ----
+    useEffect(() => {
+        const checkClient = async () => {
+            try {
+                // ERP 团队成员不是"供应商视角客户"，无需供应商入口
+                if (isErpTeam) {
+                    setIsErpClient(false);
+                    return;
+                }
+                setIsErpClient(await checkErpSuppliers(serverUrl));
+            } catch {
+                setIsErpClient(false);
+            }
+        };
+        checkClient();
+    }, [serverUrl, isErpTeam]);
+
+    // ---- Fetch pending approvals（卡片角标数量 + 首页滚动区条目） ----
     useEffect(() => {
         const loadApprovals = async () => {
             try {
@@ -455,6 +492,11 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                 if (!teamId) {return;}
                 const data = await fetchApprovals(serverUrl, teamId);
                 setApprovalCount(data.length);
+                setApprovalItems((data || []).slice(0, 8).map((a, idx) => ({
+                    key: `${a.doctype}-${a.name}-${idx}`,
+                    text: a.party || a.doctype || a.name,
+                    subText: a.grand_total ? `¥${(Math.abs(a.grand_total) / 10000).toFixed(1)}w` : (a.name || ''),
+                })));
             } catch { /* ignore */ }
         };
         loadApprovals();
@@ -494,70 +536,6 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     }, [serverUrl, isErpTeam, currentTeamId]));
 
     // ---- Handlers ----
-    const handleSmartNotebook = useCallback(async () => {
-        try {
-            const displayName = intl.formatMessage({
-                id: 'apps.smart_notebook.display_name',
-                defaultMessage: 'Smart Notes',
-            });
-            const welcomeMessage = intl.formatMessage({
-                id: 'smart_notebook.welcome_post',
-                defaultMessage: 'Send messages anytime, auto-synced to your knowledge graph to build your personal knowledge network.',
-            });
-            const channel = await getOrCreateSmartNotebookChannel(serverUrl, displayName, welcomeMessage);
-            if (channel?.id) {
-                try {
-                    const {operator, database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-                    const currentTeamId = await getCurrentTeamId(database);
-                    if (currentTeamId) {
-                        const channelForCurrentTeam = {...channel, team_id: currentTeamId};
-                        const channelModels = await operator.handleChannel({
-                            channels: [channelForCurrentTeam as any],
-                            prepareRecordsOnly: true,
-                        }) || [];
-
-                        let teamIds: string[] = [currentTeamId];
-                        try {
-                            const client = NetworkManager.getClient(serverUrl);
-                            const ensureResp: any = await client.doFetch('/api/v4/channels/ensure_smart_notebook_team', {
-                                method: 'post',
-                                body: {team_id: currentTeamId},
-                            });
-                            if (Array.isArray(ensureResp?.team_ids) && ensureResp.team_ids.length > 0) {
-                                teamIds = ensureResp.team_ids;
-                            }
-                        } catch { /* fallback to current team */ }
-
-                        const ctPayload = teamIds.map((tid: string) => ({
-                            id: `${channel.id}-${tid}`,
-                            channel_id: channel.id,
-                            team_id: tid,
-                        }));
-                        const ctModels = await operator.handleChannelTeam({
-                            channelTeams: ctPayload,
-                            prepareRecordsOnly: true,
-                        }) || [];
-
-                        if (channelModels.length || ctModels.length) {
-                            await operator.batchRecords([...channelModels, ...ctModels], 'smartNotebookEntryUpsert');
-                        }
-
-                        const localChannel = await getChannelById(database, channel.id);
-                        if (localChannel) {
-                            await addChannelToDefaultCategory(serverUrl, localChannel, false);
-                        }
-                    }
-                } catch { /* silently handle */ }
-
-                // Switch to Messages tab then navigate to the smart notebook channel
-                DeviceEventEmitter.emit(Navigation.NAVIGATE_TO_TAB, {screen: Screens.HOME_TAB_CHAT});
-                setTimeout(() => {
-                    switchToChannelById(serverUrl, channel.id);
-                }, 300);
-            }
-        } catch { /* silently handle */ }
-    }, [serverUrl, intl]);
-
     // ---- Helper: Check if button is enabled ----
     // 使用 ERP DocPerm 权限矩阵控制按钮可见性：
     // - 有 read 权限 → 显示按钮
@@ -627,12 +605,10 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
             return;
         }
 
-        if (card.key === 'notebook') {
-            handleSmartNotebook();
-        } else if (card.screen) {
+        if (card.screen) {
             navigation.navigate(card.screen);
         }
-    }, [navigation, handleSmartNotebook, isErpTeam, isButtonEnabled, intl]);
+    }, [navigation, isErpTeam, isButtonEnabled, intl]);
 
     // ---- Render: Normal card ----
     const renderCard = (card: WorkspaceCard) => {
@@ -791,19 +767,10 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         </View>
     );
 
-    // ---- 渲染：常驻卡片（AI助手/智能笔记/日程安排 + 非 ERP 占位） ----
+    // ---- 渲染：常驻卡片（AI助手/智能笔记/日程安排 + 供应商(ERP客户) + 非 ERP 占位） ----
     const handleCommonCardPress = useCallback((card: CommonCard) => {
-        if (card.ai) {
-            // 切换到底部导航 AI助手 Tab
-            DeviceEventEmitter.emit(Navigation.NAVIGATE_TO_TAB, {screen: Screens.HOME_TAB_AI_AGENT});
-            return;
-        }
-        if (card.notebook) {
-            handleSmartNotebook();
-            return;
-        }
-        if (card.screen) {
-            navigation.navigate(card.screen);
+        if (card.rnn) {
+            goToScreen(card.rnn.name, card.rnn.title, card.rnn.passProps || {}, card.rnn.options as Options || {});
             return;
         }
 
@@ -813,7 +780,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
             intl.formatMessage({id: 'home.placeholder.message', defaultMessage: '此功能即将上线，敬请期待。'}),
             [{text: intl.formatMessage({id: 'ok', defaultMessage: '我知道了'})}],
         );
-    }, [handleSmartNotebook, navigation, intl]);
+    }, [intl]);
 
     const renderCommonCard = (card: CommonCard) => {
         const label = intl.formatMessage({id: card.labelId, defaultMessage: card.defaultLabel});
@@ -850,7 +817,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     );
 
     const commonKeys = useMemo(
-        () => new Set([...COMMON_CARDS, ...NON_ERP_PLACEHOLDER_CARDS].map((c) => c.key)),
+        () => new Set([...COMMON_CARDS, ...NON_ERP_PLACEHOLDER_CARDS, SUPPLIER_CARD].map((c) => c.key)),
         [],
     );
 
@@ -861,8 +828,12 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         return renderCard(card as WorkspaceCard);
     };
 
-    // 常驻卡片（AI助手/智能笔记/日程）永远显示，ERP 团队再拼上有权限的 ERP 卡片
+    // 常驻卡片（AI助手/智能笔记/日程）永远显示；ERP 客户加供应商卡片；
+    // ERP 团队再拼上有权限的 ERP 卡片
     const items: Array<WorkspaceCard | CommonCard> = [...COMMON_CARDS];
+    if (isErpClient) {
+        items.push(SUPPLIER_CARD);
+    }
     items.push(...(isErpTeam ? visibleErpCards : NON_ERP_PLACEHOLDER_CARDS));
     const rows: Array<Array<WorkspaceCard | CommonCard>> = [];
     for (let i = 0; i < items.length; i += numColumns) {
@@ -890,6 +861,15 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                         items={hotItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.APPS_HOT_PRODUCTS)}))}
                         theme={theme}
                         emptyText={intl.formatMessage({id: 'home.empty.erp', defaultMessage: '暂无 ERP 数据'})}
+                    />)}
+
+                {/* 审批（仅 ERP 团队） */}
+                {isErpTeam && renderSection('check-circle-outline', 'workspace.card.approvals', '审批',
+                    () => navigation.navigate(Screens.APPS_APPROVALS),
+                    <MarqueeList
+                        items={approvalItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.APPS_APPROVALS)}))}
+                        theme={theme}
+                        emptyText={intl.formatMessage({id: 'home.empty.approvals', defaultMessage: '暂无待审批单据'})}
                     />)}
 
                 {/* 日程安排 */}

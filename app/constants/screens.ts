@@ -129,6 +129,12 @@ export const WORKSPACE_PROJECTS = 'WorkspaceProjects';
 export const WORKSPACE_TODOS = 'WorkspaceTodos';
 export const WORKSPACE_NEWS = 'WorkspaceNews';
 export const WORKSPACE_SCHEDULES = 'WorkspaceSchedules';
+
+/** 日程安排 — 与 sche_bot 机器人的两人群组聊天页 */
+export const WORKSPACE_BOT_CHAT = 'WorkspaceBotChat';
+
+/** 智能笔记 — RNN 推送页（无底部导航栏，复用应用Tab的笔记聊天页） */
+export const WORKSPACE_NOTEBOOK = 'WorkspaceNotebook';
 export const WORKSPACE_ERP_MODULES = 'WorkspaceErpModules';
 export const ERP_CUSTOMERS = 'ErpCustomers';
 export const ERP_SUPPLIERS = 'ErpSuppliers';
@@ -337,6 +343,8 @@ export default {
     WORKSPACE_TODOS,
     WORKSPACE_NEWS,
     WORKSPACE_SCHEDULES,
+    WORKSPACE_BOT_CHAT,
+    WORKSPACE_NOTEBOOK,
     WORKSPACE_ERP_MODULES,
     ERP_CUSTOMERS,
     ERP_SUPPLIERS,

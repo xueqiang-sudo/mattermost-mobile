@@ -96,6 +96,12 @@ Navigation.setLazyComponentRegistrator((screenName) => {
         case Screens.WORKSPACE_SCHEDULES:
             screen = withServerDatabase(require('@screens/home/workspace/schedules_wrapper').default);
             break;
+        case Screens.WORKSPACE_BOT_CHAT:
+            screen = withServerDatabase(require('@screens/home/workspace/bot_chat_screen').default);
+            break;
+        case Screens.WORKSPACE_NOTEBOOK:
+            screen = withServerDatabase(require('@screens/home/apps/smart_notebook/smart_notebook_wrapper').default);
+            break;
         case Screens.MY_SUPPLIERS:
             screen = withServerDatabase(require('@screens/home/apps/my_suppliers_wrapper').default);
             break;
