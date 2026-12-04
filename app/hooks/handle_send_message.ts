@@ -53,6 +53,9 @@ type Props = {
     channelIsArchived?: boolean;
     channelIsReadOnly?: boolean;
     deactivatedChannel?: boolean;
+
+    /** 额外注入到 post.props 的字段（如智能笔记的 notebook_note_id），让乐观渲染的 pending post 立即通过列表过滤 */
+    postProps?: Record<string, unknown>;
 }
 
 export const useHandleSendMessage = ({
@@ -74,6 +77,7 @@ export const useHandleSendMessage = ({
     channelIsReadOnly,
     deactivatedChannel,
     clearDraft,
+    postProps,
 }: Props) => {
     const intl = useIntl();
     const serverUrl = useServerUrl();
@@ -125,6 +129,13 @@ export const useHandleSendMessage = ({
             root_id: rootId,
             message: value,
         } as Post;
+
+        if (postProps) {
+            post.props = {
+                ...(post.props || {}),
+                ...postProps,
+            };
+        }
 
         if (quotedPostId) {
             post.props = {
@@ -189,7 +200,7 @@ export const useHandleSendMessage = ({
         DeviceEventEmitter.emit(Events.POST_LIST_SCROLL_TO_BOTTOM, Screens.CHANNEL);
         DeviceEventEmitter.emit(Events.POST_DRAFT_CLEAR_REPLY_ROOT);
         DeviceEventEmitter.emit(Events.POST_DRAFT_CLEAR_QUOTED_POST);
-    }, [files, currentUserId, channelId, rootId, quotedPostId, value, postPriority, isFromDraftView, serverUrl, intl, canPost, channelIsArchived, channelIsReadOnly, deactivatedChannel, clearDraft]);
+    }, [files, currentUserId, channelId, rootId, quotedPostId, value, postPriority, isFromDraftView, serverUrl, intl, canPost, channelIsArchived, channelIsReadOnly, deactivatedChannel, clearDraft, postProps]);
 
     const showSendToAllOrChannelOrHereAlert = useCallback((calculatedMembersCount: number, atHere: boolean, schedulingInfo?: SchedulingInfo) => {
         const notifyAllMessage = DraftUtils.buildChannelWideMentionMessage(intl, calculatedMembersCount, channelTimezoneCount, atHere);

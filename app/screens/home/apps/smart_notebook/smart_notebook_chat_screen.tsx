@@ -258,6 +258,14 @@ const SmartNotebookChatScreen = () => {
         });
     }, [drawerAnim, overlayAnim, drawerOpen]);
 
+    // ---- 发送时带上 notebook_note_id ----
+    // 服务端插件会根据 selectNote 给落库帖子加 notebook_note_id；客户端在 pending post
+    // 上提前注入同样的值，让乐观渲染的消息立即通过 ChannelPostList 的笔记过滤（实时显示）。
+    const notePostProps = useMemo(() => {
+        const noteId = selectedNoteId || (isNewNote ? pendingNoteIdRef.current : null);
+        return noteId ? {notebook_note_id: noteId} : undefined;
+    }, [selectedNoteId, isNewNote]);
+
     // ---- Header config ----
     useLayoutEffect(() => {
         navigation.setOptions({
@@ -387,6 +395,7 @@ const SmartNotebookChatScreen = () => {
                                     isChannelScreen={true}
                                     canShowPostPriority={false}
                                     location={Screens.CHANNEL}
+                                    postProps={notePostProps}
                                 />
                             ) : null}
                         </View>

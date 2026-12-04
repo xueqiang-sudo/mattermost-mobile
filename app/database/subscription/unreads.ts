@@ -77,8 +77,9 @@ export const subscribeUnreadAndMentionsByServer = (serverUrl: string, observer: 
     let subscription: Subscription|undefined;
 
     if (server?.database) {
+        // 智能笔记频道（sn_ 前缀）不参与消息Tab角标/未读统计（不在频道列表显示）
         subscription = server.database.get<MyChannelModel>(MY_CHANNEL).
-            query(Q.on(CHANNEL, Q.where('delete_at', Q.eq(0)))).
+            query(Q.on(CHANNEL, Q.where('delete_at', Q.eq(0)), Q.where('name', Q.notLike('sn_%')))).
             observeWithColumns(['mentions_count', 'is_unread']).
             pipe(
                 combineLatestWith(observeAllMyChannelNotifyProps(server.database)),

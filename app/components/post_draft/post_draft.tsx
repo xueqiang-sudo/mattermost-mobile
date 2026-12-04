@@ -37,6 +37,9 @@ type Props = {
     isChannelScreen: boolean;
     canShowPostPriority?: boolean;
     location: AvailableScreens;
+
+    /** 额外注入到 post.props 的字段（如智能笔记的 notebook_note_id），让乐观渲染的 pending post 立即通过列表过滤 */
+    postProps?: Record<string, unknown>;
 }
 
 function PostDraft({
@@ -56,6 +59,7 @@ function PostDraft({
     isChannelScreen,
     canShowPostPriority,
     location,
+    postProps,
 }: Props) {
     const [value, setValue] = useState(message);
     const [cursorPosition, setCursorPosition] = useState(message.length);
@@ -156,6 +160,7 @@ function PostDraft({
             value={value}
             setIsFocused={setIsFocused}
             useChatInputStyle={location === Screens.CHANNEL}
+            postProps={postProps}
         />
     );
 

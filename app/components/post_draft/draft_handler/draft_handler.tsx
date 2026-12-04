@@ -54,6 +54,9 @@ type Props = {
     value: string;
     setIsFocused: (isFocused: boolean) => void;
     useChatInputStyle?: boolean;
+
+    /** 额外注入到 post.props 的字段（如智能笔记的 notebook_note_id） */
+    postProps?: Record<string, unknown>;
 }
 
 const emptyFileList: FileInfo[] = [];
@@ -84,6 +87,7 @@ export default function DraftHandler(props: Props) {
         value,
         setIsFocused,
         useChatInputStyle,
+        postProps,
     } = props;
 
     const serverUrl = useServerUrl();
@@ -1114,6 +1118,7 @@ export default function DraftHandler(props: Props) {
             updateValue={updateValue}
             setIsFocused={setIsFocused}
             sendStandaloneStickerImage={sendStandaloneStickerImage}
+            postProps={postProps}
         />
     );
 }

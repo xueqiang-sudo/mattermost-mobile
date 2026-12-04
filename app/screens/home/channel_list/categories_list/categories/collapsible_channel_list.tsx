@@ -566,12 +566,14 @@ const enhanced = withObservables(
             combineLatestWith(customCategoryChannelIds, currentTeamId$, builtInCategoryChannelIds),
             map(([channels, customIds, teamId, builtInIds]) => {
                 const filtered = channels.filter(ch => {
+                    // 智能笔记频道（sn_ 前缀）不在消息频道列表显示，仅在应用-智能笔记里使用
+                    if (ch.name?.startsWith('sn_')) {
+                        return false;
+                    }
                     const isDmOrGm = ch.type === 'D' || ch.type === 'G';
-                    // Smart notebook channels (sn_ prefix) are cross-team, like DM/GM
-                    const isSmartNotebook = ch.name?.startsWith('sn_');
-                    // Non-DM/GM/SmartNotebook: match by team_id
-                    // DM/GM/SmartNotebook: only include if in a built-in category for this team
-                    const isInTeam = (isDmOrGm || isSmartNotebook) ? builtInIds.has(ch.id) : ch.teamId === teamId;
+                    // Non-DM/GM: match by team_id
+                    // DM/GM: only include if in a built-in category for this team
+                    const isInTeam = isDmOrGm ? builtInIds.has(ch.id) : ch.teamId === teamId;
                     const notInCustom = !customIds.has(ch.id);
                     return isInTeam && notInCustom;
                 });

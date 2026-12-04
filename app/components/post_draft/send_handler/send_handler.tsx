@@ -70,6 +70,9 @@ type Props = {
     channelDisplayName?: string;
     isFromDraftView?: boolean;
     draftReceiverUserName?: string;
+
+    /** 额外注入到 post.props 的字段（如智能笔记的 notebook_note_id） */
+    postProps?: Record<string, unknown>;
 }
 
 export const INITIAL_PRIORITY = {
@@ -118,6 +121,7 @@ export default function SendHandler({
     isFromDraftView,
     draftType,
     postId,
+    postProps,
 }: Props) {
     const serverUrl = useServerUrl();
 
@@ -141,6 +145,7 @@ export default function SendHandler({
         channelType,
         postPriority,
         clearDraft,
+        postProps,
     });
 
     if (isFromDraftView) {

@@ -167,12 +167,15 @@ const enhanced = withObservables([], ({database, serverUrl}: WithDatabaseArgs) =
         combineLatestWith(currentTeamId, builtInCategoryChannelIds, customCategoryChannelIds),
         map(([chs, teamId, builtInIds, customIds]) => {
             return chs.filter((ch) => {
+                // 智能笔记频道（sn_ 前缀）不在转发列表显示，仅在应用-智能笔记里使用
+                if (ch.name?.startsWith('sn_')) {
+                    return false;
+                }
                 const isDmOrGm = ch.type === 'D' || ch.type === 'G';
-                const isSmartNotebook = ch.name?.startsWith('sn_');
-                // Match chat list: DM/GM/smart-notebook are team-scoped via category membership
+                // Match chat list: DM/GM are team-scoped via category membership
                 // Include channels in BOTH built-in AND custom categories so custom-category
                 // DM/GM channels are not dropped (the component handles grouping).
-                return (isDmOrGm || isSmartNotebook)
+                return isDmOrGm
                     ? (builtInIds.has(ch.id) || customIds.has(ch.id))
                     : ch.teamId === teamId;
             });
