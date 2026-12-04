@@ -265,6 +265,7 @@ const ExternalContactsScreen = ({currentUser, currentTeam}: Props) => {
     const intl = useIntl();
     const serverUrl = useServerUrl();
     const isFocused = useIsFocused();
+    const navigation = useNavigation<StackNavigationProp<ContactsStackParamList>>();
     const database = useDatabase();
     const styles = getStyleSheet(theme);
 
