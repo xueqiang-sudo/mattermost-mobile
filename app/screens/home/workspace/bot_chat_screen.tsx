@@ -310,7 +310,7 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
     if (initError) {
         return (
             <SafeAreaView
-                edges={['left', 'right']}
+                edges={['top', 'left', 'right']}
                 style={[style.container, {backgroundColor: theme.centerChannelBg}]}
             >
                 {renderHeader()}
@@ -324,7 +324,7 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
     if (!channelId) {
         return (
             <SafeAreaView
-                edges={['left', 'right']}
+                edges={['top', 'left', 'right']}
                 style={[style.container, {backgroundColor: theme.centerChannelBg}]}
             >
                 {renderHeader()}
@@ -340,7 +340,7 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
 
     return (
         <SafeAreaView
-            edges={['left', 'right']}
+            edges={['top', 'left', 'right']}
             style={[style.container, {backgroundColor: theme.centerChannelBg}]}
         >
             {renderHeader()}

@@ -2,32 +2,31 @@
 // See LICENSE.txt for license information.
 
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Q} from '@nozbe/watermelondb';
 
 import {getErpPermissions, type ErpPermissionsResponse} from '@actions/remote/erp_permissions';
 import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
-import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
+import {goToScreen, showModal} from '@screens/navigation';
 import {debugLog} from '@store/debug_log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {checkErpSuppliers, fetchApprovals, fetchHotProducts, fetchUserTodos} from '../apps/api';
-import {goToScreen} from '@screens/navigation';
+import {checkErpSuppliers, fetchApprovals, fetchHotProducts, fetchUserTodos, getDashboardAccess} from '../apps/api';
+import {fetchAnnouncements} from '../channel_list/company_announcements/announcement_api';
+
 import MarqueeList from './marquee_list';
 
-import type {Options} from 'react-native-navigation';
+import type {Announcement} from '../channel_list/company_announcements/types';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import type ChannelModel from '@typings/database/models/servers/channel';
-import type ChannelInfoModel from '@typings/database/models/servers/channel_info';
 import type TeamModel from '@typings/database/models/servers/team';
+import type {Options} from 'react-native-navigation';
 
 type WorkspaceCard = {
     key: string;
@@ -93,8 +92,8 @@ type CommonCard = {
 
 const BOT_CHAT_TOPBAR_HIDDEN = {topBar: {visible: false}};
 
+// 常驻卡片（AI助手/智能笔记/日程安排；AI助手 RNN 推送 huaxian_bot 聊天页）
 const COMMON_CARDS: CommonCard[] = [
-    // AI助手：RNN 推送到与 huaxian_bot 的两人群组聊天页（无底部导航条）
     {
         key: 'ai',
         icon: 'robot-happy',
@@ -102,7 +101,11 @@ const COMMON_CARDS: CommonCard[] = [
         defaultLabel: 'AI助手',
         rnn: {name: Screens.WORKSPACE_BOT_CHAT, title: 'AI助手', passProps: {botUsername: 'huaxian_bot', title: 'AI助手'}, options: BOT_CHAT_TOPBAR_HIDDEN},
     },
-    {key: 'notebook', icon: 'notebook-outline', labelId: 'home.grid.notebook', defaultLabel: '智能笔记', rnn: {name: Screens.WORKSPACE_NOTEBOOK, title: '智能笔记'}},
+
+    // 智能笔记：RNN 推送笔记聊天页（隐藏 RNN topBar，用页面自带 header：
+    // 返回键 + 三横线笔记抽屉 + 右上角主题列表）
+    {key: 'notebook', icon: 'notebook-outline', labelId: 'home.grid.notebook', defaultLabel: '智能笔记', rnn: {name: Screens.WORKSPACE_NOTEBOOK, title: '智能笔记', options: BOT_CHAT_TOPBAR_HIDDEN}},
+
     // 日程安排：RNN 推送到与 sche_bot 的两人群组聊天页（左上角三横线看所有日程）
     {
         key: 'schedules',
@@ -645,7 +648,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
 
     // ---- 滚动信息区数据 ----
     const [hotItems, setHotItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
-    const [newsItems, setNewsItems] = useState<Array<{key: string; text: string}>>([]);
+    const [newsItems, setNewsItems] = useState<Announcement[]>([]);
     const [todoItems, setTodoItems] = useState<Array<{key: string; text: string}>>([]);
     const [scheduleItems, setScheduleItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
 
@@ -670,37 +673,44 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         load();
     }, [serverUrl, isErpTeam, currentTeamId]);
 
-    // 公司动态（复用公司动态页的公开频道公告查询）
+    // 公司动态：专门的公告 API（/api/v4/teams/{id}/announcements，置顶优先+时间倒序）
+    const newsCanWriteRef = useRef(false);
+
+    const formatNewsDate = (ts: number) => {
+        const d = new Date(ts);
+        return `${d.getMonth() + 1}/${d.getDate()}`;
+    };
+
     useEffect(() => {
         const load = async () => {
             try {
-                const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-                const publicChannels = await database.get<ChannelModel>('Channel').query(
-                    Q.where('type', 'O'),
-                ).fetch();
-                if (publicChannels.length === 0) {
+                if (!currentTeamId) {
                     setNewsItems([]);
                     return;
                 }
-                const channelIds = publicChannels.map((ch) => ch.id);
-                const channelInfos = await database.get<ChannelInfoModel>('ChannelInfo').query(
-                    Q.where('id', Q.oneOf(channelIds)),
-                    Q.where('header', Q.notEq('')),
-                ).fetch();
-                const channelMap = new Map(publicChannels.map((ch) => [ch.id, ch]));
-                setNewsItems(channelInfos.map((ci) => {
-                    const channel = channelMap.get(ci.id);
-                    return {
-                        key: ci.id,
-                        text: `${channel?.displayName || channel?.name || ''}：${(ci.header || '').replace(/\n/g, ' ')}`,
-                    };
-                }));
+                const data = await fetchAnnouncements(serverUrl, currentTeamId);
+                setNewsItems(data);
+                const access = await getDashboardAccess(serverUrl, currentTeamId);
+                newsCanWriteRef.current = access?.announcement_write === true;
             } catch {
                 setNewsItems([]);
             }
         };
         load();
-    }, [serverUrl]);
+    }, [serverUrl, currentTeamId]);
+
+    const openAnnouncementDetail = useCallback((item: Announcement) => {
+        showModal(Screens.ANNOUNCEMENT_DETAIL, intl.formatMessage({id: 'announcement.detail', defaultMessage: '公告详情'}), {
+            announcement: item,
+            canWrite: newsCanWriteRef.current,
+        });
+    }, [intl]);
+
+    const openAnnouncementList = useCallback(() => {
+        showModal(Screens.ANNOUNCEMENT_LIST, intl.formatMessage({id: 'announcement.title', defaultMessage: '公司动态'}), {
+            canWrite: newsCanWriteRef.current,
+        });
+    }, [intl]);
 
     // 日程安排（所有用户；数据与日程页同源）
     useEffect(() => {
@@ -890,11 +900,16 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                         emptyText={intl.formatMessage({id: 'home.empty.todos', defaultMessage: '暂无待办事项'})}
                     />)}
 
-                {/* 公司动态 */}
+                {/* 公司动态：条目 → 公告详情弹层；更多 → 公告列表（可发布/编辑） */}
                 {renderSection('bullhorn-outline', 'workspace.news', '公司动态',
-                    () => navigation.navigate(Screens.WORKSPACE_NEWS),
+                    () => openAnnouncementList(),
                     <MarqueeList
-                        items={newsItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.WORKSPACE_NEWS)}))}
+                        items={newsItems.slice(0, 8).map((it) => ({
+                            key: it.id,
+                            text: `${it.is_pinned ? '📌 ' : ''}${it.title}`,
+                            subText: `${formatNewsDate(it.created_at)}${it.author_name ? ` · ${it.author_name}` : ''}`,
+                            onPress: () => openAnnouncementDetail(it),
+                        }))}
                         theme={theme}
                         visibleRows={1}
                         emptyText={intl.formatMessage({id: 'home.empty.news', defaultMessage: '暂无公司动态'})}
