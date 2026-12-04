@@ -128,12 +128,17 @@ function TabBar({state, descriptors, navigation, theme}: BottomTabBarProps & {th
             kbOffset = keyboard.height.value;
         }
 
+        // 键盘打开时平移量就是键盘高度本身：iOS 键盘上报的高度已包含底部安全区
+        // （键盘背景延伸到 home indicator），tab bar 应直接贴在键盘顶部，不能再减
+        // insets.bottom，否则会与键盘之间留空隙并遮住输入框底部。
+        const showOffset = kbOffset > 0 ? -kbOffset : -safeareaInsets.bottom;
+
         if (visible === undefined) {
-            return {transform: [{translateY: -safeareaInsets.bottom - kbOffset}]};
+            return {transform: [{translateY: showOffset}]};
         }
 
         // 可见时直接跟随键盘高度（键盘本身有动画）；隐藏时动画滑出屏幕
-        const height = visible ? (-safeareaInsets.bottom - kbOffset) : withTiming(ViewConstants.BOTTOM_TAB_HEIGHT + safeareaInsets.bottom, {duration: 150});
+        const height = visible ? showOffset : withTiming(ViewConstants.BOTTOM_TAB_HEIGHT + safeareaInsets.bottom, {duration: 150});
         return {
             transform: [{translateY: height}],
         };
