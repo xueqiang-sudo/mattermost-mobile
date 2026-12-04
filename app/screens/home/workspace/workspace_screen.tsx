@@ -83,23 +83,31 @@ const CARDS: WorkspaceCard[] = [
     {key: 'inventory', icon: 'view-grid-plus-outline', labelId: 'erp.module.inventory', defaultLabel: 'Inventory', screen: Screens.APPS_INVENTORY, analyticsDoctypes: ['Item', 'Bin']},
 ];
 
-// 非 ERP 团队的首页卡片：智能笔记/日程可用，其余占位（功能后续接入）
-type NonErpCard = {
+// 所有用户（ERP 与非 ERP）都显示的常驻卡片
+type CommonCard = {
     key: string;
     icon: string;
     labelId: string;
     defaultLabel: string;
 
-    /** 目标路由（同栈内）；无 screen 且非 notebook 为占位按钮 */
+    /** 目标路由（同栈内）；无 screen 且无 ai/notebook 标记为占位按钮 */
     screen?: string;
+
+    /** AI助手：切换到底部导航 AI助手 Tab */
+    ai?: boolean;
 
     /** 智能笔记：创建/复用笔记频道并切到消息 Tab（沿用工作台原智能笔记卡片行为） */
     notebook?: boolean;
 };
 
-const NON_ERP_CARDS: NonErpCard[] = [
+const COMMON_CARDS: CommonCard[] = [
+    {key: 'ai', icon: 'robot-happy', labelId: 'home.grid.ai', defaultLabel: 'AI助手', ai: true},
     {key: 'notebook', icon: 'notebook-outline', labelId: 'home.grid.notebook', defaultLabel: '智能笔记', notebook: true},
     {key: 'schedules', icon: 'calendar-outline', labelId: 'home.grid.schedules', defaultLabel: '日程安排', screen: Screens.WORKSPACE_SCHEDULES},
+];
+
+// 非 ERP 团队的占位卡片（功能后续接入）
+const NON_ERP_PLACEHOLDER_CARDS: CommonCard[] = [
     {key: 'product_mgmt', icon: 'text-box-outline', labelId: 'home.grid.product_mgmt', defaultLabel: '产品管理'},
     {key: 'sample_mgmt', icon: 'flask-outline', labelId: 'home.grid.sample_mgmt', defaultLabel: '打样管理'},
     {key: 'order_mgmt', icon: 'file-text-outline', labelId: 'home.grid.order_mgmt', defaultLabel: '订单管理'},
@@ -663,6 +671,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     const [hotItems, setHotItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
     const [newsItems, setNewsItems] = useState<Array<{key: string; text: string}>>([]);
     const [todoItems, setTodoItems] = useState<Array<{key: string; text: string}>>([]);
+    const [scheduleItems, setScheduleItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
 
     // 热销榜（仅 ERP 团队，取前 5 条）
     useEffect(() => {
@@ -717,6 +726,28 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         load();
     }, [serverUrl]);
 
+    // 日程安排（所有用户；数据与日程页同源）
+    useEffect(() => {
+        const load = async () => {
+            try {
+                const client = NetworkManager.getClient(serverUrl);
+                const data = await client.doFetch(
+                    '/plugins/com.mattermost.fact-extractor/api/schedules',
+                    {method: 'get'},
+                );
+                const list = data?.result || data || [];
+                setScheduleItems((Array.isArray(list) ? list : []).slice(0, 8).map((s: any, idx: number) => ({
+                    key: s.id || String(idx),
+                    text: s.name || '',
+                    subText: s.next_run ? String(s.next_run).replace('T', ' ').slice(0, 16) : '',
+                })));
+            } catch {
+                setScheduleItems([]);
+            }
+        };
+        load();
+    }, [serverUrl]);
+
     // 待办（与消息 Tab 右上角待办按钮同源）
     useEffect(() => {
         const load = async () => {
@@ -760,8 +791,13 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         </View>
     );
 
-    // ---- 渲染：非 ERP 卡片 ----
-    const handleNonErpCardPress = useCallback((card: NonErpCard) => {
+    // ---- 渲染：常驻卡片（AI助手/智能笔记/日程安排 + 非 ERP 占位） ----
+    const handleCommonCardPress = useCallback((card: CommonCard) => {
+        if (card.ai) {
+            // 切换到底部导航 AI助手 Tab
+            DeviceEventEmitter.emit(Navigation.NAVIGATE_TO_TAB, {screen: Screens.HOME_TAB_AI_AGENT});
+            return;
+        }
         if (card.notebook) {
             handleSmartNotebook();
             return;
@@ -779,13 +815,13 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         );
     }, [handleSmartNotebook, navigation, intl]);
 
-    const renderNonErpCard = (card: NonErpCard) => {
+    const renderCommonCard = (card: CommonCard) => {
         const label = intl.formatMessage({id: card.labelId, defaultMessage: card.defaultLabel});
         return (
             <TouchableOpacity
                 key={card.key}
                 style={styles.card}
-                onPress={() => handleNonErpCardPress(card)}
+                onPress={() => handleCommonCardPress(card)}
                 activeOpacity={0.7}
                 testID={`workspace.card.${card.key}`}
             >
@@ -813,17 +849,22 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         [isButtonEnabled],
     );
 
-    const nonErpKeys = useMemo(() => new Set(NON_ERP_CARDS.map((c) => c.key)), []);
+    const commonKeys = useMemo(
+        () => new Set([...COMMON_CARDS, ...NON_ERP_PLACEHOLDER_CARDS].map((c) => c.key)),
+        [],
+    );
 
-    const renderRowItem = (card: WorkspaceCard | NonErpCard) => {
-        if (nonErpKeys.has(card.key)) {
-            return renderNonErpCard(card as NonErpCard);
+    const renderRowItem = (card: WorkspaceCard | CommonCard) => {
+        if (commonKeys.has(card.key)) {
+            return renderCommonCard(card as CommonCard);
         }
         return renderCard(card as WorkspaceCard);
     };
 
-    const items: Array<WorkspaceCard | NonErpCard> = isErpTeam ? visibleErpCards : NON_ERP_CARDS;
-    const rows: Array<Array<WorkspaceCard | NonErpCard>> = [];
+    // 常驻卡片（AI助手/智能笔记/日程）永远显示，ERP 团队再拼上有权限的 ERP 卡片
+    const items: Array<WorkspaceCard | CommonCard> = [...COMMON_CARDS];
+    items.push(...(isErpTeam ? visibleErpCards : NON_ERP_PLACEHOLDER_CARDS));
+    const rows: Array<Array<WorkspaceCard | CommonCard>> = [];
     for (let i = 0; i < items.length; i += numColumns) {
         rows.push(items.slice(i, i + numColumns));
     }
@@ -851,14 +892,13 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                         emptyText={intl.formatMessage({id: 'home.empty.erp', defaultMessage: '暂无 ERP 数据'})}
                     />)}
 
-                {/* 公司动态 */}
-                {renderSection('bullhorn-outline', 'workspace.news', '公司动态',
-                    () => navigation.navigate(Screens.WORKSPACE_NEWS),
+                {/* 日程安排 */}
+                {renderSection('calendar-outline', 'ai_agent.schedules', '日程安排',
+                    () => navigation.navigate(Screens.WORKSPACE_SCHEDULES),
                     <MarqueeList
-                        items={newsItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.WORKSPACE_NEWS)}))}
+                        items={scheduleItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.WORKSPACE_SCHEDULES)}))}
                         theme={theme}
-                        visibleRows={1}
-                        emptyText={intl.formatMessage({id: 'home.empty.news', defaultMessage: '暂无公司动态'})}
+                        emptyText={intl.formatMessage({id: 'home.empty.schedules', defaultMessage: '暂无日程安排'})}
                     />)}
 
                 {/* 待办事项 */}
@@ -868,6 +908,16 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                         items={todoItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.WORKSPACE_TODOS)}))}
                         theme={theme}
                         emptyText={intl.formatMessage({id: 'home.empty.todos', defaultMessage: '暂无待办事项'})}
+                    />)}
+
+                {/* 公司动态 */}
+                {renderSection('bullhorn-outline', 'workspace.news', '公司动态',
+                    () => navigation.navigate(Screens.WORKSPACE_NEWS),
+                    <MarqueeList
+                        items={newsItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.WORKSPACE_NEWS)}))}
+                        theme={theme}
+                        visibleRows={1}
+                        emptyText={intl.formatMessage({id: 'home.empty.news', defaultMessage: '暂无公司动态'})}
                     />)}
             </ScrollView>
         </SafeAreaView>
