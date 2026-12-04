@@ -30,6 +30,7 @@ import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
 import {getCurrentTeamId} from '@queries/servers/system';
 import {goToScreen} from '@screens/navigation';
+import {debugLog} from '@store/debug_log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -163,6 +164,7 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
 
     // ---- Drawer animation ----
     const openDrawer = useCallback(() => {
+        debugLog('DRAWER', 'AI openDrawer called, animating=' + drawerAnimatingRef.current + ' drawerOpen=' + drawerOpen);
         if (drawerAnimatingRef.current) return;
         drawerAnimatingRef.current = true;
         drawerAnim.stopAnimation();
@@ -171,10 +173,14 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         Animated.parallel([
             Animated.timing(drawerAnim, {toValue: 0, duration: 250, useNativeDriver: true}),
             Animated.timing(overlayAnim, {toValue: 1, duration: 250, useNativeDriver: true}),
-        ]).start(() => { drawerAnimatingRef.current = false; });
-    }, [drawerAnim, overlayAnim]);
+        ]).start(() => {
+            debugLog('DRAWER', 'AI open animation done');
+            drawerAnimatingRef.current = false;
+        });
+    }, [drawerAnim, overlayAnim, drawerOpen]);
 
     const closeDrawer = useCallback(() => {
+        debugLog('DRAWER', 'AI closeDrawer called, animating=' + drawerAnimatingRef.current + ' drawerOpen=' + drawerOpen);
         if (drawerAnimatingRef.current) return;
         drawerAnimatingRef.current = true;
         drawerAnim.stopAnimation();
@@ -183,10 +189,11 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
             Animated.timing(drawerAnim, {toValue: -DRAWER_WIDTH, duration: 200, useNativeDriver: true}),
             Animated.timing(overlayAnim, {toValue: 0, duration: 200, useNativeDriver: true}),
         ]).start(() => {
+            debugLog('DRAWER', 'AI close animation done, setting drawerOpen=false');
             setDrawerOpen(false);
             drawerAnimatingRef.current = false;
         });
-    }, [drawerAnim, overlayAnim]);
+    }, [drawerAnim, overlayAnim, drawerOpen]);
 
     // ---- Tabs ----
     const tabs = useMemo(() => {
@@ -205,7 +212,10 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
         if (!isFocused || navigatedAwayRef.current) return;
         navigation.setOptions({
             headerLeft: () => (
-                <TouchableOpacity style={{paddingLeft: 8}} onPress={() => drawerOpen ? closeDrawer() : openDrawer()}>
+                <TouchableOpacity style={{paddingLeft: 8}} onPress={() => {
+                    debugLog('DRAWER', 'AI header menu button press, drawerOpen=' + drawerOpen);
+                    drawerOpen ? closeDrawer() : openDrawer();
+                }}>
                     <CompassIcon name='menu' size={24} color={theme.centerChannelColor}/>
                 </TouchableOpacity>
             ),
@@ -303,7 +313,10 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     const renderDrawer = () => (
         <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
             <SafeAreaView edges={['bottom']} style={style.drawerContent}>
-                <TouchableWithoutFeedback onPress={closeDrawer}>
+                <TouchableWithoutFeedback onPress={() => {
+                    debugLog('DRAWER', 'AI drawer blank area press');
+                    closeDrawer();
+                }}>
                     <View style={{flex: 1, paddingHorizontal: 16, paddingTop: 16}}>
                         <TouchableOpacity style={style.drawerItem} onPress={() => { navigatedAwayRef.current = true; closeDrawer(); goToScreen(Screens.WORKSPACE_SCHEDULES, intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}), {}); }}>
                             <Text style={style.drawerItemText}>{'📅 ' + intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}</Text>
@@ -327,7 +340,10 @@ const AIAgentScreen = ({rnnHomeComponentId: _rnnHomeComponentId}: Props) => {
     return (
         <SafeAreaView edges={['left', 'right']} style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
             {drawerOpen && (
-                <TouchableWithoutFeedback onPress={closeDrawer}>
+                <TouchableWithoutFeedback onPress={() => {
+                    debugLog('DRAWER', 'AI overlay (chat area) press');
+                    closeDrawer();
+                }}>
                     <Animated.View style={[style.overlay, {opacity: overlayAnim}]}/>
                 </TouchableWithoutFeedback>
             )}

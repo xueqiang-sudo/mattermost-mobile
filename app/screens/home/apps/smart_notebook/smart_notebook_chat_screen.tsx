@@ -31,6 +31,7 @@ import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {getCurrentTeamId, getCurrentUserId} from '@queries/servers/system';
 import {goToScreen} from '@screens/navigation';
+import {debugLog} from '@store/debug_log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -223,6 +224,7 @@ const SmartNotebookChatScreen = () => {
 
     // ---- Drawer animation ----
     const openDrawer = useCallback(() => {
+        debugLog('DRAWER', 'openDrawer called, animating=' + drawerAnimatingRef.current + ' drawerOpen=' + drawerOpen);
         if (drawerAnimatingRef.current) return;
         drawerAnimatingRef.current = true;
         drawerAnim.stopAnimation();
@@ -231,10 +233,14 @@ const SmartNotebookChatScreen = () => {
         Animated.parallel([
             Animated.timing(drawerAnim, {toValue: 0, duration: 250, useNativeDriver: true}),
             Animated.timing(overlayAnim, {toValue: 1, duration: 250, useNativeDriver: true}),
-        ]).start(() => { drawerAnimatingRef.current = false; });
-    }, [drawerAnim, overlayAnim]);
+        ]).start(() => {
+            debugLog('DRAWER', 'open animation done');
+            drawerAnimatingRef.current = false;
+        });
+    }, [drawerAnim, overlayAnim, drawerOpen]);
 
     const closeDrawer = useCallback(() => {
+        debugLog('DRAWER', 'closeDrawer called, animating=' + drawerAnimatingRef.current + ' drawerOpen=' + drawerOpen);
         if (drawerAnimatingRef.current) return;
         drawerAnimatingRef.current = true;
         drawerAnim.stopAnimation();
@@ -243,10 +249,11 @@ const SmartNotebookChatScreen = () => {
             Animated.timing(drawerAnim, {toValue: -DRAWER_WIDTH, duration: 200, useNativeDriver: true}),
             Animated.timing(overlayAnim, {toValue: 0, duration: 200, useNativeDriver: true}),
         ]).start(() => {
+            debugLog('DRAWER', 'close animation done, setting drawerOpen=false');
             setDrawerOpen(false);
             drawerAnimatingRef.current = false;
         });
-    }, [drawerAnim, overlayAnim]);
+    }, [drawerAnim, overlayAnim, drawerOpen]);
 
     // ---- Header config ----
     useLayoutEffect(() => {
@@ -256,7 +263,10 @@ const SmartNotebookChatScreen = () => {
                     <TouchableOpacity style={{paddingRight: 12}} onPress={() => navigation.goBack()}>
                         <CompassIcon name='arrow-left' size={24} color={theme.centerChannelColor}/>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => drawerOpen ? closeDrawer() : openDrawer()}>
+                    <TouchableOpacity onPress={() => {
+                        debugLog('DRAWER', 'header menu button press, drawerOpen=' + drawerOpen);
+                        drawerOpen ? closeDrawer() : openDrawer();
+                    }}>
                         <CompassIcon name='menu' size={24} color={theme.centerChannelColor}/>
                     </TouchableOpacity>
                 </View>
@@ -276,7 +286,10 @@ const SmartNotebookChatScreen = () => {
     const renderDrawer = () => (
         <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
             <SafeAreaView edges={['bottom']} style={style.drawerContent}>
-                <TouchableWithoutFeedback onPress={closeDrawer}>
+                <TouchableWithoutFeedback onPress={() => {
+                    debugLog('DRAWER', 'drawer blank area press');
+                    closeDrawer();
+                }}>
                     <View style={{flex: 1, paddingHorizontal: 16, paddingTop: 16}}>
                         <TouchableOpacity style={style.drawerNewNote} onPress={handleNewNote}>
                             <CompassIcon name='plus' size={16} color={theme.buttonBg}/>
@@ -341,7 +354,10 @@ const SmartNotebookChatScreen = () => {
     return (
         <SafeAreaView edges={['left', 'right']} style={[style.container, {backgroundColor: theme.centerChannelBg}]}>
             {drawerOpen && (
-                <TouchableWithoutFeedback onPress={closeDrawer}>
+                <TouchableWithoutFeedback onPress={() => {
+                    debugLog('DRAWER', 'overlay (chat area) press');
+                    closeDrawer();
+                }}>
                     <Animated.View style={[style.overlay, {opacity: overlayAnim}]}/>
                 </TouchableWithoutFeedback>
             )}
