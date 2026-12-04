@@ -7,7 +7,6 @@ import React from 'react';
 
 import {observeCurrentUser} from '@queries/servers/user';
 import {observeCurrentTeam} from '@queries/servers/team';
-import {useTheme} from '@context/theme';
 
 import ExternalContactsScreen from './external_contacts';
 
@@ -23,8 +22,6 @@ const enhance = withObservables([], ({database}: WithDatabaseArgs) => ({
 }));
 
 function ExternalContactsNavigator({currentUser, currentTeam}: {currentUser?: UserModel; currentTeam?: TeamModel}) {
-    const theme = useTheme();
-
     return (
         <NavigationContainer
             theme={{
@@ -34,16 +31,13 @@ function ExternalContactsNavigator({currentUser, currentTeam}: {currentUser?: Us
         >
             <Stack.Navigator
                 screenOptions={{
-                    headerShown: true,
-                    headerBackTitleVisible: false,
-                    headerTintColor: theme.centerChannelColor,
-                    headerStyle: {backgroundColor: theme.centerChannelBg},
-                    title: '',
+                    // 顶栏用 RNN topBar（含返回键/标题/+按钮），
+                    // stack 自带 header 不再显示（避免双 header）
+                    headerShown: false,
                 }}
             >
                 <Stack.Screen
                     name='ExternalContactsMain'
-                    options={{title: '外部联系人'}}
                 >
                     {() => <ExternalContactsScreen currentUser={currentUser} currentTeam={currentTeam}/>}
                 </Stack.Screen>

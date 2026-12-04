@@ -1,9 +1,9 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {useIsFocused, useNavigation} from '@react-navigation/native';
+import {useIsFocused} from '@react-navigation/native';
 import {useDatabase} from '@nozbe/watermelondb/react';
-import React, {useCallback, useEffect, useLayoutEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {Freeze} from 'react-freeze';
 import {useIntl} from 'react-intl';
 import {
@@ -16,6 +16,7 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import {Navigation} from 'react-native-navigation';
 import Animated, {useAnimatedStyle, withTiming} from 'react-native-reanimated';
 import {type Edge, SafeAreaView} from 'react-native-safe-area-context';
 
@@ -41,8 +42,6 @@ import {getLastPictureUpdate} from '@utils/user';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import type {StackNavigationProp} from '@react-navigation/stack';
-import type {ContactsStackParamList} from './contacts_stack_param_list';
 import type TeamModel from '@typings/database/models/servers/team';
 import type UserModel from '@typings/database/models/servers/user';
 
@@ -265,7 +264,6 @@ const ExternalContactsScreen = ({currentUser, currentTeam}: Props) => {
     const intl = useIntl();
     const serverUrl = useServerUrl();
     const isFocused = useIsFocused();
-    const navigation = useNavigation<StackNavigationProp<ContactsStackParamList>>();
     const database = useDatabase();
     const styles = getStyleSheet(theme);
 
@@ -522,20 +520,16 @@ const ExternalContactsScreen = ({currentUser, currentTeam}: Props) => {
         }, [ownerId, teamId, intl]),
     );
 
-    // Header right "+" button
-    useLayoutEffect(() => {
-        navigation.setOptions({
-            headerRight: () => (
-                <TouchableOpacity
-                    onPress={handleAdd}
-                    hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
-                    testID='external_contacts.add_button'
-                >
-                    <CompassIcon name='plus' size={24} color={theme.centerChannelColor}/>
-                </TouchableOpacity>
-            ),
+    // RNN topBar 右上角 "+" 按钮（按钮图标由 contacts.tsx 的 goToScreen 传入，
+    // 这里监听点击）；内容区不再渲染自带 header（headerShown: false）
+    useEffect(() => {
+        const listener = Navigation.events().registerNavigationButtonPressedListener(({buttonId}: {buttonId: string}) => {
+            if (buttonId === 'external-contacts-add') {
+                handleAdd();
+            }
         });
-    }, [navigation, handleAdd, theme.centerChannelColor]);
+        return () => listener.remove();
+    }, [handleAdd]);
 
     const animated = useAnimatedStyle(() => ({
         opacity: withTiming(1, {duration: 150}),

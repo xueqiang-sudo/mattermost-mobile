@@ -173,8 +173,17 @@ const ContactsScreen = ({currentUser, currentTeam, isEnterpriseManager, rnnHomeC
     }, []);
 
     const handleExternalContacts = usePreventDoubleTap(useCallback(() => {
-        goToScreen(Screens.CONTACTS_EXTERNAL, intl.formatMessage({id: 'contacts.external', defaultMessage: '外部联系人'}), {});
-    }, [intl]));
+        goToScreen(Screens.CONTACTS_EXTERNAL, intl.formatMessage({id: 'contacts.external', defaultMessage: '外部联系人'}), {}, {
+            topBar: {
+                rightButtons: [{
+                    id: 'external-contacts-add',
+                    testID: 'external_contacts.add_button',
+                    color: theme.sidebarHeaderTextColor,
+                    icon: CompassIcon.getImageSourceSync('plus', 24, theme.sidebarHeaderTextColor),
+                }],
+            },
+        });
+    }, [intl, theme]));
 
     const handleEnterpriseContacts = usePreventDoubleTap(useCallback(() => {
         const breadcrumb = [
