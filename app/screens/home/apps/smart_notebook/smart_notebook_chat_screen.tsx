@@ -223,6 +223,9 @@ const SmartNotebookChatScreen = () => {
     }, [callSelectNote, loadNotes, closeDrawer]);
 
     // ---- Drawer animation ----
+    // 注意：必须用 JS driver（useNativeDriver: false）。native driver 下每次
+    // drawerOpen 状态切换触发的重渲染会把原生 transform 重置回 translateX=0
+    // （抽屉视觉上弹回/卡住），而 JS 侧动画值仍是关闭位置，造成脱同步。
     const openDrawer = useCallback(() => {
         debugLog('DRAWER', 'openDrawer called, animating=' + drawerAnimatingRef.current + ' drawerOpen=' + drawerOpen);
         if (drawerAnimatingRef.current) return;
@@ -231,8 +234,8 @@ const SmartNotebookChatScreen = () => {
         overlayAnim.stopAnimation();
         setDrawerOpen(true);
         Animated.parallel([
-            Animated.timing(drawerAnim, {toValue: 0, duration: 250, useNativeDriver: true}),
-            Animated.timing(overlayAnim, {toValue: 1, duration: 250, useNativeDriver: true}),
+            Animated.timing(drawerAnim, {toValue: 0, duration: 250, useNativeDriver: false}),
+            Animated.timing(overlayAnim, {toValue: 1, duration: 250, useNativeDriver: false}),
         ]).start(() => {
             debugLog('DRAWER', 'open animation done');
             drawerAnimatingRef.current = false;
@@ -246,8 +249,8 @@ const SmartNotebookChatScreen = () => {
         drawerAnim.stopAnimation();
         overlayAnim.stopAnimation();
         Animated.parallel([
-            Animated.timing(drawerAnim, {toValue: -DRAWER_WIDTH, duration: 200, useNativeDriver: true}),
-            Animated.timing(overlayAnim, {toValue: 0, duration: 200, useNativeDriver: true}),
+            Animated.timing(drawerAnim, {toValue: -DRAWER_WIDTH, duration: 200, useNativeDriver: false}),
+            Animated.timing(overlayAnim, {toValue: 0, duration: 200, useNativeDriver: false}),
         ]).start(() => {
             debugLog('DRAWER', 'close animation done, setting drawerOpen=false');
             setDrawerOpen(false);
