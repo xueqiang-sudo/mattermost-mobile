@@ -177,7 +177,7 @@ const MeScreen = ({currentUser}: Props) => {
 
     const openContacts = usePreventDoubleTap(useCallback(() => {
         const title = intl.formatMessage({id: 'me.contacts', defaultMessage: '通讯录'});
-        goToScreen(Screens.CONTACTS, title, {}, {topBar: {visible: false}});
+        goToScreen(Screens.CONTACTS, title);
     }, [intl]));
 
     const openSuppliers = usePreventDoubleTap(useCallback(() => {

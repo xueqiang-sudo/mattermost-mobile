@@ -266,7 +266,6 @@ const ExternalContactsScreen = ({currentUser, currentTeam}: Props) => {
     const serverUrl = useServerUrl();
     const isFocused = useIsFocused();
     const database = useDatabase();
-    const navigation = useNavigation<StackNavigationProp<ContactsStackParamList>>();
     const styles = getStyleSheet(theme);
 
     const [items, setItems] = useState<MMEmployeeContactSimple[]>([]);

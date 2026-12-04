@@ -109,7 +109,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         borderRadius: PLUS_BUTTON_SIZE / 2,
         justifyContent: 'center',
         alignItems: 'center',
-        marginRight: 8,
     },
     plusIcon: {
         color: changeOpacity(theme.centerChannelColor, 0.8),
