@@ -3,8 +3,8 @@
 
 import React, {useEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {DeviceEventEmitter, Text, TouchableOpacity, View} from 'react-native';
-import Animated, {useAnimatedStyle, withTiming} from 'react-native-reanimated';
+import {DeviceEventEmitter, Platform, Text, TouchableOpacity, View} from 'react-native';
+import Animated, {KeyboardState, useAnimatedKeyboard, useAnimatedStyle, withTiming} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Events, Navigation as NavigationConstants, Screens, View as ViewConstants} from '@constants';
@@ -69,6 +69,13 @@ function TabBar({state, descriptors, navigation, theme}: BottomTabBarProps & {th
     const style = getStyleSheet(theme);
     const safeareaInsets = useSafeAreaInsets();
 
+    // iOS: 键盘弹出时把 tab bar 平移到键盘上方。
+    // 不要用 KeyboardAvoidingView 包裹整个 Tab.Navigator —— PostDraft 内部的
+    // ExtraKeyboard spacer（以及 AppsStack 各屏自带的 KAV）已经避让过键盘，
+    // 再垫一次会导致输入框被顶到屏幕顶部（双重避让）。
+    // Android 由 adjustResize 缩窗处理，无需平移。
+    const keyboard = useAnimatedKeyboard({isStatusBarTranslucentAndroid: true});
+
     useEffect(() => {
         const event = DeviceEventEmitter.addListener(Events.TAB_BAR_VISIBLE, (show) => {
             setVisible(show);
@@ -112,15 +119,25 @@ function TabBar({state, descriptors, navigation, theme}: BottomTabBarProps & {th
     }, [state]);
 
     const animatedStyle = useAnimatedStyle(() => {
-        if (visible === undefined) {
-            return {transform: [{translateY: -safeareaInsets.bottom}]};
+        // iOS 键盘打开/收起过程中跟随键盘高度平移；高度 < 70 视为外接硬键盘，不平移
+        let kbOffset = 0;
+        if (Platform.OS === 'ios' &&
+            keyboard.state.value !== KeyboardState.CLOSED &&
+            keyboard.state.value !== KeyboardState.UNKNOWN &&
+            keyboard.height.value > 70) {
+            kbOffset = keyboard.height.value;
         }
 
-        const height = visible ? withTiming(-safeareaInsets.bottom, {duration: 200}) : withTiming(ViewConstants.BOTTOM_TAB_HEIGHT + safeareaInsets.bottom, {duration: 150});
+        if (visible === undefined) {
+            return {transform: [{translateY: -safeareaInsets.bottom - kbOffset}]};
+        }
+
+        // 可见时直接跟随键盘高度（键盘本身有动画）；隐藏时动画滑出屏幕
+        const height = visible ? (-safeareaInsets.bottom - kbOffset) : withTiming(ViewConstants.BOTTOM_TAB_HEIGHT + safeareaInsets.bottom, {duration: 150});
         return {
             transform: [{translateY: height}],
         };
-    }, [visible, safeareaInsets.bottom]);
+    }, [visible, safeareaInsets.bottom, keyboard]);
 
     return (
         <Animated.View style={[style.container, style.separator, animatedStyle]}>

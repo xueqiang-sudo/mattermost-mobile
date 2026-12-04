@@ -6,7 +6,7 @@ import {createBottomTabNavigator, type BottomTabBarProps} from '@react-navigatio
 import {NavigationContainer, DefaultTheme} from '@react-navigation/native';
 import React, {useCallback, useEffect, useMemo} from 'react';
 import {useIntl} from 'react-intl';
-import {DeviceEventEmitter, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, View} from 'react-native';
+import {DeviceEventEmitter, Platform, StatusBar, StyleSheet, View} from 'react-native';
 import {enableFreeze, enableScreens} from 'react-native-screens';
 import tinyColor from 'tinycolor2';
 
@@ -177,11 +177,6 @@ export function HomeScreen(props: HomeProps) {
                         },
                     }}
                 >
-                    <KeyboardAvoidingView
-                        style={styles.flex}
-                        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                        keyboardVerticalOffset={0}
-                    >
                     <Tab.Navigator
                         screenOptions={{
                             headerShown: false,
@@ -231,7 +226,6 @@ export function HomeScreen(props: HomeProps) {
                             {() => <Me/>}
                         </Tab.Screen>
                     </Tab.Navigator>
-                    </KeyboardAvoidingView>
                 </NavigationContainer>
                 <LeftDrawer/>
                 <PlusMenuOverlay/>
