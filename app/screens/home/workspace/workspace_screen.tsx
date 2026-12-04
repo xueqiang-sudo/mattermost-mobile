@@ -6,6 +6,7 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {Alert, DeviceEventEmitter, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {Q} from '@nozbe/watermelondb';
 
 import {addChannelToDefaultCategory} from '@actions/local/category';
 import {switchToChannelById} from '@actions/remote/channel';
@@ -22,10 +23,13 @@ import {debugLog} from '@store/debug_log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {fetchApprovals} from '../apps/api';
+import {fetchApprovals, fetchHotProducts, fetchUserTodos} from '../apps/api';
 import {getOrCreateSmartNotebookChannel} from '../apps/smart_notebook/smart_notebook_api';
+import MarqueeList from './marquee_list';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
+import type ChannelModel from '@typings/database/models/servers/channel';
+import type ChannelInfoModel from '@typings/database/models/servers/channel_info';
 import type TeamModel from '@typings/database/models/servers/team';
 
 type WorkspaceCard = {
@@ -77,6 +81,30 @@ const CARDS: WorkspaceCard[] = [
     {key: 'finance', icon: 'currency-usd', labelId: 'erp.module.finance', defaultLabel: 'Finance', screen: Screens.APPS_FINANCE, analyticsDoctypes: ['GL Entry', 'Journal Entry']},
     {key: 'sales', icon: 'chart-line', labelId: 'erp.module.sales', defaultLabel: 'Sales', screen: Screens.APPS_SALES, analyticsDoctypes: ['Sales Order', 'Sales Invoice']},
     {key: 'inventory', icon: 'view-grid-plus-outline', labelId: 'erp.module.inventory', defaultLabel: 'Inventory', screen: Screens.APPS_INVENTORY, analyticsDoctypes: ['Item', 'Bin']},
+];
+
+// 非 ERP 团队的首页卡片：智能笔记/日程可用，其余占位（功能后续接入）
+type NonErpCard = {
+    key: string;
+    icon: string;
+    labelId: string;
+    defaultLabel: string;
+
+    /** 目标路由（同栈内）；无 screen 且非 notebook 为占位按钮 */
+    screen?: string;
+
+    /** 智能笔记：创建/复用笔记频道并切到消息 Tab（沿用工作台原智能笔记卡片行为） */
+    notebook?: boolean;
+};
+
+const NON_ERP_CARDS: NonErpCard[] = [
+    {key: 'notebook', icon: 'notebook-outline', labelId: 'home.grid.notebook', defaultLabel: '智能笔记', notebook: true},
+    {key: 'schedules', icon: 'calendar-outline', labelId: 'home.grid.schedules', defaultLabel: '日程安排', screen: Screens.WORKSPACE_SCHEDULES},
+    {key: 'product_mgmt', icon: 'text-box-outline', labelId: 'home.grid.product_mgmt', defaultLabel: '产品管理'},
+    {key: 'sample_mgmt', icon: 'flask-outline', labelId: 'home.grid.sample_mgmt', defaultLabel: '打样管理'},
+    {key: 'order_mgmt', icon: 'file-text-outline', labelId: 'home.grid.order_mgmt', defaultLabel: '订单管理'},
+    {key: 'doc_mgmt', icon: 'content-copy', labelId: 'home.grid.doc_mgmt', defaultLabel: '文档管理'},
+    {key: 'ledger', icon: 'book-outline', labelId: 'home.grid.ledger', defaultLabel: '流水账'},
 ];
 
 type RecentMessage = {
@@ -156,6 +184,26 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         color: changeOpacity(theme.centerChannelColor, 0.56),
         ...typography('Body', 75, 'Regular'),
         marginTop: 2,
+    },
+
+    // ---- 滚动信息区（热销榜/公司动态/待办） ----
+    section: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 20,
+        marginBottom: 8,
+    },
+    sectionIcon: {
+        marginRight: 6,
+    },
+    sectionTitle: {
+        ...typography('Body', 100, 'SemiBold'),
+        color: theme.centerChannelColor,
+        flex: 1,
+    },
+    sectionMore: {
+        ...typography('Body', 50),
+        color: theme.buttonBg,
     },
 
     // ---- Wide preview cards ----
@@ -345,16 +393,10 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
 
     // Chunk cards into rows of 4
     const numColumns = 4;
-    const cardRows = useMemo(() => {
-        const rows: WorkspaceCard[][] = [];
-        for (let i = 0; i < CARDS.length; i += numColumns) {
-            rows.push(CARDS.slice(i, i + numColumns));
-        }
-        return rows;
-    }, []);
 
     // ---- State ----
     const [isErpTeam, setIsErpTeam] = useState(false);
+    const [erpChecked, setErpChecked] = useState(false);
     const [approvalCount, setApprovalCount] = useState(0);
     const [erpPermissions, setErpPermissions] = useState<ErpPermissionsResponse | null>(null);
 
@@ -389,6 +431,9 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                 }
             } catch (e) {
                 debugLog('[WorkspaceScreen] checkErpTeam error:', e);
+            } finally {
+                // ERP 团队判定完成前不渲染卡片区，避免 ERP 用户看到非 ERP 卡片闪现
+                setErpChecked(true);
             }
         };
         checkErpTeam();
@@ -614,17 +659,216 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         <View key={`placeholder-${index}`} style={styles.card}/>
     );
 
+    // ---- 滚动信息区数据 ----
+    const [hotItems, setHotItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
+    const [newsItems, setNewsItems] = useState<Array<{key: string; text: string}>>([]);
+    const [todoItems, setTodoItems] = useState<Array<{key: string; text: string}>>([]);
+
+    // 热销榜（仅 ERP 团队，取前 5 条）
+    useEffect(() => {
+        const load = async () => {
+            try {
+                if (!isErpTeam || !currentTeamId) {
+                    setHotItems([]);
+                    return;
+                }
+                const data = await fetchHotProducts(serverUrl, currentTeamId);
+                setHotItems((data.products || []).slice(0, 5).map((p, idx) => ({
+                    key: p.item_code || String(idx),
+                    text: `${idx + 1}. ${p.item_name || p.item_code}`,
+                    subText: `¥${(Math.abs(p.total_amount) / 10000).toFixed(1)}w`,
+                })));
+            } catch {
+                setHotItems([]);
+            }
+        };
+        load();
+    }, [serverUrl, isErpTeam, currentTeamId]);
+
+    // 公司动态（复用公司动态页的公开频道公告查询）
+    useEffect(() => {
+        const load = async () => {
+            try {
+                const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
+                const publicChannels = await database.get<ChannelModel>('Channel').query(
+                    Q.where('type', 'O'),
+                ).fetch();
+                if (publicChannels.length === 0) {
+                    setNewsItems([]);
+                    return;
+                }
+                const channelIds = publicChannels.map((ch) => ch.id);
+                const channelInfos = await database.get<ChannelInfoModel>('ChannelInfo').query(
+                    Q.where('id', Q.oneOf(channelIds)),
+                    Q.where('header', Q.notEq('')),
+                ).fetch();
+                const channelMap = new Map(publicChannels.map((ch) => [ch.id, ch]));
+                setNewsItems(channelInfos.map((ci) => {
+                    const channel = channelMap.get(ci.id);
+                    return {
+                        key: ci.id,
+                        text: `${channel?.displayName || channel?.name || ''}：${(ci.header || '').replace(/\n/g, ' ')}`,
+                    };
+                }));
+            } catch {
+                setNewsItems([]);
+            }
+        };
+        load();
+    }, [serverUrl]);
+
+    // 待办（与消息 Tab 右上角待办按钮同源）
+    useEffect(() => {
+        const load = async () => {
+            try {
+                if (!currentTeamId) {
+                    setTodoItems([]);
+                    return;
+                }
+                const todos = await fetchUserTodos(serverUrl, currentTeamId);
+                setTodoItems((todos || []).slice(0, 8).map((t, idx) => ({
+                    key: `${t.channel_id}-${t.lineNumber}-${idx}`,
+                    text: t.text,
+                })));
+            } catch {
+                setTodoItems([]);
+            }
+        };
+        load();
+    }, [serverUrl, currentTeamId]);
+
+    // ---- 渲染：滚动信息区 ----
+    const renderSection = (icon: string, titleId: string, titleDefault: string, more: () => void, children: React.ReactNode) => (
+        <View>
+            <View style={styles.section}>
+                <CompassIcon
+                    name={icon}
+                    size={18}
+                    color={theme.buttonBg}
+                    style={styles.sectionIcon}
+                />
+                <Text style={styles.sectionTitle}>
+                    {intl.formatMessage({id: titleId, defaultMessage: titleDefault})}
+                </Text>
+                <TouchableOpacity onPress={more}>
+                    <Text style={styles.sectionMore}>
+                        {intl.formatMessage({id: 'home.section.more', defaultMessage: '更多 >'})}
+                    </Text>
+                </TouchableOpacity>
+            </View>
+            {children}
+        </View>
+    );
+
+    // ---- 渲染：非 ERP 卡片 ----
+    const handleNonErpCardPress = useCallback((card: NonErpCard) => {
+        if (card.notebook) {
+            handleSmartNotebook();
+            return;
+        }
+        if (card.screen) {
+            navigation.navigate(card.screen);
+            return;
+        }
+
+        // 占位按钮：提示功能开发中
+        Alert.alert(
+            intl.formatMessage({id: 'home.placeholder.title', defaultMessage: '功能开发中'}),
+            intl.formatMessage({id: 'home.placeholder.message', defaultMessage: '此功能即将上线，敬请期待。'}),
+            [{text: intl.formatMessage({id: 'ok', defaultMessage: '我知道了'})}],
+        );
+    }, [handleSmartNotebook, navigation, intl]);
+
+    const renderNonErpCard = (card: NonErpCard) => {
+        const label = intl.formatMessage({id: card.labelId, defaultMessage: card.defaultLabel});
+        return (
+            <TouchableOpacity
+                key={card.key}
+                style={styles.card}
+                onPress={() => handleNonErpCardPress(card)}
+                activeOpacity={0.7}
+                testID={`workspace.card.${card.key}`}
+            >
+                <View style={[styles.cardIconContainer, {backgroundColor: changeOpacity(theme.buttonBg, 0.12)}]}>
+                    <CompassIcon
+                        name={card.icon}
+                        size={28}
+                        color={theme.buttonBg}
+                    />
+                </View>
+                <Text
+                    style={styles.cardLabel}
+                    numberOfLines={2}
+                >
+                    {label}
+                </Text>
+            </TouchableOpacity>
+        );
+    };
+
+    // ---- 渲染主入口 ----
+    // 只渲染有权限（可高亮）的 ERP 卡片；非 ERP 团队渲染 NON_ERP_CARDS
+    const visibleErpCards = useMemo(
+        () => CARDS.filter((card) => isButtonEnabled(card)),
+        [isButtonEnabled],
+    );
+
+    const nonErpKeys = useMemo(() => new Set(NON_ERP_CARDS.map((c) => c.key)), []);
+
+    const renderRowItem = (card: WorkspaceCard | NonErpCard) => {
+        if (nonErpKeys.has(card.key)) {
+            return renderNonErpCard(card as NonErpCard);
+        }
+        return renderCard(card as WorkspaceCard);
+    };
+
+    const items: Array<WorkspaceCard | NonErpCard> = isErpTeam ? visibleErpCards : NON_ERP_CARDS;
+    const rows: Array<Array<WorkspaceCard | NonErpCard>> = [];
+    for (let i = 0; i < items.length; i += numColumns) {
+        rows.push(items.slice(i, i + numColumns));
+    }
+
     return (
         <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']} testID='workspace.screen'>
             <ScrollView style={styles.scrollArea} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-                <View style={styles.grid}>
-                    {cardRows.map((row, rowIndex) => (
-                        <View key={rowIndex} style={styles.gridRow}>
-                            {row.map(renderCard)}
-                            {Array.from({length: numColumns - row.length}, (_, i) => renderPlaceholder(i))}
-                        </View>
-                    ))}
-                </View>
+                {erpChecked && (
+                    <View style={styles.grid}>
+                        {rows.map((row, rowIndex) => (
+                            <View key={rowIndex} style={styles.gridRow}>
+                                {row.map(renderRowItem)}
+                                {Array.from({length: numColumns - row.length}, (_, i) => renderPlaceholder(i))}
+                            </View>
+                        ))}
+                    </View>
+                )}
+
+                {/* 热销榜（仅 ERP 团队） */}
+                {isErpTeam && renderSection('fire', 'erp.module.hot_products', '热销榜',
+                    () => navigation.navigate(Screens.APPS_HOT_PRODUCTS),
+                    <MarqueeList
+                        items={hotItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.APPS_HOT_PRODUCTS)}))}
+                        theme={theme}
+                        emptyText={intl.formatMessage({id: 'home.empty.erp', defaultMessage: '暂无 ERP 数据'})}
+                    />)}
+
+                {/* 公司动态 */}
+                {renderSection('bullhorn-outline', 'workspace.news', '公司动态',
+                    () => navigation.navigate(Screens.WORKSPACE_NEWS),
+                    <MarqueeList
+                        items={newsItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.WORKSPACE_NEWS)}))}
+                        theme={theme}
+                        visibleRows={1}
+                        emptyText={intl.formatMessage({id: 'home.empty.news', defaultMessage: '暂无公司动态'})}
+                    />)}
+
+                {/* 待办事项 */}
+                {renderSection('check-all', 'workspace.todos', '待办事项',
+                    () => navigation.navigate(Screens.WORKSPACE_TODOS),
+                    <MarqueeList
+                        items={todoItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.WORKSPACE_TODOS)}))}
+                        theme={theme}
+                        emptyText={intl.formatMessage({id: 'home.empty.todos', defaultMessage: '暂无待办事项'})}
+                    />)}
             </ScrollView>
         </SafeAreaView>
     );
