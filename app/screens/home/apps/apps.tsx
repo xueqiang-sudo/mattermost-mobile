@@ -130,7 +130,7 @@ const AppsScreen = ({currentUser, currentTeam, rnnHomeComponentId}: Props) => {
             key: 'conversations',
             icon: 'forum-outline',
             labelId: 'apps.conversations',
-            defaultLabel: '会话查询',
+            defaultLabel: '工作简报',
             screen: Screens.APPS_CONVERSATIONS,
         },
         {

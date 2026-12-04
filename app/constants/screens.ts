@@ -135,6 +135,9 @@ export const WORKSPACE_BOT_CHAT = 'WorkspaceBotChat';
 
 /** 智能笔记 — RNN 推送页（无底部导航栏，复用应用Tab的笔记聊天页） */
 export const WORKSPACE_NOTEBOOK = 'WorkspaceNotebook';
+
+/** 工作简报 — 老板视角的团队工作汇总（RNN 推送页，复用群摘要） */
+export const WORK_BRIEF = 'WorkspaceWorkBrief';
 export const WORKSPACE_ERP_MODULES = 'WorkspaceErpModules';
 export const ERP_CUSTOMERS = 'ErpCustomers';
 export const ERP_SUPPLIERS = 'ErpSuppliers';
@@ -345,6 +348,7 @@ export default {
     WORKSPACE_SCHEDULES,
     WORKSPACE_BOT_CHAT,
     WORKSPACE_NOTEBOOK,
+    WORK_BRIEF,
     WORKSPACE_ERP_MODULES,
     ERP_CUSTOMERS,
     ERP_SUPPLIERS,

@@ -52,7 +52,7 @@ type ConfigItem = {
 };
 
 const CONFIG_ITEMS: ConfigItem[] = [
-    {key: 'conversations', labelId: 'workbench.tab.conversations', defaultLabel: '会话查询'},
+    {key: 'conversations', labelId: 'workbench.tab.conversations', defaultLabel: '工作简报'},
     {key: 'price_list', labelId: 'workbench.tab.price_list', defaultLabel: '价格表'},
     {key: 'mes_enabled', labelId: 'workbench.flag.mes_enabled', defaultLabel: '启动MES功能', isFlag: true},
     {key: 'mes_create_plan', labelId: 'workbench.tab.mes_create_plan', defaultLabel: '创建/删除排产计划', parentFlag: 'mes_enabled'},

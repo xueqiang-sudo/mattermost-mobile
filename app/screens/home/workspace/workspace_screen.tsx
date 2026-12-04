@@ -125,6 +125,15 @@ const SUPPLIER_CARD: CommonCard = {
     rnn: {name: Screens.MY_SUPPLIERS, title: '我的供应商'},
 };
 
+// 工作简报卡片（角色含 conversations tab 或管理员显示）：老板看团队工作汇总
+const WORK_BRIEF_CARD: CommonCard = {
+    key: 'work_brief',
+    icon: 'chart-bar',
+    labelId: 'home.grid.work_brief',
+    defaultLabel: '工作简报',
+    rnn: {name: Screens.WORK_BRIEF, title: '工作简报', options: BOT_CHAT_TOPBAR_HIDDEN},
+};
+
 // 非 ERP 团队的占位卡片（功能后续接入）
 const NON_ERP_PLACEHOLDER_CARDS: CommonCard[] = [
     {key: 'product_mgmt', icon: 'text-box-outline', labelId: 'home.grid.product_mgmt', defaultLabel: '产品管理'},
@@ -427,6 +436,9 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
 
     // ERP 客户（不属于 ERP 团队但关联了供应商）：首页显示供应商卡片
     const [isErpClient, setIsErpClient] = useState(false);
+
+    // 工作简报权限（角色含 conversations tab 或管理员）：显示工作简报卡片
+    const [workBriefAllowed, setWorkBriefAllowed] = useState(false);
     const [approvalCount, setApprovalCount] = useState(0);
     const [approvalItems, setApprovalItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
     const [erpPermissions, setErpPermissions] = useState<ErpPermissionsResponse | null>(null);
@@ -454,11 +466,16 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                     const isErp = access?.is_erp_synced_team === true;
                     debugLog('[WorkspaceScreen] dashboard/access response: is_erp_synced_team=', isErp);
                     setIsErpTeam(isErp);
+
+                    // 工作简报权限：角色可见 conversations tab 或管理员
+                    const tabs: string[] = Array.isArray(access?.tabs) ? access.tabs : [];
+                    setWorkBriefAllowed(access?.is_admin === true || tabs.includes('conversations'));
                 } catch {
                     // Fallback: check erp_address field
                     const fallback = Boolean((currentTeam as any)?.erp_address);
                     debugLog('[WorkspaceScreen] dashboard/access failed, fallback erp_address=', fallback);
                     setIsErpTeam(fallback);
+                    setWorkBriefAllowed(false);
                 }
             } catch (e) {
                 debugLog('[WorkspaceScreen] checkErpTeam error:', e);
@@ -827,7 +844,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     );
 
     const commonKeys = useMemo(
-        () => new Set([...COMMON_CARDS, ...NON_ERP_PLACEHOLDER_CARDS, SUPPLIER_CARD].map((c) => c.key)),
+        () => new Set([...COMMON_CARDS, ...NON_ERP_PLACEHOLDER_CARDS, SUPPLIER_CARD, WORK_BRIEF_CARD].map((c) => c.key)),
         [],
     );
 
@@ -840,7 +857,8 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
 
     // 常驻卡片（AI助手/智能笔记/日程）永远显示；ERP 客户加供应商卡片；
     // ERP 团队再拼上有权限的 ERP 卡片
-    const items: Array<WorkspaceCard | CommonCard> = [...COMMON_CARDS];
+    // 工作简报卡片放第一位（角色含 conversations tab 或管理员可见）
+    const items: Array<WorkspaceCard | CommonCard> = [...(workBriefAllowed ? [WORK_BRIEF_CARD] : []), ...COMMON_CARDS];
     if (isErpClient) {
         items.push(SUPPLIER_CARD);
     }

@@ -102,6 +102,9 @@ Navigation.setLazyComponentRegistrator((screenName) => {
         case Screens.WORKSPACE_NOTEBOOK:
             screen = withServerDatabase(require('@screens/home/apps/smart_notebook/smart_notebook_wrapper').default);
             break;
+        case Screens.WORK_BRIEF:
+            screen = withServerDatabase(require('@screens/home/workspace/work_brief_screen').default);
+            break;
         case Screens.MY_SUPPLIERS:
             screen = withServerDatabase(require('@screens/home/apps/my_suppliers_wrapper').default);
             break;
