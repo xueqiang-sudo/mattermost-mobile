@@ -20,7 +20,7 @@ import AIAgent from './ai_agent';
 import Apps from './apps';
 import Home from './home';
 import Me from './me';
-import Workspace from './workspace';
+import Portal from './portal';
 
 import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 
@@ -48,7 +48,7 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
 }));
 
 const TabComponents: Record<string, any> = {
-    [Screens.HOME_TAB_WORKSPACE]: Workspace,
+    [Screens.HOME_TAB_HOME]: Portal,
     [Screens.HOME_TAB_APPS]: Apps,
     [Screens.HOME_TAB_CHAT]: Home,
     [Screens.HOME_TAB_AI_AGENT]: AIAgent,
@@ -56,7 +56,7 @@ const TabComponents: Record<string, any> = {
 };
 
 const TAB_LABELS: Record<string, {id: string; defaultMessage: string}> = {
-    [Screens.HOME_TAB_WORKSPACE]: {id: 'tab_bar.workspace.label', defaultMessage: '工作台'},
+    [Screens.HOME_TAB_HOME]: {id: 'tab_bar.home_tab.label', defaultMessage: '首页'},
     [Screens.HOME_TAB_APPS]: {id: 'tab_bar.apps.label', defaultMessage: '应用'},
     [Screens.HOME_TAB_CHAT]: {id: 'tab_bar.home.label', defaultMessage: '消息'},
     [Screens.HOME_TAB_AI_AGENT]: {id: 'tab_bar.ai_agent.label', defaultMessage: 'AI助手'},

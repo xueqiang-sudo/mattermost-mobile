@@ -192,8 +192,8 @@ export function HomeScreen(props: HomeProps) {
                             />)}
                     >
                         <Tab.Screen
-                            name={Screens.HOME_TAB_WORKSPACE}
-                            options={{tabBarButtonTestID: 'tab_bar.workspace.tab', freezeOnBlur: true, lazy: true}}
+                            name={Screens.HOME_TAB_HOME}
+                            options={{tabBarButtonTestID: 'tab_bar.home_tab.tab', freezeOnBlur: true, lazy: true}}
                         >
                             {() => <WorkspaceStack/>}
                         </Tab.Screen>

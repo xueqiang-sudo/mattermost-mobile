@@ -10,6 +10,7 @@ import {getChatListBackdropColor} from '@utils/theme';
 
 import type TeamModel from '@typings/database/models/servers/team';
 
+import HomeScreen from '../home/home_screen';
 import CompanyNewsScreen from './company_news_screen';
 import ErpModulesScreen from './erp_modules_screen';
 import SchedulesScreen from './schedules_screen';
@@ -52,7 +53,7 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
 
     return (
         <Stack.Navigator
-            initialRouteName={Screens.HOME_TAB_WORKSPACE}
+            initialRouteName={Screens.HOME_TAB_HOME}
             screenOptions={{
                 headerStyle: {backgroundColor: headerBg},
                 headerTintColor: theme.centerChannelColor,
@@ -60,6 +61,11 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
                 headerBackTitleVisible: false,
             }}
         >
+            {/* ── 首页（Tab 首屏门户；工作台降级为子页，由首页 ERP 按钮进入） ── */}
+            <Stack.Screen name={Screens.HOME_TAB_HOME} options={{title: '首页'}}>
+                {() => <HomeScreen currentTeam={currentTeam}/>}
+            </Stack.Screen>
+
             {/* ── Workspace screens ── */}
             <Stack.Screen name={Screens.HOME_TAB_WORKSPACE} options={{title: '工作台'}}>
                 {() => <WorkspaceScreen currentTeam={currentTeam}/>}
