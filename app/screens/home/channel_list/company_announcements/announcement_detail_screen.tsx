@@ -3,16 +3,18 @@
 
 import React, {useCallback} from 'react';
 import {useIntl} from 'react-intl';
-import {Alert, ScrollView, Text, TouchableOpacity, View} from 'react-native';
+import {Alert, DeviceEventEmitter, ScrollView, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
-import {Screens} from '@constants';
+import {Events, Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {getCurrentTeamId} from '@queries/servers/system';
-import {dismissModal, showModal} from '@screens/navigation';
+import {goToScreen, popTopScreen} from '@screens/navigation';
+
+import type {AvailableScreens} from '@typings/screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -125,7 +127,7 @@ const AnnouncementDetailScreen = ({componentId, announcement, canWrite}: Props) 
     const styles = getStyles(theme);
 
     const handleEdit = useCallback(() => {
-        showModal(Screens.ANNOUNCEMENT_FORM, intl.formatMessage({id: 'announcement.edit', defaultMessage: '编辑公告'}), {mode: 'edit', announcement, componentId});
+        goToScreen(Screens.ANNOUNCEMENT_FORM, intl.formatMessage({id: 'announcement.edit', defaultMessage: '编辑公告'}), {mode: 'edit', announcement, componentId}, {topBar: {visible: false}});
     }, [intl, announcement, componentId]);
 
     const handleDelete = useCallback(() => {
@@ -143,7 +145,8 @@ const AnnouncementDetailScreen = ({componentId, announcement, canWrite}: Props) 
                             const teamId = await getCurrentTeamId(database);
                             if (!teamId) {return;}
                             await deleteAnnouncement(serverUrl, teamId, announcement.id);
-                            dismissModal({componentId});
+                            DeviceEventEmitter.emit(Events.ANNOUNCEMENTS_CHANGED);
+                            popTopScreen(componentId as AvailableScreens);
                         } catch (e: any) {
                             Alert.alert(
                                 intl.formatMessage({id: 'error', defaultMessage: '错误'}),
@@ -165,7 +168,7 @@ const AnnouncementDetailScreen = ({componentId, announcement, canWrite}: Props) 
     return (
         <SafeAreaView style={styles.container} edges={['bottom']}>
             <View style={styles.header}>
-                <TouchableOpacity style={styles.backButton} onPress={() => dismissModal({componentId})}>
+                <TouchableOpacity style={styles.backButton} onPress={() => popTopScreen(componentId as AvailableScreens)}>
                     <CompassIcon name='arrow-left' size={24} color={theme.sidebarText}/>
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>
@@ -200,7 +203,7 @@ const AnnouncementDetailScreen = ({componentId, announcement, canWrite}: Props) 
                 </View>
                 <Text style={styles.title}>{announcement.title}</Text>
                 <Text style={styles.meta}>
-                    {announcement.author_name} · {formatDateTime(announcement.created_at)}
+                    {announcement.author_name} · {formatDateTime(announcement.create_at)}
                 </Text>
                 <View style={styles.divider}/>
                 <Text style={styles.body}>{announcement.content}</Text>

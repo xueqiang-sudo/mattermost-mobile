@@ -9,8 +9,8 @@ export type Announcement = {
     author_name: string;
     priority: 'normal' | 'important' | 'urgent';
     is_pinned: boolean;
-    created_at: number;
-    updated_at: number;
+    create_at: number;
+    update_at: number;
 };
 
 export type AnnouncementFormData = {

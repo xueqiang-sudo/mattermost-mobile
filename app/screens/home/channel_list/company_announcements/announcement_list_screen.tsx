@@ -3,16 +3,18 @@
 
 import React, {useCallback, useEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {ActivityIndicator, Alert, FlatList, Text, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Alert, DeviceEventEmitter, FlatList, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
-import {Screens} from '@constants';
+import {Events, Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {getCurrentTeamId} from '@queries/servers/system';
-import {dismissModal, showModal} from '@screens/navigation';
+import {goToScreen, popTopScreen} from '@screens/navigation';
+
+import type {AvailableScreens} from '@typings/screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -186,11 +188,11 @@ const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
             const teamId = await getCurrentTeamId(database);
             if (!teamId) {return;}
             const data = await fetchAnnouncements(serverUrl, teamId);
-            // Sort: pinned first, then by created_at desc
+            // Sort: pinned first, then by create_at desc
             data.sort((a, b) => {
                 if (a.is_pinned && !b.is_pinned) {return -1;}
                 if (!a.is_pinned && b.is_pinned) {return 1;}
-                return b.created_at - a.created_at;
+                return b.create_at - a.create_at;
             });
             setAnnouncements(data);
         } catch {
@@ -204,16 +206,22 @@ const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
         loadAnnouncements();
     }, [loadAnnouncements]);
 
+    // 公告发布/编辑/删除后刷新列表
+    useEffect(() => {
+        const listener = DeviceEventEmitter.addListener(Events.ANNOUNCEMENTS_CHANGED, loadAnnouncements);
+        return () => listener.remove();
+    }, [loadAnnouncements]);
+
     const handlePress = useCallback((item: Announcement) => {
-        showModal(Screens.ANNOUNCEMENT_DETAIL, intl.formatMessage({id: 'announcement.detail', defaultMessage: '公告详情'}), {announcement: item, canWrite});
+        goToScreen(Screens.ANNOUNCEMENT_DETAIL, intl.formatMessage({id: 'announcement.detail', defaultMessage: '公告详情'}), {announcement: item, canWrite}, {topBar: {visible: false}});
     }, [intl, canWrite]);
 
     const handlePublish = useCallback(() => {
-        showModal(Screens.ANNOUNCEMENT_FORM, intl.formatMessage({id: 'announcement.publish', defaultMessage: '发布公告'}), {mode: 'create', componentId});
+        goToScreen(Screens.ANNOUNCEMENT_FORM, intl.formatMessage({id: 'announcement.publish', defaultMessage: '发布公告'}), {mode: 'create', componentId}, {topBar: {visible: false}});
     }, [intl, componentId]);
 
     const handleEdit = useCallback((item: Announcement) => {
-        showModal(Screens.ANNOUNCEMENT_FORM, intl.formatMessage({id: 'announcement.edit', defaultMessage: '编辑公告'}), {mode: 'edit', announcement: item, componentId});
+        goToScreen(Screens.ANNOUNCEMENT_FORM, intl.formatMessage({id: 'announcement.edit', defaultMessage: '编辑公告'}), {mode: 'edit', announcement: item, componentId}, {topBar: {visible: false}});
     }, [intl, componentId]);
 
     const handleDelete = useCallback((item: Announcement) => {
@@ -232,6 +240,7 @@ const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
                             if (!teamId) {return;}
                             await deleteAnnouncement(serverUrl, teamId, item.id);
                             loadAnnouncements();
+                            DeviceEventEmitter.emit(Events.ANNOUNCEMENTS_CHANGED);
                         } catch (e: any) {
                             Alert.alert(
                                 intl.formatMessage({id: 'error', defaultMessage: '错误'}),
@@ -279,7 +288,7 @@ const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
                     {item.content}
                 </Text>
                 <Text style={styles.cardMeta}>
-                    {item.author_name} · {formatTime(item.created_at)}
+                    {item.author_name} · {formatTime(item.create_at)}
                 </Text>
                 {canWrite && (
                     <View style={styles.cardActions}>
@@ -305,7 +314,7 @@ const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
         return (
             <SafeAreaView style={styles.container} edges={['bottom']}>
                 <View style={styles.header}>
-                    <TouchableOpacity style={styles.backButton} onPress={() => dismissModal({componentId})}>
+                    <TouchableOpacity style={styles.backButton} onPress={() => popTopScreen(componentId as AvailableScreens)}>
                         <CompassIcon name='arrow-left' size={24} color={theme.sidebarText}/>
                     </TouchableOpacity>
                     <Text style={styles.headerTitle}>
@@ -322,7 +331,7 @@ const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
     return (
         <SafeAreaView style={styles.container} edges={['bottom']}>
             <View style={styles.header}>
-                <TouchableOpacity style={styles.backButton} onPress={() => dismissModal({componentId})}>
+                <TouchableOpacity style={styles.backButton} onPress={() => popTopScreen(componentId as AvailableScreens)}>
                     <CompassIcon name='arrow-left' size={24} color={theme.sidebarText}/>
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>

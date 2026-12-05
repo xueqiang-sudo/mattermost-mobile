@@ -61,6 +61,9 @@ export default keyMirror({
     /** 通讯录成员删除后刷新列表 */
     CONTACTS_LIST_REFRESH: null,
 
+    /** 公告发布/编辑/删除后刷新首页与列表 */
+    ANNOUNCEMENTS_CHANGED: null,
+
     /** 外部联系人增删改后刷新列表 */
     EXTERNAL_CONTACTS_CHANGED: null,
     ACTIVE_SCREEN: null,

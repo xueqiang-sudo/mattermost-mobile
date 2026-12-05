@@ -4,16 +4,16 @@
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {Alert, DeviceEventEmitter, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {getErpPermissions, type ErpPermissionsResponse} from '@actions/remote/erp_permissions';
 import CompassIcon from '@components/compass_icon';
-import {Screens} from '@constants';
+import {Events, Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import NetworkManager from '@managers/network_manager';
-import {goToScreen, showModal} from '@screens/navigation';
+import {goToScreen} from '@screens/navigation';
 import {debugLog} from '@store/debug_log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
@@ -701,41 +701,51 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
 
     // 公司动态：专门的公告 API（/api/v4/teams/{id}/announcements，置顶优先+时间倒序）
     const newsCanWriteRef = useRef(false);
+    // 公司动态读取权限（announcement_read flag；控制首页滚动区显隐）
+    const [newsReadAllowed, setNewsReadAllowed] = useState(false);
 
     const formatNewsDate = (ts: number) => {
         const d = new Date(ts);
         return `${d.getMonth() + 1}/${d.getDate()}`;
     };
 
-    useEffect(() => {
-        const load = async () => {
-            try {
-                if (!currentTeamId) {
-                    setNewsItems([]);
-                    return;
-                }
-                const data = await fetchAnnouncements(serverUrl, currentTeamId);
-                setNewsItems(data);
-                const access = await getDashboardAccess(serverUrl, currentTeamId);
-                newsCanWriteRef.current = access?.announcement_write === true;
-            } catch {
+    const loadNews = useCallback(async () => {
+        try {
+            if (!currentTeamId) {
                 setNewsItems([]);
+                return;
             }
-        };
-        load();
+            const data = await fetchAnnouncements(serverUrl, currentTeamId);
+            setNewsItems(data);
+            const access = await getDashboardAccess(serverUrl, currentTeamId);
+            newsCanWriteRef.current = access?.announcement_write === true;
+            setNewsReadAllowed(access?.announcement_access === true);
+        } catch {
+            setNewsItems([]);
+        }
     }, [serverUrl, currentTeamId]);
 
+    useEffect(() => {
+        loadNews();
+    }, [loadNews]);
+
+    // 公告发布/编辑/删除后刷新首页滚动区
+    useEffect(() => {
+        const listener = DeviceEventEmitter.addListener(Events.ANNOUNCEMENTS_CHANGED, loadNews);
+        return () => listener.remove();
+    }, [loadNews]);
+
     const openAnnouncementDetail = useCallback((item: Announcement) => {
-        showModal(Screens.ANNOUNCEMENT_DETAIL, intl.formatMessage({id: 'announcement.detail', defaultMessage: '公告详情'}), {
+        goToScreen(Screens.ANNOUNCEMENT_DETAIL, intl.formatMessage({id: 'announcement.detail', defaultMessage: '公告详情'}), {
             announcement: item,
             canWrite: newsCanWriteRef.current,
-        });
+        }, {topBar: {visible: false}});
     }, [intl]);
 
     const openAnnouncementList = useCallback(() => {
-        showModal(Screens.ANNOUNCEMENT_LIST, intl.formatMessage({id: 'announcement.title', defaultMessage: '公司动态'}), {
+        goToScreen(Screens.ANNOUNCEMENT_LIST, intl.formatMessage({id: 'announcement.title', defaultMessage: '公司动态'}), {
             canWrite: newsCanWriteRef.current,
-        });
+        }, {topBar: {visible: false}});
     }, [intl]);
 
     // 日程安排（所有用户；数据与日程页同源）
@@ -932,14 +942,14 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                         emptyText={intl.formatMessage({id: 'home.empty.todos', defaultMessage: '暂无待办事项'})}
                     />)}
 
-                {/* 公司动态：条目 → 公告详情弹层；更多 → 公告列表（可发布/编辑） */}
-                {renderSection('bullhorn-outline', 'workspace.news', '公司动态',
+                {/* 公司动态：条目 → 公告详情弹层；更多 → 公告列表（可发布/编辑）；读取权限控制显隐 */}
+                {newsReadAllowed && renderSection('bullhorn-outline', 'workspace.news', '公司动态',
                     () => openAnnouncementList(),
                     <MarqueeList
                         items={newsItems.slice(0, 8).map((it) => ({
                             key: it.id,
                             text: `${it.is_pinned ? '📌 ' : ''}${it.title}`,
-                            subText: `${formatNewsDate(it.created_at)}${it.author_name ? ` · ${it.author_name}` : ''}`,
+                            subText: `${formatNewsDate(it.create_at)}${it.author_name ? ` · ${it.author_name}` : ''}`,
                             onPress: () => openAnnouncementDetail(it),
                         }))}
                         theme={theme}

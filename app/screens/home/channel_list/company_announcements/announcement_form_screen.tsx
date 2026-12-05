@@ -3,15 +3,18 @@
 
 import React, {useCallback, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {Alert, Keyboard, ScrollView, Switch, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {Alert, DeviceEventEmitter, Keyboard, ScrollView, Switch, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
+import {Events} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {getCurrentTeamId} from '@queries/servers/system';
-import {dismissModal} from '@screens/navigation';
+import {popTopScreen} from '@screens/navigation';
+
+import type {AvailableScreens} from '@typings/screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -173,7 +176,9 @@ const AnnouncementFormScreen = ({componentId, mode, announcement}: Props) => {
             } else {
                 await createAnnouncement(serverUrl, teamId, formData);
             }
-            dismissModal({componentId});
+            // 通知首页与公告列表刷新
+            DeviceEventEmitter.emit(Events.ANNOUNCEMENTS_CHANGED);
+            popTopScreen(componentId as AvailableScreens);
         } catch (e: any) {
             Alert.alert(
                 intl.formatMessage({id: 'error', defaultMessage: '错误'}),
@@ -202,7 +207,7 @@ const AnnouncementFormScreen = ({componentId, mode, announcement}: Props) => {
     return (
         <SafeAreaView style={styles.container} edges={['bottom']}>
             <View style={styles.header}>
-                <TouchableOpacity style={styles.backButton} onPress={() => dismissModal({componentId})}>
+                <TouchableOpacity style={styles.backButton} onPress={() => popTopScreen(componentId as AvailableScreens)}>
                     <CompassIcon name='arrow-left' size={24} color={theme.sidebarText}/>
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>
