@@ -386,7 +386,7 @@ const groupMembershipsByChannel = (memberships: ChannelMembershipModel[]): Map<s
 };
 
 /** 按成员分组判定哪些频道是「我 + 单个 bot」的两人群组 */
-const resolveBotGmChannelIds = (database: Database, byChannel: Map<string, string[]>): Observable<Set<string>> => {
+const resolveBotGmChannelIds = (database: Database, byChannel: Map<string, string[]>, excludeBotUsernames: Set<string>): Observable<Set<string>> => {
     const candidates = new Set<string>();
     for (const ids of byChannel.values()) {
         if (ids.length === 2) {
@@ -400,7 +400,7 @@ const resolveBotGmChannelIds = (database: Database, byChannel: Map<string, strin
     }
     return database.get<UserModel>(USER).query(Q.where('id', Q.oneOf([...candidates]))).observe().pipe(
         map$((users) => {
-            const botIds = new Set(users.filter((u) => u.isBot).map((u) => u.id));
+            const botIds = new Set(users.filter((u) => u.isBot && !excludeBotUsernames.has(u.username)).map((u) => u.id));
             const result = new Set<string>();
             if (botIds.size > 0) {
                 for (const [chId, ids] of byChannel) {
@@ -414,12 +414,18 @@ const resolveBotGmChannelIds = (database: Database, byChannel: Map<string, strin
     );
 };
 
+/** 首页常驻卡片对应的 bot——AI助手/日程安排。这些 bot 的两人群组在消息频道列表中照常显示 */
+export const HOME_CARD_BOT_USERNAMES = ['huaxian_bot', 'sche_bot'];
+
 /**
  * bot 两人群组 id 集合（成员 = 我 + 单个 bot 的 GM 频道）。
  * 机器人会话的入口在首页卡片/聊天页（makeBotGroupChannel 建立），
  * 这些群组不在消息频道列表/查找/转发等消息相关列表显示。
+ * excludeBotUsernames：豁免的 bot 用户名——与这些 bot 的两人群组照常显示
+ * （消息频道列表用于让智能笔记/AI助手/日程安排常驻会话可见）。
  */
-export const observeBotGmChannelIds = (database: Database): Observable<Set<string>> => {
+export const observeBotGmChannelIds = (database: Database, excludeBotUsernames: string[] = []): Observable<Set<string>> => {
+    const exclude = new Set(excludeBotUsernames);
     return database.get<ChannelModel>(CHANNEL).query(Q.where('type', 'G')).observe().pipe(
         switchMap((gmChannels) => {
             const gmIds = gmChannels.map((c) => c.id);
@@ -427,7 +433,7 @@ export const observeBotGmChannelIds = (database: Database): Observable<Set<strin
                 return of$(new Set<string>());
             }
             return database.get<ChannelMembershipModel>(CHANNEL_MEMBERSHIP).query(Q.where('channel_id', Q.oneOf(gmIds))).observe().pipe(
-                switchMap((memberships) => resolveBotGmChannelIds(database, groupMembershipsByChannel(memberships))),
+                switchMap((memberships) => resolveBotGmChannelIds(database, groupMembershipsByChannel(memberships), exclude)),
             );
         }),
     );
