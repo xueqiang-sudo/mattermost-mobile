@@ -99,10 +99,6 @@ const WarehouseInoutScreen = () => {
 
     const title = intl.formatMessage({id: 'warehouse_inout.outbound_scan', defaultMessage: '出库'});
 
-    useLayoutEffect(() => {
-        navigation.setOptions({title});
-    }, [navigation, title]);
-
     // ── Load data ──
     const loadRecords = useCallback(async () => {
         const list = await getScanRecords({scanType, scanDate, scanSession});
@@ -314,6 +310,20 @@ const WarehouseInoutScreen = () => {
             },
         });
     }, [intl, handleScanResult, scanDate, scanType]);
+
+    // 导航栏标题 + 右上角「新扫描」按钮（自绘 header 改系统导航栏时曾丢失，此处恢复）
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            title,
+            headerRight: () => (
+                <TouchableOpacity style={styles.scanBtn} onPress={openScanner} activeOpacity={0.8}>
+                    <Text style={styles.scanBtnText}>
+                        {intl.formatMessage({id: 'warehouse_inout.new_scan', defaultMessage: '新扫描'})}
+                    </Text>
+                </TouchableOpacity>
+            ),
+        });
+    }, [navigation, title, openScanner, intl, styles]);
 
     // 「扫描」：继续扫描进当前已选 session（不新建）。若当前无 session，则新建一个。
     const openScannerCurrentSession = useCallback(async () => {
@@ -964,6 +974,7 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
         paddingVertical: 6,
         borderRadius: 6,
         backgroundColor: theme.buttonBg,
+        marginRight: 12,
         gap: 4,
     },
     scanBtnText: {
