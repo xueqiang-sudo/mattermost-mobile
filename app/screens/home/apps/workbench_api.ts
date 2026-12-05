@@ -369,10 +369,11 @@ export async function fetchFactQuery(
     channelId: string,
     mode: string,
     extra: Record<string, any>,
+    includeRaw = true,
 ): Promise<{results: FactQueryResult[]}> {
     return apiFetch(serverUrl, `${FACT_EXTRACTOR_BASE}/api/query`, {
         method: 'post',
-        body: {team_id: teamId, channel_id: channelId, mode, include_raw: true, ...extra},
+        body: {team_id: teamId, channel_id: channelId, mode, include_raw: includeRaw, ...extra},
     });
 }
 
@@ -385,6 +386,43 @@ export async function graduateMemory(
         method: 'post',
         body: {memoryPath},
     });
+}
+
+// ── Team Work Brief ──
+
+export type TeamBriefEntry = {
+    date: string;
+    memory: string;
+};
+
+export type TeamBriefChannel = {
+    id: string;
+    name: string;
+    type: string;
+    member_ids: string[];
+    entries: TeamBriefEntry[];
+};
+
+export type TeamBriefMember = {
+    id: string;
+    username: string;
+    first_name?: string;
+    last_name?: string;
+    nickname?: string;
+};
+
+export type TeamBrief = {
+    ok: boolean;
+    from: string;
+    to: string;
+    channels: TeamBriefChannel[];
+    members: TeamBriefMember[];
+    error?: string;
+};
+
+/** GET /api/brief — 服务端预聚合的团队工作简报（一个周期一次请求） */
+export async function fetchTeamBrief(serverUrl: string, params: URLSearchParams): Promise<TeamBrief> {
+    return apiFetch(serverUrl, `${FACT_EXTRACTOR_BASE}/api/brief?${params}`, {method: 'get'});
 }
 
 export async function fetchActiveDates(

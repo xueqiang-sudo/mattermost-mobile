@@ -1,10 +1,10 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 工作简报 — 老板视角的团队工作汇总（复用 fact-extractor 群摘要，无需主动查询）
+// 工作简报 — 老板视角的团队工作汇总（服务端预聚合，单次 GET /api/brief）
 // RNN 推送页（无底部导航条），两种模式：
 //   总览（无 memberId）：周期切换 + 活跃人员 + 周期内活跃会话的摘要流
-//   人员简报（带 memberId）：该人员所有会话在周期内的每日摘要
+//   人员简报（带 memberId）：服务端按 user_id 过滤该人员的会话摘要
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
@@ -24,13 +24,12 @@ import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
-import NetworkManager from '@managers/network_manager';
 import {getCurrentTeamId} from '@queries/servers/system';
 import {goToScreen, popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {fetchActiveDates, fetchFactQuery, listConversations} from '../apps/workbench_api';
+import {fetchTeamBrief} from '../apps/workbench_api';
 
 type PeriodType = 'day' | 'week' | 'month';
 
@@ -46,7 +45,6 @@ type BriefEntry = {
     channelId: string;
     date: string;
     memory: string;
-    loading: boolean;
 };
 
 type UserProfile = {
@@ -192,25 +190,6 @@ const getPeriodDates = (type: PeriodType): string[] => {
     return dates;
 };
 
-/** 按月分组（fetchActiveDates 按月查询） */
-const groupDatesByMonth = (dates: string[]): Map<string, string[]> => {
-    const byMonth = new Map<string, string[]>();
-    for (const ds of dates) {
-        const month = ds.slice(0, 7); // YYYY-MM
-        const arr = byMonth.get(month) ?? [];
-        arr.push(ds);
-        byMonth.set(month, arr);
-    }
-    return byMonth;
-};
-
-/** 查询某月（YYYY-MM）的频道活跃日期，失败返回空 */
-const fetchMonthActiveDates = (serverUrl: string, teamId: string, channelIds: string[], month: string) => {
-    const year = Number(month.slice(0, 4));
-    const mon = Number(month.slice(5, 7));
-    return fetchActiveDates(serverUrl, teamId, channelIds, year, mon).catch(() => new Map<string, string[]>());
-};
-
 /** DM/GM 频道显示名（用成员名解析，资料缺失时降级） */
 const resolveChannelDisplayName = (ch: BriefChannel, profiles: Map<string, UserProfile>, excludeId?: string): string => {
     if (ch.type === 'D' && ch.name === ch.id) {
@@ -241,53 +220,6 @@ const renameChannelsWithProfiles = (profiles: Map<string, UserProfile>, excludeI
         ...ch,
         name: resolveChannelDisplayName(ch, profiles, excludeId),
     }));
-
-async function drainQueue<T>(queue: T[], fn: (item: T) => Promise<void>) {
-    while (queue.length > 0) {
-        const item = queue.shift();
-        if (item) {
-            // eslint-disable-next-line no-await-in-loop
-            await fn(item);
-        }
-    }
-}
-
-/** 并发受控的批量请求（沿用会话查询的 5 并发模式） */
-async function runWithConcurrency<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
-    const queue = items.slice();
-    const workers: Array<Promise<void>> = [];
-    const workerCount = Math.min(limit, queue.length);
-    for (let i = 0; i < workerCount; i++) {
-        workers.push(drainQueue(queue, fn));
-    }
-    await Promise.all(workers);
-}
-
-/** 拉取单条摘要（频道+日期）并追加到列表 */
-async function fetchOneBrief(
-    task: {channelId: string; date: string},
-    serverUrl: string,
-    teamId: string,
-    mountedRef: {current: boolean},
-    setEntries: React.Dispatch<React.SetStateAction<BriefEntry[]>>,
-) {
-    try {
-        const data = await fetchFactQuery(serverUrl, teamId, task.channelId, 'channel_history', {date: task.date});
-        const memory = data.results?.[0]?.memory || '';
-        if (!memory || !mountedRef.current) {
-            return;
-        }
-        setEntries((prev) => [...prev, {
-            key: `${task.channelId}|${task.date}`,
-            channelId: task.channelId,
-            date: task.date,
-            memory,
-            loading: false,
-        }]);
-    } catch {
-        // 单条失败忽略
-    }
-}
 
 const getDisplayName = (u?: UserProfile) => {
     if (!u) {
@@ -331,8 +263,6 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
         if (showSpinner) {
             setLoading(true);
         }
-        setChannels([]);
-        setEntries([]);
         try {
             const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
             const teamId = await getCurrentTeamId(database);
@@ -341,94 +271,45 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
                 return;
             }
 
-            // ① 会话频道（总览=全员 DM/GM；人员模式=该用户的会话）+ 团队公开频道（仅总览）
-            const conversations = await listConversations(serverUrl, teamId, memberId || undefined);
-            const briefChannels: BriefChannel[] = conversations.map((ch) => ({
-                id: ch.id,
-                name: ch.display_name || ch.id,
-                type: ch.type,
-                memberIds: ch.member_ids || [],
-            }));
-            if (!isMemberMode) {
-                try {
-                    const client = NetworkManager.getClient(serverUrl);
-                    const teamChannels = await client.getChannels(teamId, 0, 200);
-                    for (const ch of teamChannels as Array<{id: string; display_name?: string; type: string}>) {
-                        if (!briefChannels.some((c) => c.id === ch.id)) {
-                            briefChannels.push({id: ch.id, name: ch.display_name || ch.id, type: ch.type, memberIds: []});
-                        }
-                    }
-                } catch {
-                    // 公开频道拉取失败不影响会话简报
-                }
-            }
-
-            // ② 用户资料（频道显示名 + 活跃人员名字；命名由 profiles effect 处理）
-            const allUserIds = new Set<string>();
-            for (const ch of briefChannels) {
-                for (const uid of ch.memberIds) {
-                    allUserIds.add(uid);
-                }
-            }
-            if (allUserIds.size > 0) {
-                try {
-                    const client = NetworkManager.getClient(serverUrl);
-                    const ids = Array.from(allUserIds);
-                    const batches: string[][] = [];
-                    for (let i = 0; i < ids.length; i += 200) {
-                        batches.push(ids.slice(i, i + 200));
-                    }
-                    const userLists = await Promise.all(batches.map((batch) => client.getProfilesByIds(batch)));
-                    const allUsers: UserProfile[] = userLists.flat();
-                    setProfiles(new Map(allUsers.map((u) => [u.id, u])));
-                } catch {
-                    // 非关键
-                }
-            }
-
-            // ③ 活跃日期（按月查询后合并，只保留周期内）
-            const channelIds = briefChannels.map((c) => c.id);
-            const activeByChannel = new Map<string, Set<string>>();
-            if (channelIds.length > 0) {
-                const monthEntries = Array.from(groupDatesByMonth(periodDates).entries());
-                const monthMaps = await Promise.all(
-                    monthEntries.map(([month]) => fetchMonthActiveDates(serverUrl, teamId, channelIds, month)),
-                );
-                monthMaps.forEach((map, idx) => {
-                    const monthSet = new Set(monthEntries[idx][1]);
-                    for (const [chId, dates] of map) {
-                        const existing = activeByChannel.get(chId) ?? new Set<string>();
-                        for (const ds of dates) {
-                            if (monthSet.has(ds)) {
-                                existing.add(ds);
-                            }
-                        }
-                        activeByChannel.set(chId, existing);
-                    }
-                });
-            }
-
-            // ④ 周期内活跃的频道（有摘要数据的）
-            const activeChannels = briefChannels.filter((ch) => {
-                const dates = activeByChannel.get(ch.id);
-                return dates && dates.size > 0;
+            // 单次请求拉取整个周期的预聚合简报（服务端 brief job 产物）
+            const params = new URLSearchParams({
+                team_id: teamId,
+                from: periodDates[0],
+                to: periodDates[periodDates.length - 1],
             });
-            setChannels(activeChannels);
-
-            setLoading(false);
-
-            // ⑤ 拉取摘要（频道 × 活跃日期，并发 5）
-            const tasks: Array<{channelId: string; date: string}> = [];
-            for (const ch of activeChannels) {
-                for (const ds of activeByChannel.get(ch.id) || []) {
-                    tasks.push({channelId: ch.id, date: ds});
-                }
+            if (memberId) {
+                params.set('user_id', memberId);
             }
-            await runWithConcurrency(tasks, 5, (task) => fetchOneBrief(task, serverUrl, teamId, mountedRef, setEntries));
+            const data = await fetchTeamBrief(serverUrl, params);
+
+            if (mountedRef.current) {
+                setProfiles(new Map((data.members || []).map((u) => [u.id, u])));
+                setChannels((data.channels || []).map((ch) => ({
+                    id: ch.id,
+                    name: ch.name || ch.id,
+                    type: ch.type,
+                    memberIds: ch.member_ids || [],
+                })));
+                const briefEntries: BriefEntry[] = [];
+                for (const ch of data.channels || []) {
+                    for (const e of ch.entries || []) {
+                        if (e.memory) {
+                            briefEntries.push({key: `${ch.id}|${e.date}`, channelId: ch.id, date: e.date, memory: e.memory});
+                        }
+                    }
+                }
+                setEntries(briefEntries);
+            }
         } catch {
+            // 接口失败显示空态
+            if (mountedRef.current) {
+                setChannels([]);
+                setEntries([]);
+            }
+        } finally {
             setLoading(false);
         }
-    }, [serverUrl, memberId, periodDates, isMemberMode]);
+    }, [serverUrl, memberId, periodDates]);
 
     // 频道显示名：profiles 加载完成后解析 DM/GM 成员名（首载降级用 display_name）
     useEffect(() => {
