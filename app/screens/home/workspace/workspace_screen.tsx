@@ -92,6 +92,15 @@ type CommonCard = {
 
 const BOT_CHAT_TOPBAR_HIDDEN = {topBar: {visible: false}};
 
+// 日程安排：RNN 推送到与 sche_bot 的两人群组聊天页（右上角抽屉看所有日程）。
+// 首页卡片与滚动区「更多 >」共用同一推屏定义。
+const SCHEDULE_CHAT_RNN = {
+    name: Screens.WORKSPACE_BOT_CHAT,
+    title: '日程安排',
+    passProps: {botUsername: 'sche_bot', title: '日程安排', showSchedulesDrawer: true},
+    options: BOT_CHAT_TOPBAR_HIDDEN,
+};
+
 // 常驻卡片（AI助手/智能笔记/日程安排；AI助手 RNN 推送 huaxian_bot 聊天页）
 const COMMON_CARDS: CommonCard[] = [
     {
@@ -106,13 +115,13 @@ const COMMON_CARDS: CommonCard[] = [
     // 返回键 + 三横线笔记抽屉 + 右上角主题列表）
     {key: 'notebook', icon: 'notebook-outline', labelId: 'home.grid.notebook', defaultLabel: '智能笔记', rnn: {name: Screens.WORKSPACE_NOTEBOOK, title: '智能笔记', options: BOT_CHAT_TOPBAR_HIDDEN}},
 
-    // 日程安排：RNN 推送到与 sche_bot 的两人群组聊天页（左上角三横线看所有日程）
+    // 日程安排：RNN 推送到与 sche_bot 的两人群组聊天页（右上角抽屉看所有日程）
     {
         key: 'schedules',
         icon: 'calendar-outline',
         labelId: 'home.grid.schedules',
         defaultLabel: '日程安排',
-        rnn: {name: Screens.WORKSPACE_BOT_CHAT, title: '日程安排', passProps: {botUsername: 'sche_bot', title: '日程安排', showSchedulesDrawer: true}, options: BOT_CHAT_TOPBAR_HIDDEN},
+        rnn: SCHEDULE_CHAT_RNN,
     },
 ];
 
@@ -794,6 +803,11 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         </View>
     );
 
+    // 滚动区「日程安排」更多/条目点击 → 与首页日程卡片一致，进入 sche_bot 聊天页
+    const openScheduleChat = useCallback(() => {
+        goToScreen(SCHEDULE_CHAT_RNN.name, SCHEDULE_CHAT_RNN.title, SCHEDULE_CHAT_RNN.passProps, SCHEDULE_CHAT_RNN.options as Options);
+    }, []);
+
     // ---- 渲染：常驻卡片（AI助手/智能笔记/日程安排 + 供应商(ERP客户) + 非 ERP 占位） ----
     const handleCommonCardPress = useCallback((card: CommonCard) => {
         if (card.rnn) {
@@ -902,9 +916,9 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
 
                 {/* 日程安排 */}
                 {renderSection('calendar-outline', 'ai_agent.schedules', '日程安排',
-                    () => navigation.navigate(Screens.WORKSPACE_SCHEDULES),
+                    openScheduleChat,
                     <MarqueeList
-                        items={scheduleItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.WORKSPACE_SCHEDULES)}))}
+                        items={scheduleItems.map((it) => ({...it, onPress: openScheduleChat}))}
                         theme={theme}
                         emptyText={intl.formatMessage({id: 'home.empty.schedules', defaultMessage: '暂无日程安排'})}
                     />)}

@@ -31,6 +31,8 @@ import SlideUpPanelItem, {ITEM_HEIGHT} from '@components/slide_up_panel_item';
 import {bottomSheet} from '@screens/navigation';
 import {bottomSheetSnapPoint} from '@utils/helpers';
 
+import {formatScheduleTime, stripScheduleMentionPrefix} from './schedule_display';
+
 type Schedule = {
     id: string;
     name: string;
@@ -360,20 +362,6 @@ const SchedulesScreen = () => {
         }
     }, [serverUrl, intl, theme]);
 
-    const formatTime = (isoStr: string | null) => {
-        if (!isoStr) {return '-';}
-        try {
-            const d = new Date(isoStr);
-            const month = d.getMonth() + 1;
-            const day = d.getDate();
-            const hours = d.getHours().toString().padStart(2, '0');
-            const mins = d.getMinutes().toString().padStart(2, '0');
-            return `${month}/${day} ${hours}:${mins}`;
-        } catch {
-            return isoStr;
-        }
-    };
-
     const getStatusStyle = (status: string, enabled: boolean) => {
         if (!enabled || status === 'paused' || status === 'cancelled') {
             return {bg: changeOpacity(theme.centerChannelColor, 0.08), color: changeOpacity(theme.centerChannelColor, 0.56)};
@@ -475,16 +463,17 @@ const SchedulesScreen = () => {
                 ) : (
                     schedules.map((schedule) => {
                         const statusStyle = getStatusStyle(schedule.status, schedule.enabled);
-                        // 如果 name 是手机号格式或和 message 重复，不显示标题
-                        const isPhoneName = /^\d{5,}$/.test(schedule.name.trim());
-                        const isDuplicateName = schedule.name.trim() === schedule.message.trim();
-                        const showTitle = !isPhoneName && !isDuplicateName && schedule.name.trim().length > 0;
+                        // 标题去掉 @用户名 前缀后再判断：纯手机号或与 message 重复时不显示
+                        const displayName = stripScheduleMentionPrefix(schedule.name);
+                        const isPhoneName = /^\d{5,}$/.test(displayName.trim());
+                        const isDuplicateName = displayName.trim() === schedule.message.trim();
+                        const showTitle = !isPhoneName && !isDuplicateName && displayName.length > 0;
                         return (
                             <View key={schedule.id} style={styles.card}>
                                 {showTitle && (
                                     <View style={styles.cardHeader}>
                                         <Text style={styles.cardTitle} numberOfLines={2}>
-                                            {schedule.name}
+                                            {displayName}
                                         </Text>
                                     </View>
                                 )}
@@ -495,7 +484,7 @@ const SchedulesScreen = () => {
                                 </View>
                                 <View style={styles.cardFooter}>
                                     <Text style={styles.cardMeta}>
-                                        {`${intl.formatMessage({id: 'schedules.next_run', defaultMessage: '下次'})}: ${formatTime(schedule.next_run)}`}
+                                        {`${intl.formatMessage({id: 'schedules.next_run', defaultMessage: '下次'})}: ${formatScheduleTime(schedule.next_run)}`}
                                     </Text>
                                     <View style={styles.cardFooterRight}>
                                         <View style={[styles.statusBadge, {backgroundColor: statusStyle.bg}]}>

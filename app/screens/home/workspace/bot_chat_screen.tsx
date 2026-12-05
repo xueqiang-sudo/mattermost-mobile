@@ -39,6 +39,8 @@ import {typography} from '@utils/typography';
 
 import ChannelPostList from '../../channel/channel_post_list';
 
+import {formatScheduleTime, stripScheduleMentionPrefix} from './schedule_display';
+
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const DRAWER_WIDTH = SCREEN_WIDTH * 0.75;
 
@@ -75,6 +77,8 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     contentArea: {flex: 1},
     channelContent: {flex: 1},
+    // 消息区：header 之下、输入框之上，日程抽屉只覆盖此区域
+    chatArea: {flex: 1},
 
     // ---- 自绘 header（RNN topBar 隐藏） ----
     header: {
@@ -95,7 +99,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         flex: 1,
     },
 
-    // ---- 抽屉 ----
+    // ---- 抽屉（只覆盖消息区：header 之下、输入框之上） ----
     drawer: {
         position: 'absolute',
         top: 0,
@@ -197,25 +201,26 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
     const overlayAnim = useRef(new Animated.Value(0)).current;
     const drawerAnimatingRef = useRef(false);
 
-    useEffect(() => {
-        if (!showSchedulesDrawer) {
-            return;
+    // 拉取日程列表（挂载时 + 每次打开抽屉时，聊天里新创建的提醒能立刻看到）
+    const loadSchedules = useCallback(async () => {
+        try {
+            const client = NetworkManager.getClient(serverUrl);
+            const data = await client.doFetch(
+                '/plugins/com.mattermost.fact-extractor/api/schedules',
+                {method: 'get'},
+            );
+            const list = data?.result || data || [];
+            setSchedules(Array.isArray(list) ? list : []);
+        } catch {
+            setSchedules([]);
         }
-        const load = async () => {
-            try {
-                const client = NetworkManager.getClient(serverUrl);
-                const data = await client.doFetch(
-                    '/plugins/com.mattermost.fact-extractor/api/schedules',
-                    {method: 'get'},
-                );
-                const list = data?.result || data || [];
-                setSchedules(Array.isArray(list) ? list : []);
-            } catch {
-                setSchedules([]);
-            }
-        };
-        load();
-    }, [serverUrl, showSchedulesDrawer]);
+    }, [serverUrl]);
+
+    useEffect(() => {
+        if (showSchedulesDrawer) {
+            loadSchedules();
+        }
+    }, [loadSchedules, showSchedulesDrawer]);
 
     // 注意：JS driver（native driver 在重渲染时可能重置 transform）
     const openDrawer = useCallback(() => {
@@ -255,7 +260,17 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
         goToScreen(Screens.WORKSPACE_SCHEDULES, intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}));
     }, [closeDrawer, intl]);
 
-    // ---- 自绘 Header：返回键 + 标题（sche_bot 再加三横线日程抽屉） ----
+    // 打开抽屉时重新拉取日程——聊天里刚发送的提醒（如「下午4点开会」）能立刻显示
+    const toggleDrawer = useCallback(() => {
+        if (drawerOpen) {
+            closeDrawer();
+            return;
+        }
+        loadSchedules();
+        openDrawer();
+    }, [drawerOpen, closeDrawer, loadSchedules, openDrawer]);
+
+    // ---- 自绘 Header：返回键 + 标题（sche_bot 右上角加三横线日程抽屉） ----
     const renderHeader = () => (
         <View style={style.header}>
             <TouchableOpacity
@@ -268,10 +283,16 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
                     color={theme.centerChannelColor}
                 />
             </TouchableOpacity>
+            <Text
+                style={style.headerTitle}
+                numberOfLines={1}
+            >
+                {pageTitle}
+            </Text>
             {showSchedulesDrawer && (
                 <TouchableOpacity
                     style={style.headerBtn}
-                    onPress={() => (drawerOpen ? closeDrawer() : openDrawer())}
+                    onPress={toggleDrawer}
                 >
                     <CompassIcon
                         name='menu'
@@ -280,12 +301,6 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
                     />
                 </TouchableOpacity>
             )}
-            <Text
-                style={style.headerTitle}
-                numberOfLines={1}
-            >
-                {pageTitle}
-            </Text>
         </View>
     );
 
@@ -294,13 +309,12 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
             style={style.drawerItem}
             onPress={() => handleSchedulePress()}
         >
-            <Text
-                style={style.drawerItemName}
-                numberOfLines={1}
-            >{item.name}</Text>
+            <Text style={style.drawerItemName}>
+                {stripScheduleMentionPrefix(item.name)}
+            </Text>
             {item.next_run ? (
                 <Text style={style.drawerItemTime}>
-                    {String(item.next_run).replace('T', ' ').slice(0, 16)}
+                    {formatScheduleTime(item.next_run)}
                 </Text>
             ) : null}
         </TouchableOpacity>
@@ -345,43 +359,41 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
         >
             {renderHeader()}
 
-            {showSchedulesDrawer && drawerOpen && (
-                <TouchableWithoutFeedback onPress={closeDrawer}>
-                    <Animated.View style={[style.overlay, {opacity: overlayAnim}]}/>
-                </TouchableWithoutFeedback>
-            )}
-
-            {showSchedulesDrawer && (
-                <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
-                    <SafeAreaView
-                        edges={['bottom']}
-                        style={style.drawerContent}
-                    >
-                        <Text style={style.drawerTitle}>
-                            {intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}
-                        </Text>
-                        <FlatList
-                            data={schedules}
-                            keyExtractor={(item) => item.id}
-                            renderItem={renderSchedule}
-                            ListEmptyComponent={
-                                <Text style={style.drawerEmpty}>
-                                    {intl.formatMessage({id: 'home.empty.schedules', defaultMessage: '暂无日程安排'})}
-                                </Text>
-                            }
-                        />
-                    </SafeAreaView>
-                </Animated.View>
-            )}
-
             <View style={style.contentArea}>
                 <ExtraKeyboardProvider>
                     <View style={style.channelContent}>
-                        <View style={{flex: 1}}>
+                        {/* 消息区（header 之下、输入框之上）：日程抽屉只覆盖这个区域 */}
+                        <View style={style.chatArea}>
                             <ChannelPostList
                                 channelId={channelId}
                                 nativeID={channelId}
                             />
+
+                            {showSchedulesDrawer && drawerOpen && (
+                                <TouchableWithoutFeedback onPress={closeDrawer}>
+                                    <Animated.View style={[style.overlay, {opacity: overlayAnim}]}/>
+                                </TouchableWithoutFeedback>
+                            )}
+
+                            {showSchedulesDrawer && (
+                                <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
+                                    <View style={style.drawerContent}>
+                                        <Text style={style.drawerTitle}>
+                                            {intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}
+                                        </Text>
+                                        <FlatList
+                                            data={schedules}
+                                            keyExtractor={(item) => item.id}
+                                            renderItem={renderSchedule}
+                                            ListEmptyComponent={
+                                                <Text style={style.drawerEmpty}>
+                                                    {intl.formatMessage({id: 'home.empty.schedules', defaultMessage: '暂无日程安排'})}
+                                                </Text>
+                                            }
+                                        />
+                                    </View>
+                                </Animated.View>
+                            )}
                         </View>
                         <PostDraft
                             channelId={channelId}
