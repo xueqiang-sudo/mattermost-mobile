@@ -5,17 +5,19 @@
 
 import {useNavigation} from '@react-navigation/native';
 import {type StackNavigationProp} from '@react-navigation/stack';
-import React, {useLayoutEffect} from 'react';
+import React, {useEffect, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
+import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
+import {getDashboardAccess} from './api';
 import {type AppsStackParamList} from './apps_stack_param_list';
 
 const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
@@ -56,8 +58,31 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: any) => ({
 const AppsRepoScreen = () => {
     const intl = useIntl();
     const theme = useTheme();
+    const serverUrl = useServerUrl();
     const navigation = useNavigation<StackNavigationProp<AppsStackParamList>>();
     const style = getStyleSheet(theme);
+
+    // 读取权限（kb_read / drive_read，写隐含读）控制入口显隐
+    const [canRead, setCanRead] = useState({knowledge_base: false, cloud_drive: false});
+
+    useEffect(() => {
+        let cancelled = false;
+        getDashboardAccess(serverUrl).
+            then((access) => {
+                if (!cancelled) {
+                    setCanRead({
+                        knowledge_base: access.kb_access === true,
+                        cloud_drive: access.drive_access === true,
+                    });
+                }
+            }).
+            catch(() => {
+                // 无权限数据时不显示入口
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [serverUrl]);
 
     useLayoutEffect(() => {
         navigation.setOptions({title: intl.formatMessage({id: 'apps.repo', defaultMessage: '资料库'})});
@@ -80,7 +105,7 @@ const AppsRepoScreen = () => {
             desc: intl.formatMessage({id: 'apps.cloud_drive_desc', defaultMessage: '企业文件存储与共享'}),
             screen: Screens.APPS_CLOUD_DRIVE,
         },
-    ];
+    ].filter((item) => canRead[item.key as keyof typeof canRead] !== false);
 
     return (
         <SafeAreaView edges={['bottom', 'left', 'right']} style={style.container}>

@@ -26,8 +26,11 @@ export type DashboardAccess = {
     mes_create_plan?: boolean;
     mes_view_plan?: boolean;
     mes_create_line_info?: boolean;
+    drive_access?: boolean;
     drive_write?: boolean;
+    kb_access?: boolean;
     kb_write?: boolean;
+    announcement_access?: boolean;
     announcement_write?: boolean;
     warehouse_stock_in?: boolean;
     warehouse_stock_out?: boolean;

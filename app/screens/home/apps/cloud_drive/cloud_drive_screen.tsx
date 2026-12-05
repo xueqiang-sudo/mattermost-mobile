@@ -46,6 +46,8 @@ import {
     type DriveFile,
 } from '../workbench_api';
 
+import {getDashboardAccess} from '../api';
+
 // ---- Helpers ----
 
 type BreadcrumbItem = {
@@ -397,6 +399,26 @@ const CloudDriveScreen = () => {
     const [files, setFiles] = useState<DriveFile[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+
+    // 云盘写入权限（drive_write flag；控制上传/新建入口）
+    const [canWrite, setCanWrite] = useState(false);
+    useEffect(() => {
+        let cancelled = false;
+        getDashboardAccess(serverUrl).
+            then((access) => {
+                if (!cancelled) {
+                    setCanWrite(access.drive_write === true);
+                }
+            }).
+            catch(() => {
+                if (!cancelled) {
+                    setCanWrite(false);
+                }
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [serverUrl]);
 
     // Breadcrumb navigation stack
     const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
@@ -1346,27 +1368,31 @@ const CloudDriveScreen = () => {
                     </TouchableOpacity>
                 </View>
                 <View style={style.toolbarSpacer}/>
-                <TouchableOpacity
-                    style={style.uploadBtn}
-                    onPress={onOpenFilePicker}
-                >
-                    <CompassIcon name='upload-outline' size={18} color={theme.buttonColor}/>
-                    <Text style={style.uploadBtnText}>
-                        {intl.formatMessage({id: 'workbench.drive.upload', defaultMessage: 'Upload'})}
-                    </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                    style={style.newFolderBtn}
-                    onPress={() => {
-                        setNewFolderName('');
-                        setShowCreateModal(true);
-                    }}
-                >
+                {canWrite && (
+                    <TouchableOpacity
+                        style={style.uploadBtn}
+                        onPress={onOpenFilePicker}
+                    >
+                        <CompassIcon name='upload-outline' size={18} color={theme.buttonColor}/>
+                        <Text style={style.uploadBtnText}>
+                            {intl.formatMessage({id: 'workbench.drive.upload', defaultMessage: 'Upload'})}
+                        </Text>
+                    </TouchableOpacity>
+                )}
+                {canWrite && (
+                    <TouchableOpacity
+                        style={style.newFolderBtn}
+                        onPress={() => {
+                            setNewFolderName('');
+                            setShowCreateModal(true);
+                        }}
+                    >
                     <CompassIcon name='folder-plus-outline' size={18} color={theme.buttonColor}/>
                     <Text style={style.newFolderBtnText}>
                         {intl.formatMessage({id: 'workbench.drive.new_folder', defaultMessage: 'New Folder'})}
                     </Text>
-                </TouchableOpacity>
+                    </TouchableOpacity>
+                )}
             </View>
 
             {/* File list */}

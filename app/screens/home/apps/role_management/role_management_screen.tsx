@@ -54,16 +54,13 @@ type ConfigItem = {
 const CONFIG_ITEMS: ConfigItem[] = [
     {key: 'conversations', labelId: 'workbench.tab.conversations', defaultLabel: '工作简报'},
     {key: 'price_list', labelId: 'workbench.tab.price_list', defaultLabel: '价格表'},
-    {key: 'mes_enabled', labelId: 'workbench.flag.mes_enabled', defaultLabel: '启动MES功能', isFlag: true},
-    {key: 'mes_create_plan', labelId: 'workbench.tab.mes_create_plan', defaultLabel: '创建/删除排产计划', parentFlag: 'mes_enabled'},
-    {key: 'mes_view_plan', labelId: 'workbench.tab.mes_view_plan', defaultLabel: '查看排产计划', parentFlag: 'mes_enabled'},
-    {key: 'mes_create_line_info', labelId: 'workbench.tab.mes_create_line_info', defaultLabel: '创建产线信息', parentFlag: 'mes_enabled'},
-    {key: 'cloud_drive', labelId: 'workbench.tab.cloud_drive', defaultLabel: '云盘'},
-    {key: 'drive_write', labelId: 'workbench.permissions.drive_write', defaultLabel: '云盘写入', isFlag: true, parentFlag: 'cloud_drive'},
-    {key: 'knowledge_base', labelId: 'workbench.tab.knowledge_base', defaultLabel: '知识库'},
-    {key: 'kb_write', labelId: 'workbench.permissions.kb_write', defaultLabel: '知识库写入', isFlag: true, parentFlag: 'knowledge_base'},
-    {key: 'announcement', labelId: 'workbench.tab.announcement', defaultLabel: '公司动态'},
-    {key: 'announcement_write', labelId: 'workbench.permissions.announcement_write', defaultLabel: '公司动态发布', isFlag: true, parentFlag: 'announcement'},
+    // 云盘/知识库/公司动态：读取+写入 flag（无基础入口 tab；写隐含读，服务端 dashboard_access 判定）
+    {key: 'drive_read', labelId: 'workbench.permissions.drive_read', defaultLabel: '云盘读取', isFlag: true},
+    {key: 'drive_write', labelId: 'workbench.permissions.drive_write', defaultLabel: '云盘写入', isFlag: true},
+    {key: 'kb_read', labelId: 'workbench.permissions.kb_read', defaultLabel: '知识库读取', isFlag: true},
+    {key: 'kb_write', labelId: 'workbench.permissions.kb_write', defaultLabel: '知识库写入', isFlag: true},
+    {key: 'announcement_read', labelId: 'workbench.permissions.announcement_read', defaultLabel: '公司动态读取', isFlag: true},
+    {key: 'announcement_write', labelId: 'workbench.permissions.announcement_write', defaultLabel: '公司动态发布', isFlag: true},
     {key: 'account_switch', labelId: 'workbench.permissions.account_switch', defaultLabel: '多账号切换'},
     {key: 'contact_edit', labelId: 'workbench.permissions.contact_edit', defaultLabel: '增删改外部联系人'},
     {key: 'contact_scope_department', labelId: 'workbench.permissions.contact_scope_department', defaultLabel: '查看同部门外部联系人', isFlag: true},
@@ -440,17 +437,11 @@ const RoleManagementScreen = () => {
         }
 
         const isErpTeam = Boolean(dashboardAccess.erp_address);
-        const teamMesEnabled = Boolean(dashboardAccess.team_mes_enabled);
         const teamConversationsEnabled = Boolean(dashboardAccess.conversations_enabled);
 
         return CONFIG_ITEMS.filter((item) => {
             // Filter out ERP-only items if team doesn't have ERP
             if (item.erpOnly && !isErpTeam) {
-                return false;
-            }
-
-            // Filter out MES items if team doesn't have MES enabled
-            if ((item.key === 'mes_enabled' || item.parentFlag === 'mes_enabled') && !teamMesEnabled) {
                 return false;
             }
 
