@@ -4,7 +4,7 @@
 import React, {useCallback, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {Alert, DeviceEventEmitter, Keyboard, ScrollView, Switch, Text, TextInput, TouchableOpacity, View} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Events} from '@constants';
@@ -140,6 +140,7 @@ const AnnouncementFormScreen = ({componentId, mode, announcement}: Props) => {
     const theme = useTheme();
     const serverUrl = useServerUrl();
     const styles = getStyles(theme);
+    const insets = useSafeAreaInsets();
 
     const isEdit = mode === 'edit';
 
@@ -206,7 +207,7 @@ const AnnouncementFormScreen = ({componentId, mode, announcement}: Props) => {
 
     return (
         <SafeAreaView style={styles.container} edges={['bottom']}>
-            <View style={styles.header}>
+            <View style={[styles.header, {paddingTop: insets.top}]}>
                 <TouchableOpacity style={styles.backButton} onPress={() => popTopScreen(componentId as AvailableScreens)}>
                     <CompassIcon name='arrow-left' size={24} color={theme.sidebarText}/>
                 </TouchableOpacity>

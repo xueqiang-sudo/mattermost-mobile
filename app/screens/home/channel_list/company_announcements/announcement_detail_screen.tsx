@@ -4,7 +4,7 @@
 import React, {useCallback} from 'react';
 import {useIntl} from 'react-intl';
 import {Alert, DeviceEventEmitter, ScrollView, Text, TouchableOpacity, View} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Events, Screens} from '@constants';
@@ -125,6 +125,7 @@ const AnnouncementDetailScreen = ({componentId, announcement, canWrite}: Props) 
     const theme = useTheme();
     const serverUrl = useServerUrl();
     const styles = getStyles(theme);
+    const insets = useSafeAreaInsets();
 
     const handleEdit = useCallback(() => {
         goToScreen(Screens.ANNOUNCEMENT_FORM, intl.formatMessage({id: 'announcement.edit', defaultMessage: '编辑公告'}), {mode: 'edit', announcement, componentId}, {topBar: {visible: false}});
@@ -167,7 +168,7 @@ const AnnouncementDetailScreen = ({componentId, announcement, canWrite}: Props) 
 
     return (
         <SafeAreaView style={styles.container} edges={['bottom']}>
-            <View style={styles.header}>
+            <View style={[styles.header, {paddingTop: insets.top}]}>
                 <TouchableOpacity style={styles.backButton} onPress={() => popTopScreen(componentId as AvailableScreens)}>
                     <CompassIcon name='arrow-left' size={24} color={theme.sidebarText}/>
                 </TouchableOpacity>

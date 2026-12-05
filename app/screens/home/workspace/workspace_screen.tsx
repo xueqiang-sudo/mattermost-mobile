@@ -126,8 +126,9 @@ const COMMON_CARDS: CommonCard[] = [
 ];
 
 // 供应商卡片（仅 ERP 客户显示）：进供应商列表（含机器人会话/订单/项目）
+// key 不能与 CARDS 里 ERP 团队的 'suppliers' 卡片相同，否则 renderRowItem 按 key 分流时冲突
 const SUPPLIER_CARD: CommonCard = {
-    key: 'suppliers',
+    key: 'my_suppliers',
     icon: 'account-multiple-outline',
     labelId: 'home.grid.suppliers',
     defaultLabel: '供应商',

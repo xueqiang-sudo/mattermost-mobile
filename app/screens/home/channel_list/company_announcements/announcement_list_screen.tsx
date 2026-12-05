@@ -4,7 +4,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {ActivityIndicator, Alert, DeviceEventEmitter, FlatList, Text, TouchableOpacity, View} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Events, Screens} from '@constants';
@@ -178,6 +178,8 @@ const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
     const serverUrl = useServerUrl();
     const styles = getStyles(theme);
 
+    const insets = useSafeAreaInsets();
+
     const [announcements, setAnnouncements] = useState<Announcement[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -313,7 +315,7 @@ const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
     if (loading) {
         return (
             <SafeAreaView style={styles.container} edges={['bottom']}>
-                <View style={styles.header}>
+                <View style={[styles.header, {paddingTop: insets.top}]}>
                     <TouchableOpacity style={styles.backButton} onPress={() => popTopScreen(componentId as AvailableScreens)}>
                         <CompassIcon name='arrow-left' size={24} color={theme.sidebarText}/>
                     </TouchableOpacity>
