@@ -13,6 +13,7 @@ import {MM_TABLES} from '@constants/database';
 import {sanitizeLikeString} from '@helpers/database';
 import EphemeralStore from '@store/ephemeral_store';
 import {isDefaultChannel} from '@utils/channel';
+import {HOME_CARD_BOT_USERNAMES} from '@utils/home_card_bots';
 import {hasPermission} from '@utils/role';
 import {getUserIdFromChannelName, isSystemAdmin} from '@utils/user';
 
@@ -414,8 +415,31 @@ const resolveBotGmChannelIds = (database: Database, byChannel: Map<string, strin
     );
 };
 
-/** 首页常驻卡片对应的 bot——AI助手/日程安排。这些 bot 的两人群组在消息频道列表中照常显示 */
-export const HOME_CARD_BOT_USERNAMES = ['huaxian_bot', 'sche_bot'];
+/**
+ * 查询频道是否为「我 + 单个首页卡片 bot（AI助手/日程安排）」的两人群组，
+ * 是则返回该 bot 的用户名（用于频道列表点击时打开 bot 聊天页），否则 undefined。
+ */
+export const getHomeCardBotUsernameOfChannel = async (database: Database, channelId: string): Promise<string | undefined> => {
+    try {
+        const channel = await database.get<ChannelModel>(CHANNEL).find(channelId);
+        if (channel?.type !== 'G') {
+            return undefined;
+        }
+        const memberships = await database.get<ChannelMembershipModel>(CHANNEL_MEMBERSHIP)
+            .query(Q.where('channel_id', channelId))
+            .fetch();
+        if (memberships.length !== 2) {
+            return undefined;
+        }
+        const users = await database.get<UserModel>(USER)
+            .query(Q.where('id', Q.oneOf(memberships.map((m) => m.userId))))
+            .fetch();
+        const bots = users.filter((u) => u.isBot && HOME_CARD_BOT_USERNAMES.includes(u.username));
+        return bots.length === 1 ? bots[0].username : undefined;
+    } catch {
+        return undefined;
+    }
+};
 
 /**
  * bot 两人群组 id 集合（成员 = 我 + 单个 bot 的 GM 频道）。

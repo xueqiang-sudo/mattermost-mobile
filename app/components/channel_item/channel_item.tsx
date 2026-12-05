@@ -16,6 +16,7 @@ import {isDMorGM} from '@utils/channel';
 import {getChannelListModalRowSurfaceStyle} from '@utils/channel_list_modal_row';
 import {getHomeLastPostPreviewText} from '@utils/home_last_post_preview';
 import {formatMessagePreview} from '@utils/message_preview';
+import {getHomeCardBotGmLabel} from '@utils/home_card_bots';
 import {changeOpacity, getKeyboardAppearanceFromTheme, makeStyleSheetFromTheme, WECHAT_HOME_DIVIDER_INSET, WECHAT_HOME_PADDING_H, WECHAT_HOME_SECONDARY_TEXT_OPACITY} from '@utils/theme';
 import {typography} from '@utils/typography';
 import {getUserIdFromChannelName, username2Nickname} from '@utils/user';
@@ -377,6 +378,18 @@ const ChannelItem = ({
             if (filtered.length > 0) {
                 displayName = filtered.join(', ');
             }
+        }
+    }
+
+    // GM 显示名覆盖：首页卡片 bot 的两人群组显示本地化功能名（AI助手/日程安排）
+    if (channel.type === General.GM_CHANNEL && !displayNameCustomized) {
+        const botLabel = getHomeCardBotGmLabel(
+            gmMembers?.filter((m) => m.id !== (currentUser?.id ?? '')),
+            displayName,
+            formatMessage,
+        );
+        if (botLabel) {
+            displayName = botLabel;
         }
     }
 

@@ -7,7 +7,7 @@ import {DeviceEventEmitter, StyleSheet, View} from 'react-native';
 
 import {switchToChannelById} from '@actions/remote/channel';
 import Loading from '@components/loading';
-import {Events} from '@constants';
+import {Events, Screens} from '@constants';
 import {CHANNEL} from '@constants/screens';
 import {useServerUrl} from '@context/server';
 import {useIsTablet} from '@hooks/device';
@@ -18,8 +18,10 @@ import {fetchMyChannelsForTeam} from '@actions/remote/channel';
 import {fetchCategories} from '@actions/remote/category';
 import {fetchProfilesInGroupChannels} from '@actions/remote/user';
 import {addChannelToDefaultCategory} from '@actions/local/category';
-import {getChannelById} from '@queries/servers/channel';
+import {getChannelById, getHomeCardBotUsernameOfChannel} from '@queries/servers/channel';
 import DatabaseManager from '@database/manager';
+import {goToScreen} from '@screens/navigation';
+import {HOME_CARD_BOT_CHAT} from '@utils/home_card_bots';
 
 import CollapsibleChannelList from './collapsible_channel_list';
 import LoadCategoriesError from './error';
@@ -82,12 +84,27 @@ const Categories = ({
     const [initiaLoad, setInitialLoad] = useState(!categories.length);
 
     const onChannelSwitch = useCallback(async (c: Channel | ChannelModel) => {
+        // 首页卡片 bot 的两人群组（AI助手/日程安排）→ 打开与首页卡片一致的 bot 聊天页
+        const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
+        const botUsername = await getHomeCardBotUsernameOfChannel(database, c.id);
+        if (botUsername) {
+            const cfg = HOME_CARD_BOT_CHAT[botUsername];
+            const title = intl.formatMessage({id: cfg.labelId, defaultMessage: cfg.defaultMessage});
+            goToScreen(
+                Screens.WORKSPACE_BOT_CHAT,
+                title,
+                {botUsername, title, showSchedulesDrawer: cfg.showSchedulesDrawer},
+                {topBar: {visible: false}},
+            );
+            return;
+        }
+
         DeviceEventEmitter.emit(Events.ACTIVE_SCREEN, CHANNEL);
         PerformanceMetricsManager.startMetric('mobile_channel_switch');
         // Pass currentTeamId explicitly to prevent switchToChannel from using
         // channel.teamId which may differ for cross-team channels.
         switchToChannelById(serverUrl, c.id, currentTeamId);
-    }, [serverUrl, currentTeamId]);
+    }, [serverUrl, currentTeamId, intl]);
 
     useEffect(() => {
         const t = setTimeout(() => {
