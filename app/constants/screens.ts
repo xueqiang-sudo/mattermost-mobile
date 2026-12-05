@@ -102,6 +102,8 @@ export const HOME_TAB_WORKSPACE = 'HomeTabWorkspace';
 export const HOME_TAB_APPS = 'HomeTabApps';
 export const HOME_TAB_AI_AGENT = 'HomeTabAIAgent';
 export const HOME_TAB_ME = 'HomeTabMe';
+/** 老库存入库底部 Tab（仅 ERP 企业显示） */
+export const HOME_TAB_LEGACY_STOCK = 'HomeTabLegacyStock';
 export const APPS_HOME = 'AppsHome';
 export const APPS_MES = 'AppsMes';
 export const APPS_PROMOTION = 'AppsPromotion';
@@ -314,6 +316,7 @@ export default {
     HOME_TAB_ME,
     HOME_TAB_WORKSPACE,
     HOME_TAB_HOME,
+    HOME_TAB_LEGACY_STOCK,
     APPS_HOME,
     APPS_MES,
     APPS_PROMOTION,

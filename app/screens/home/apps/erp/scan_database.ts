@@ -10,7 +10,7 @@ import {documentDirectory, readAsStringAsync, writeAsStringAsync, getInfoAsync, 
 
 export type ScanRecord = {
     id: string;
-    scanType: 'stock_in' | 'stock_out';
+    scanType: 'stock_in' | 'stock_out' | 'legacy_stock_in';
     codeSheetNo: string;
     boxNo: string;
     netWeight: number;

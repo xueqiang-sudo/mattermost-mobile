@@ -4,7 +4,7 @@
 import {useHardwareKeyboardEvents} from '@dedalix/hardware-keyboard';
 import {createBottomTabNavigator, type BottomTabBarProps} from '@react-navigation/bottom-tabs';
 import {NavigationContainer, DefaultTheme} from '@react-navigation/native';
-import React, {useCallback, useEffect, useMemo} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {DeviceEventEmitter, Platform, StatusBar, StyleSheet, View} from 'react-native';
 import {enableFreeze, enableScreens} from 'react-native-screens';
@@ -21,6 +21,7 @@ import {LeftDrawerProvider} from '@context/left_drawer';
 import {PlusMenuProvider} from '@context/plus_menu';
 import {useTheme} from '@context/theme';
 import {useAppState} from '@hooks/device';
+import {useServerUrl} from '@context/server';
 import SecurityManager from '@managers/security_manager';
 import {getAllServers} from '@queries/app/servers';
 import {findChannels, popToRoot} from '@screens/navigation';
@@ -35,6 +36,10 @@ import TabBar from './tab_bar';
 import Me from './me';
 import AppsStack from './apps';
 import WorkspaceStack from './workspace';
+
+import LegacyStockInScreen from './apps/erp/legacy_stock_in_screen';
+
+import {getDashboardAccess} from './apps/api';
 
 import type {DeepLinkWithData, LaunchProps} from '@typings/launch';
 
@@ -72,6 +77,27 @@ export function HomeScreen(props: HomeProps) {
     const theme = useTheme();
     const intl = useIntl();
     const appState = useAppState();
+    const serverUrl = useServerUrl();
+
+    // 老库存入库 Tab：仅 ERP 企业显示（erp_address 非空）
+    const [showLegacyStockTab, setShowLegacyStockTab] = useState(false);
+    useEffect(() => {
+        let cancelled = false;
+        getDashboardAccess(serverUrl).
+            then((access) => {
+                if (!cancelled) {
+                    setShowLegacyStockTab(Boolean(access?.erp_address));
+                }
+            }).
+            catch(() => {
+                if (!cancelled) {
+                    setShowLegacyStockTab(false);
+                }
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [serverUrl]);
 
     useEffect(() => {
         SecurityManager.start();
@@ -216,6 +242,14 @@ export function HomeScreen(props: HomeProps) {
                         >
                             {() => <Me/>}
                         </Tab.Screen>
+                        {showLegacyStockTab && (
+                            <Tab.Screen
+                                name={Screens.HOME_TAB_LEGACY_STOCK}
+                                options={{tabBarButtonTestID: 'tab_bar.legacy_stock.tab', freezeOnBlur: true, lazy: true}}
+                            >
+                                {() => <LegacyStockInScreen/>}
+                            </Tab.Screen>
+                        )}
                     </Tab.Navigator>
                 </NavigationContainer>
                 <LeftDrawer/>
