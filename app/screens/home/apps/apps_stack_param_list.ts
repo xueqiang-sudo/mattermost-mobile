@@ -43,4 +43,5 @@ export type AppsStackParamList = {
     [Screens.APPS_ROLE_MANAGEMENT]: undefined;
     [Screens.APPS_REPO]: undefined;
     [Screens.APPS_STATS]: undefined;
+    [Screens.APPS_LEGACY_STOCK]: undefined;
 };

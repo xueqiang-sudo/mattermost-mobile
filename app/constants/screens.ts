@@ -102,8 +102,6 @@ export const HOME_TAB_WORKSPACE = 'HomeTabWorkspace';
 export const HOME_TAB_APPS = 'HomeTabApps';
 export const HOME_TAB_AI_AGENT = 'HomeTabAIAgent';
 export const HOME_TAB_ME = 'HomeTabMe';
-/** 老库存入库底部 Tab（仅 ERP 企业显示） */
-export const HOME_TAB_LEGACY_STOCK = 'HomeTabLegacyStock';
 export const APPS_HOME = 'AppsHome';
 export const APPS_MES = 'AppsMes';
 export const APPS_PROMOTION = 'AppsPromotion';
@@ -125,6 +123,8 @@ export const APPS_FINANCE = 'AppsFinance';
 export const APPS_SALES = 'AppsSales';
 export const APPS_INVENTORY = 'AppsInventory';
 export const APPS_WAREHOUSE_INOUT = 'AppsWarehouseInout';
+/** 老库存入库（应用 Tab 内，仅 ERP 企业显示） */
+export const APPS_LEGACY_STOCK = 'AppsLegacyStock';
 export const MY_SUPPLIERS = 'MySuppliers';
 export const WORKSPACE_ORDERS = 'WorkspaceOrders';
 export const WORKSPACE_PROJECTS = 'WorkspaceProjects';
@@ -316,7 +316,6 @@ export default {
     HOME_TAB_ME,
     HOME_TAB_WORKSPACE,
     HOME_TAB_HOME,
-    HOME_TAB_LEGACY_STOCK,
     APPS_HOME,
     APPS_MES,
     APPS_PROMOTION,
@@ -343,6 +342,7 @@ export default {
     APPS_SALES,
     APPS_INVENTORY,
     APPS_WAREHOUSE_INOUT,
+    APPS_LEGACY_STOCK,
     MY_SUPPLIERS,
     WORKSPACE_ORDERS,
     WORKSPACE_PROJECTS,

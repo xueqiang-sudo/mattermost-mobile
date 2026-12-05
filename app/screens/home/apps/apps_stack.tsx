@@ -23,6 +23,7 @@ import SmartNoteDetailScreen from './smart_notebook/smart_note_detail_screen';
 import QuickNoteDetailScreen from './smart_notebook/quick_note_detail_screen';
 import PromotionScreen from './promotion/promotion_screen';
 import RoleManagementScreen from './role_management/role_management_screen';
+import LegacyStockInScreen from './erp/legacy_stock_in_screen';
 import {type AppsStackParamList} from './apps_stack_param_list';
 
 import type TeamModel from '@typings/database/models/servers/team';
@@ -76,6 +77,7 @@ export function AppsStack({currentUser, currentTeam, rnnHomeComponentId}: AppsSt
                 <Stack.Screen name={Screens.APPS_ROLE_MANAGEMENT} component={RoleManagementScreen} options={{title: '角色管理'}}/>
                 <Stack.Screen name={Screens.APPS_REPO} component={AppsRepoScreen} options={{title: '资料库'}}/>
                 <Stack.Screen name={Screens.APPS_STATS} component={AppsStatsScreen} options={{title: '统计日志'}}/>
+                <Stack.Screen name={Screens.APPS_LEGACY_STOCK} component={LegacyStockInScreen} options={{title: '老库存入库'}}/>
             </Stack.Navigator>
         </AppsRnnHomeComponentIdContext.Provider>
     );

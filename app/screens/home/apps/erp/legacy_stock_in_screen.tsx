@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 /**
- * 老库存入库 — 参考出库扫描页（warehouse_inout_screen），仅 ERP 企业显示（底部 Tab）。
+ * 老库存入库 — 参考出库扫描页（warehouse_inout_screen），从应用 Tab 进入，仅 ERP 企业显示。
  * 与出库的差异：
  *  - 扫描记录按 scanType='legacy_stock_in' 独立存储，raw 原始串即为数据本体
  *  - 上传不选拣货单，一键导入：把原始串列表发给 frappe-sync，
@@ -10,7 +10,8 @@
  *  - 服务端返回 failed 清单（按 raw 匹配），对应记录标 failed 可重试
  */
 
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useNavigation} from '@react-navigation/native';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
@@ -71,22 +72,6 @@ type ImportResponse = {
 
 const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     container: {flex: 1, backgroundColor: theme.centerChannelBg},
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        height: 48,
-        paddingHorizontal: 8,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.08),
-        backgroundColor: theme.centerChannelBg,
-    },
-    headerBtn: {padding: 8},
-    headerTitle: {
-        ...typography('Heading', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
-        marginLeft: 4,
-        flex: 1,
-    },
     scanBtn: {
         backgroundColor: theme.buttonBg,
         borderRadius: 6,
@@ -612,20 +597,24 @@ const LegacyStockInScreen = () => {
     const keyExtractor = useCallback((item: ScanRecord) => item.id, []);
 
     const title = intl.formatMessage({id: 'legacy_stock.title', defaultMessage: '老库存入库'});
+    const navigation = useNavigation();
 
-    return (
-        <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-            {/* 自绘 header：标题 + 右上角新扫描 */}
-            <View style={styles.header}>
-                <Text style={styles.headerTitle} numberOfLines={1}>
-                    {title}
-                </Text>
+    // 导航栏标题 + 右上角「新扫描」按钮（同出库页：自绘 header 在 stack 内会与系统导航栏重复）
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            title,
+            headerRight: () => (
                 <TouchableOpacity style={styles.scanBtn} onPress={openScanner} activeOpacity={0.8}>
                     <Text style={styles.scanBtnText}>
                         {intl.formatMessage({id: 'warehouse_inout.new_scan', defaultMessage: '新扫描'})}
                     </Text>
                 </TouchableOpacity>
-            </View>
+            ),
+        });
+    }, [navigation, title, openScanner, intl, styles]);
+
+    return (
+        <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
 
             {/* Date & Session dropdowns */}
             <View style={styles.filterArea}>

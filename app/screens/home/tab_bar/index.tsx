@@ -18,7 +18,6 @@ import {
 
 import Apps from './apps';
 import Home from './home';
-import LegacyStock from './legacy_stock';
 import Me from './me';
 import Portal from './portal';
 
@@ -52,7 +51,6 @@ const TabComponents: Record<string, any> = {
     [Screens.HOME_TAB_APPS]: Apps,
     [Screens.HOME_TAB_CHAT]: Home,
     [Screens.HOME_TAB_ME]: Me,
-    [Screens.HOME_TAB_LEGACY_STOCK]: LegacyStock,
 };
 
 const TAB_LABELS: Record<string, {id: string; defaultMessage: string}> = {
@@ -60,7 +58,6 @@ const TAB_LABELS: Record<string, {id: string; defaultMessage: string}> = {
     [Screens.HOME_TAB_APPS]: {id: 'tab_bar.apps.label', defaultMessage: '应用'},
     [Screens.HOME_TAB_CHAT]: {id: 'tab_bar.home.label', defaultMessage: '消息'},
     [Screens.HOME_TAB_ME]: {id: 'tab_bar.me.label', defaultMessage: '我的'},
-    [Screens.HOME_TAB_LEGACY_STOCK]: {id: 'tab_bar.legacy_stock.label', defaultMessage: '老库存'},
 };
 
 function TabBar({state, descriptors, navigation, theme}: BottomTabBarProps & {theme: Theme}) {

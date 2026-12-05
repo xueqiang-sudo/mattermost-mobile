@@ -2,9 +2,9 @@
 // See LICENSE.txt for license information.
 
 // 工作简报 — 老板视角的团队工作汇总（服务端预聚合，单次 GET /api/brief）
-// RNN 推送页（无底部导航条），两种模式：
-//   总览（无 memberId）：周期切换 + 活跃人员 + 周期内活跃会话的摘要流
-//   人员简报（带 memberId）：服务端按 user_id 过滤该人员的会话摘要
+// RNN 推送页（无底部导航条）：
+//   总览：周期切换 + 活跃人员（点选某人页内过滤其会话，再点取消）+ 摘要流
+//   人员简报（带 memberId prop）：服务端按 user_id 过滤该人员的会话摘要
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
@@ -20,12 +20,11 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
-import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {getCurrentTeamId} from '@queries/servers/system';
-import {goToScreen, popTopScreen} from '@screens/navigation';
+import {popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -99,29 +98,30 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         marginTop: 16,
         marginBottom: 8,
     },
-    membersRow: {
-        paddingLeft: 16,
+    membersWrap: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        paddingHorizontal: 16,
+        rowGap: 8,
+        columnGap: 8,
     },
-    memberItem: {
-        alignItems: 'center',
-        marginRight: 16,
+    memberChip: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 6,
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
+        maxWidth: 160,
     },
-    memberAvatar: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        backgroundColor: changeOpacity(theme.buttonBg, 0.12),
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: 4,
+    memberChipSelected: {
+        backgroundColor: changeOpacity(theme.buttonBg, 0.15),
     },
-    memberAvatarText: {
-        ...typography('Body', 200, 'SemiBold'),
-        color: theme.buttonBg,
-    },
-    memberName: {
-        ...typography('Body', 50),
+    memberChipText: {
+        ...typography('Body', 75),
         color: theme.centerChannelColor,
+    },
+    memberChipTextSelected: {
+        color: theme.buttonBg,
+        ...typography('Body', 75, 'SemiBold'),
     },
     card: {
         marginHorizontal: 16,
@@ -214,6 +214,9 @@ const PERIOD_LABELS: Record<PeriodType, string> = {
     month: '月报',
 };
 
+/** 活跃人员超过该数量时折叠，点「显示全部」展开 */
+const MEMBER_COLLAPSE_THRESHOLD = 20;
+
 /** profiles 就绪后按成员名重命名频道（setChannels 的 transformer） */
 const renameChannelsWithProfiles = (profiles: Map<string, UserProfile>, excludeId?: string) => (prev: BriefChannel[]) =>
     prev.map((ch) => ({
@@ -247,6 +250,10 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
     const [entries, setEntries] = useState<BriefEntry[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    // 页内选人：非空时只显示该人员所在会话（客户端过滤，不重新请求）
+    const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+    // 人多时默认折叠，点「显示全部」展开
+    const [showAllMembers, setShowAllMembers] = useState(false);
     const isMemberMode = Boolean(memberId);
     const mountedRef = useRef(true);
 
@@ -321,26 +328,48 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [serverUrl, memberId, periodType]);
 
-    // ---- 活跃人员（仅总览） ----
+    // ---- 活跃人员（仅总览；机器人已在服务端过滤，按姓名排序） ----
     const activeMembers = useMemo(() => {
         if (isMemberMode) {
             return [];
         }
-        const memberSet = new Set<string>();
+        const seen = new Set<string>();
+        const list: UserProfile[] = [];
         for (const ch of channels) {
             for (const uid of ch.memberIds) {
-                memberSet.add(uid);
+                if (seen.has(uid)) {
+                    continue;
+                }
+                seen.add(uid);
+                const u = profiles.get(uid);
+                if (u) {
+                    list.push(u);
+                }
             }
         }
-        return Array.from(memberSet).map((id) => profiles.get(id)).filter(Boolean) as UserProfile[];
+        list.sort((a, b) => getDisplayName(a).localeCompare(getDisplayName(b), 'zh'));
+        return list;
     }, [channels, profiles, isMemberMode]);
 
+    // 页内选人：点选过滤该人员会话，再点一次取消；列表保持可见
     const handleMemberPress = useCallback((user: UserProfile) => {
-        goToScreen(Screens.WORK_BRIEF, getDisplayName(user), {
-            memberId: user.id,
-            memberName: getDisplayName(user),
-        }, {topBar: {visible: false}});
+        setSelectedMemberId((prev) => (prev === user.id ? null : user.id));
     }, []);
+
+    const selectedMember = useMemo(() => (
+        selectedMemberId ? profiles.get(selectedMemberId) : undefined
+    ), [selectedMemberId, profiles]);
+
+    // 选中某人时只显示其所在会话（客户端过滤，不重新请求）
+    const visibleChannels = useMemo(() => {
+        if (!selectedMemberId) {
+            return channels;
+        }
+        return channels.filter((ch) => ch.memberIds.includes(selectedMemberId));
+    }, [channels, selectedMemberId]);
+
+    const membersCollapsed = !showAllMembers && activeMembers.length > MEMBER_COLLAPSE_THRESHOLD;
+    const shownMembers = membersCollapsed ? activeMembers.slice(0, MEMBER_COLLAPSE_THRESHOLD) : activeMembers;
 
     // ---- 渲染 ----
     const renderPeriodTabs = () => (
@@ -375,7 +404,7 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
                 style={styles.headerTitle}
                 numberOfLines={1}
             >
-                {memberName || intl.formatMessage({id: 'work_brief.title', defaultMessage: '工作简报'})}
+                {selectedMember ? getDisplayName(selectedMember) : (memberName || intl.formatMessage({id: 'work_brief.title', defaultMessage: '工作简报'}))}
             </Text>
         </View>
     );
@@ -407,11 +436,13 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
         if (isEmpty) {
             return (
                 <Text style={styles.emptyText}>
-                    {intl.formatMessage({id: 'work_brief.empty', defaultMessage: '暂无简报数据'})}
+                    {selectedMember
+                        ? intl.formatMessage({id: 'work_brief.member_empty', defaultMessage: '该人员在当前周期暂无简报'})
+                        : intl.formatMessage({id: 'work_brief.empty', defaultMessage: '暂无简报数据'})}
                 </Text>
             );
         }
-        return channels.map(renderChannelCard);
+        return visibleChannels.map(renderChannelCard);
     };
 
     const renderChannelCard = (ch: BriefChannel) => {
@@ -448,7 +479,7 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
         );
     };
 
-    const isEmpty = !loading && channels.length === 0;
+    const isEmpty = !loading && visibleChannels.length === 0;
 
     return (
         <SafeAreaView
@@ -470,46 +501,55 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
                     />
                 }
             >
-                {/* 活跃人员（总览模式） */}
+                {/* 活跃人员（总览模式，页内点选过滤） */}
                 {!isMemberMode && activeMembers.length > 0 && (
                     <View>
                         <Text style={styles.sectionTitle}>
                             {intl.formatMessage({id: 'work_brief.active_members', defaultMessage: '活跃人员'})}
                             {` (${activeMembers.length})`}
                         </Text>
-                        <ScrollView
-                            horizontal={true}
-                            showsHorizontalScrollIndicator={false}
-                            style={styles.membersRow}
-                        >
-                            {activeMembers.map((u) => (
-                                <TouchableOpacity
-                                    key={u.id}
-                                    style={styles.memberItem}
-                                    onPress={() => handleMemberPress(u)}
-                                >
-                                    <View style={styles.memberAvatar}>
-                                        <Text style={styles.memberAvatarText}>
-                                            {getDisplayName(u).slice(0, 1)}
-                                        </Text>
-                                    </View>
-                                    <Text
-                                        style={styles.memberName}
-                                        numberOfLines={1}
+                        <View style={styles.membersWrap}>
+                            {shownMembers.map((u) => {
+                                const selected = u.id === selectedMemberId;
+                                return (
+                                    <TouchableOpacity
+                                        key={u.id}
+                                        style={[styles.memberChip, selected && styles.memberChipSelected]}
+                                        onPress={() => handleMemberPress(u)}
                                     >
-                                        {getDisplayName(u)}
+                                        <Text
+                                            style={[styles.memberChipText, selected && styles.memberChipTextSelected]}
+                                            numberOfLines={1}
+                                        >
+                                            {getDisplayName(u)}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                            {activeMembers.length > MEMBER_COLLAPSE_THRESHOLD && (
+                                <TouchableOpacity
+                                    style={styles.memberChip}
+                                    onPress={() => setShowAllMembers((v) => !v)}
+                                >
+                                    <Text style={styles.memberChipText}>
+                                        {showAllMembers
+                                            ? intl.formatMessage({id: 'work_brief.collapse_members', defaultMessage: '收起'})
+                                            : intl.formatMessage(
+                                                {id: 'work_brief.show_all_members', defaultMessage: '显示全部 {count} 人'},
+                                                {count: activeMembers.length},
+                                            )}
                                     </Text>
                                 </TouchableOpacity>
-                            ))}
-                        </ScrollView>
+                            )}
+                        </View>
                     </View>
                 )}
 
                 {/* 会话简报 */}
-                {channels.length > 0 && (
+                {visibleChannels.length > 0 && (
                     <Text style={styles.sectionTitle}>
                         {intl.formatMessage({id: 'work_brief.briefs', defaultMessage: '简报'})}
-                        {` (${channels.length})`}
+                        {` (${visibleChannels.length})`}
                     </Text>
                 )}
                 {renderBriefList()}

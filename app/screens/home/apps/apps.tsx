@@ -5,7 +5,7 @@
 
 import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {type StackNavigationProp} from '@react-navigation/stack';
-import React, {useLayoutEffect, useMemo} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo, useState} from 'react';
 import {Freeze} from 'react-freeze';
 import {useIntl} from 'react-intl';
 import {ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
@@ -14,11 +14,15 @@ import {type Edge, SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area
 
 import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
+import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
+import DatabaseManager from '@database/manager';
+import {getCurrentTeamId} from '@queries/servers/system';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 import {isSystemAdmin} from '@utils/user';
 
+import {getDashboardAccess} from './api';
 import {type AppsStackParamList} from './apps_stack_param_list';
 
 import type TeamModel from '@typings/database/models/servers/team';
@@ -95,6 +99,7 @@ const AppsScreen = ({currentUser, currentTeam, rnnHomeComponentId}: Props) => {
     const isFocused = useIsFocused();
     const navigation = useNavigation<StackNavigationProp<AppsStackParamList>>();
     const style = getStyleSheet(theme);
+    const serverUrl = useServerUrl();
 
     useLayoutEffect(() => {
         navigation.setOptions({title: intl.formatMessage({id: 'tab_bar.apps.label', defaultMessage: '应用'})});
@@ -102,46 +107,85 @@ const AppsScreen = ({currentUser, currentTeam, rnnHomeComponentId}: Props) => {
 
     const isSysAdmin = useMemo(() => isSystemAdmin(currentUser?.roles || ''), [currentUser]);
 
-    const appItems: AppItem[] = useMemo(() => [
-        {
-            key: 'smart_notebook',
-            icon: 'notebook-outline',
-            labelId: 'apps.smart_notebook',
-            defaultLabel: '智能笔记',
-            subtitle: {labelId: 'apps.smart_notebook_sub', defaultLabel: '写笔记 · 笔记列表'},
-            screen: Screens.APPS_NOTEBOOK,
-        },
-        {
-            key: 'repo',
-            icon: 'folder-outline',
-            labelId: 'apps.repo',
-            defaultLabel: '资料库',
-            subtitle: {labelId: 'apps.repo_sub', defaultLabel: '知识库 · 云盘'},
-            screen: Screens.APPS_REPO,
-        },
-        {
-            key: 'role_management',
-            icon: 'account-multiple-outline',
-            labelId: 'apps.role_management',
-            defaultLabel: '角色管理',
-            screen: Screens.APPS_ROLE_MANAGEMENT,
-        },
-        {
-            key: 'conversations',
-            icon: 'forum-outline',
-            labelId: 'apps.conversations',
-            defaultLabel: '工作简报',
-            screen: Screens.APPS_CONVERSATIONS,
-        },
-        {
-            key: 'stats',
-            icon: 'chart-line',
-            labelId: 'apps.stats',
-            defaultLabel: '统计日志',
-            subtitle: {labelId: 'apps.stats_sub', defaultLabel: '邀请统计 · 调试日志'},
-            screen: Screens.APPS_STATS,
-        },
-    ], []);
+    // 老库存入库：仅 ERP 企业显示（erp_address 非空，该字段不在本地 WatermelonDB 模型上）
+    const [isErpTeam, setIsErpTeam] = useState(false);
+    useEffect(() => {
+        if (!serverUrl) {
+            return;
+        }
+        let cancelled = false;
+        const checkErpTeam = async () => {
+            try {
+                const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
+                const teamId = await getCurrentTeamId(database);
+                const access = await getDashboardAccess(serverUrl, teamId || undefined);
+                if (!cancelled) {
+                    setIsErpTeam(Boolean(access?.erp_address));
+                }
+            } catch {
+                if (!cancelled) {
+                    setIsErpTeam(false);
+                }
+            }
+        };
+        checkErpTeam();
+        return () => {
+            cancelled = true;
+        };
+    }, [serverUrl]);
+
+    const appItems: AppItem[] = useMemo(() => {
+        const items: AppItem[] = [
+            {
+                key: 'smart_notebook',
+                icon: 'notebook-outline',
+                labelId: 'apps.smart_notebook',
+                defaultLabel: '智能笔记',
+                subtitle: {labelId: 'apps.smart_notebook_sub', defaultLabel: '写笔记 · 笔记列表'},
+                screen: Screens.APPS_NOTEBOOK,
+            },
+            {
+                key: 'repo',
+                icon: 'folder-outline',
+                labelId: 'apps.repo',
+                defaultLabel: '资料库',
+                subtitle: {labelId: 'apps.repo_sub', defaultLabel: '知识库 · 云盘'},
+                screen: Screens.APPS_REPO,
+            },
+            {
+                key: 'role_management',
+                icon: 'account-multiple-outline',
+                labelId: 'apps.role_management',
+                defaultLabel: '角色管理',
+                screen: Screens.APPS_ROLE_MANAGEMENT,
+            },
+            {
+                key: 'conversations',
+                icon: 'forum-outline',
+                labelId: 'apps.conversations',
+                defaultLabel: '工作简报',
+                screen: Screens.APPS_CONVERSATIONS,
+            },
+            {
+                key: 'stats',
+                icon: 'chart-line',
+                labelId: 'apps.stats',
+                defaultLabel: '统计日志',
+                subtitle: {labelId: 'apps.stats_sub', defaultLabel: '邀请统计 · 调试日志'},
+                screen: Screens.APPS_STATS,
+            },
+        ];
+        if (isErpTeam) {
+            items.push({
+                key: 'legacy_stock',
+                icon: 'archive-outline',
+                labelId: 'apps.legacy_stock',
+                defaultLabel: '老库存入库',
+                screen: Screens.APPS_LEGACY_STOCK,
+            });
+        }
+        return items;
+    }, [isErpTeam]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         opacity: withTiming(1, {duration: 150}),
