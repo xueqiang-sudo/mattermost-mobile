@@ -237,6 +237,12 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         backgroundColor: changeOpacity(theme.linkColor, 0.12),
         borderRadius: 10,
     },
+    departmentCount: {
+        ...typography('Body', 75),
+        color: changeOpacity(theme.centerChannelColor, 0.45),
+        marginLeft: 6,
+        flexShrink: 0,
+    },
     listItemAvatar: {
         marginRight: 14,
     },
@@ -462,7 +468,6 @@ const ContactsDepartmentDetail = ({
             goToScreen(
                 Screens.CONTACTS_DEPARTMENT_DETAIL,
                 title,
-                `close-department-${dept.id}`,
                 {
                     departmentId: dept.id,
                     departmentName: dept.name,
@@ -1125,10 +1130,12 @@ const ContactsDepartmentDetail = ({
                     return;
                 }
 
-                // 去重根级成员（排除已在子部门中的成员）
+                // 去重根级成员（排除已在子部门中的成员）+ 统计各部门直属人数
                 const deptMemberUserIds = new Set<string>();
+                const deptMemberCounts = new Map<number, number>();
                 for (const dept of localDepts) {
                     const deptMembers = await queryLocalDepartmentMembers(database, companyId, dept.deptId);
+                    deptMemberCounts.set(dept.deptId, deptMembers.length);
                     for (const m of deptMembers) {
                         deptMemberUserIds.add(m.userId);
                     }
@@ -1146,6 +1153,7 @@ const ContactsDepartmentDetail = ({
                     create_at: d.createAt,
                     update_at: d.updateAt,
                     delete_at: d.deleteAt,
+                    member_count: deptMemberCounts.get(d.deptId) ?? 0,
                 })));
                 setEmployees(rootEmployees);
                 setMemberCount(allMembers.length > 0 ? allMembers.length : rootEmployees.length);
@@ -1161,6 +1169,14 @@ const ContactsDepartmentDetail = ({
                     return;
                 }
 
+                // 统计各子部门直属人数（本地 DB）
+                const childMemberCounts = new Map<number, number>();
+                for (const d of childDepts) {
+                    // eslint-disable-next-line no-await-in-loop
+                    const members = await queryLocalDepartmentMembers(database, companyId, d.deptId);
+                    childMemberCounts.set(d.deptId, members.length);
+                }
+
                 setSubDepartments(childDepts.map((d) => ({
                     id: d.deptId,
                     team_id: d.teamId,
@@ -1170,6 +1186,7 @@ const ContactsDepartmentDetail = ({
                     create_at: d.createAt,
                     update_at: d.updateAt,
                     delete_at: d.deleteAt,
+                    member_count: childMemberCounts.get(d.deptId) ?? 0,
                 })));
                 setEmployees(deptMembers.map(memberToUserProfile));
                 if (!countRes.error && countRes.data !== undefined) {
@@ -1329,6 +1346,11 @@ const ContactsDepartmentDetail = ({
                             >
                                 {dept.name}
                             </Text>
+                            {Boolean(dept.member_count) && (
+                                <Text style={styles.departmentCount}>
+                                    {`(${dept.member_count})`}
+                                </Text>
+                            )}
                         </TouchableOpacity>
                         {deptIdx < subDepartments.length - 1 || employees.length > 0 ? (
                             <View style={styles.insetDivider}/>

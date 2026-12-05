@@ -50,6 +50,8 @@ export type MMDepartment = {
     create_at: number;
     update_at: number;
     delete_at: number;
+    /** 部门直属成员数（客户端本地统计，仅列表展示用） */
+    member_count?: number;
 };
 
 export type MMDepartmentAncestor = {
