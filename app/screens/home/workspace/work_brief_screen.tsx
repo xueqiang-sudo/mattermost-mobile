@@ -20,6 +20,8 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
+import Markdown from '@components/markdown';
+import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
@@ -468,12 +470,16 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
                         {intl.formatMessage({id: 'work_brief.no_summary', defaultMessage: '暂无摘要'})}
                     </Text>
                 ) : list.map((e) => (
-                    <Text
+                    // memory 是 markdown（含 #### 标题等），用 Markdown 渲染；
+                    // 日期前缀单独一行，避免和标题行拼接导致 #### 解析失效
+                    <Markdown
                         key={e.key}
-                        style={styles.summaryText}
-                    >
-                        {periodType === 'day' ? '' : `【${e.date.slice(5)}】`}{e.memory}
-                    </Text>
+                        value={periodType === 'day' ? e.memory : `【${e.date.slice(5)}】\n${e.memory}`}
+                        baseTextStyle={styles.summaryText}
+                        location={Screens.WORK_BRIEF}
+                        theme={theme}
+                        disableAtMentions={true}
+                    />
                 ))}
             </View>
         );

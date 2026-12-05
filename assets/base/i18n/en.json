@@ -1663,6 +1663,8 @@
   "tab_bar.home_tab.label": "Home",
   "tab_bar.workspace.label": "Workspace",
   "home.grid.schedules": "Schedules",
+  "home.grid.more": "More",
+  "home.grid.collapse": "Collapse",
   "home.grid.ai": "AI Assistant",
   "home.grid.suppliers": "Suppliers",
   "home.grid.work_brief": "Work Brief",

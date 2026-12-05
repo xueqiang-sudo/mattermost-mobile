@@ -443,6 +443,9 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     const [isErpTeam, setIsErpTeam] = useState(false);
     const [erpChecked, setErpChecked] = useState(false);
 
+    // 首页按钮网格折叠：按钮超过两行（numColumns * 2）时折叠为前两行 + 「更多」
+    const [gridExpanded, setGridExpanded] = useState(false);
+
     // ERP 客户（不属于 ERP 团队但关联了供应商）：首页显示供应商卡片
     const [isErpClient, setIsErpClient] = useState(false);
 
@@ -879,6 +882,42 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         return renderCard(card as WorkspaceCard);
     };
 
+    // 「更多/收起」按钮：样式与功能卡片一致，点击切换网格折叠
+    const renderToggleCard = () => (
+        <TouchableOpacity
+            key='grid_toggle'
+            style={styles.card}
+            onPress={() => setGridExpanded((v) => !v)}
+            activeOpacity={0.7}
+            testID='workspace.card.grid_toggle'
+        >
+            <View style={[styles.cardIconContainer, {backgroundColor: changeOpacity(theme.buttonBg, 0.12)}]}>
+                <CompassIcon
+                    name={gridExpanded ? 'chevron-up' : 'dots-horizontal'}
+                    size={28}
+                    color={theme.buttonBg}
+                />
+            </View>
+            <Text
+                style={styles.cardLabel}
+                numberOfLines={2}
+            >
+                {gridExpanded
+                    ? intl.formatMessage({id: 'home.grid.collapse', defaultMessage: '收起'})
+                    : intl.formatMessage({id: 'home.grid.more', defaultMessage: '更多'})}
+            </Text>
+        </TouchableOpacity>
+    );
+
+    // 网格项 = 功能卡片 | 折叠开关
+    type GridItem = WorkspaceCard | CommonCard | {toggle: true};
+    const renderGridItem = (item: GridItem) => {
+        if ('toggle' in item) {
+            return renderToggleCard();
+        }
+        return renderRowItem(item);
+    };
+
     // 常驻卡片（AI助手/智能笔记/日程）永远显示；ERP 客户加供应商卡片；
     // ERP 团队再拼上有权限的 ERP 卡片
     // 工作简报卡片放第一位（角色含 conversations tab 或管理员可见）
@@ -887,9 +926,20 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         items.push(SUPPLIER_CARD);
     }
     items.push(...(isErpTeam ? visibleErpCards : NON_ERP_PLACEHOLDER_CARDS));
-    const rows: Array<Array<WorkspaceCard | CommonCard>> = [];
-    for (let i = 0; i < items.length; i += numColumns) {
-        rows.push(items.slice(i, i + numColumns));
+
+    // 两行放不下（> numColumns * 2）时折叠：前两行 + 末格「更多」；展开后全部显示 + 末尾「收起」
+    const needsCollapse = items.length > numColumns * 2;
+    let gridItems: Array<WorkspaceCard | CommonCard | {toggle: true}>;
+    if (!needsCollapse) {
+        gridItems = items;
+    } else if (gridExpanded) {
+        gridItems = [...items, {toggle: true}];
+    } else {
+        gridItems = [...items.slice(0, numColumns * 2 - 1), {toggle: true}];
+    }
+    const rows: Array<Array<WorkspaceCard | CommonCard | {toggle: true}>> = [];
+    for (let i = 0; i < gridItems.length; i += numColumns) {
+        rows.push(gridItems.slice(i, i + numColumns));
     }
 
     return (
@@ -899,7 +949,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                     <View style={styles.grid}>
                         {rows.map((row, rowIndex) => (
                             <View key={rowIndex} style={styles.gridRow}>
-                                {row.map(renderRowItem)}
+                                {row.map(renderGridItem)}
                                 {Array.from({length: numColumns - row.length}, (_, i) => renderPlaceholder(i))}
                             </View>
                         ))}

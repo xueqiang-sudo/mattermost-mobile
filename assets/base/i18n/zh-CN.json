@@ -2667,6 +2667,8 @@
   "tab_bar.workspace.label": "工作台",
   "tab_bar.me.label": "我的",
   "home.grid.schedules": "日程安排",
+  "home.grid.more": "更多",
+  "home.grid.collapse": "收起",
   "home.grid.ai": "AI助手",
   "home.grid.suppliers": "供应商",
   "home.grid.work_brief": "工作简报",
