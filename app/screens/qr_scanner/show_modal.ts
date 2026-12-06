@@ -1,6 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 import {OptionsModalPresentationStyle} from 'react-native-navigation';
+import {Camera} from 'react-native-vision-camera';
 
 import {MMEmployeeContactTypes} from '@client/rest/team_department';
 import {Screens} from '@constants';
@@ -37,7 +38,20 @@ type QrScannerOptions = {
     continuousScan?: boolean;
 };
 
-export const showQrScannerModal = (intl: IntlShape, options?: QrScannerOptions) => {
+export const showQrScannerModal = async (intl: IntlShape, options?: QrScannerOptions) => {
+    // 相机权限预检：先在当前稳定页面上完成系统授权（弹窗不与推屏动画叠加，
+    // 避免授权框弹出瞬间崩溃）；拒绝时仍进入扫码页，由其内置的权限提示页引导去设置
+    try {
+        let status = Camera.getCameraPermissionStatus();
+        if (status !== 'granted') {
+            logInfo('[showQrScannerModal] camera permission not granted, requesting…');
+            status = await Camera.requestCameraPermission();
+        }
+        logInfo('[showQrScannerModal] camera permission status:', status);
+    } catch (e) {
+        logInfo('[showQrScannerModal] camera permission check failed:', e);
+    }
+
     const scanContext = options?.scanContext;
     goToScreen(Screens.QR_SCANNER, '', {
         onScanResult: (value: string, context?: string) => {

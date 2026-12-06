@@ -124,10 +124,11 @@ export const CustomerDetailScreen = (props: any) => {
                     {key: 'delivery_status', label: intl.formatMessage({id: 'erp.field.delivery', defaultMessage: 'Delivery'}), format: (val: any) => formatDeliveryStatus(val, intl)},
                 ],
             }]}
-            canEdit={true}
-            editScreen='ErpCustomerForm'
-            canDelete={true}
-            deleteFn={deleteCustomer}
+            // 暂时隐藏编辑/删除入口，恢复时取消注释
+            // canEdit={true}
+            // editScreen='ErpCustomerForm'
+            // canDelete={true}
+            // deleteFn={deleteCustomer}
         />
     );
 };
@@ -234,10 +235,13 @@ export const SalesOrderDetailScreen = (props: any) => {
                 {key: 'contact_mobile', label: intl.formatMessage({id: 'erp.field.phone', defaultMessage: 'Phone'})},
                 {key: 'customer_address', label: intl.formatMessage({id: 'erp.field.address', defaultMessage: 'Address'})},
             ]}
-            canEdit={true}
-            editScreen='ErpSalesOrderDetailForm'
-            canDelete={true}
-            deleteFn={deleteSalesOrder}
+            // 暂时隐藏左上角状态徽标（To Deliver and Bill）
+            hideStatusBadge
+            // 暂时隐藏编辑/删除入口，恢复时取消注释
+            // canEdit={true}
+            // editScreen='ErpSalesOrderDetailForm'
+            // canDelete={true}
+            // deleteFn={deleteSalesOrder}
         />
     );
 };

@@ -38,11 +38,18 @@ export const startProgress = (clientId: string) => {
     entry.failed = false;
 };
 
-/** 上报上传进度（progress 为 0~1）。 */
+/** 上报上传进度（progress 为 0~1）。
+ * 原生上传每写 64KB 就发一次事件且无节流（完成时还会双发），大文件上传时
+ * 事件洪峰会淹没 JS 线程（每个事件都触发 setState + 进度圈重渲染）导致卡死。
+ * 这里按 2% 步长合并：进度跳变不足 2% 且未到 1 时直接丢弃。 */
 export const emitProgress = (clientId: string, progress: number) => {
     const entry = getOrCreate(clientId);
-    entry.progress = progress;
-    entry.callbacks.forEach((cb) => cb(progress));
+    const clamped = Math.max(0, Math.min(1, progress));
+    if (clamped < 1 && Math.abs(clamped - entry.progress) < 0.02) {
+        return;
+    }
+    entry.progress = clamped;
+    entry.callbacks.forEach((cb) => cb(clamped));
 };
 
 /** 标记上传完成并清理订阅表。 */

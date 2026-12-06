@@ -121,7 +121,6 @@ export const CustomersScreen = ({navigation}: Props) => {
                 {key: 'customer_name', label: intl.formatMessage({id: 'erp.field.customer_name', defaultMessage: 'Customer Name'})},
                 {key: 'customer_primary_contact', label: intl.formatMessage({id: 'erp.field.contact', defaultMessage: 'Contact'})},
                 {key: 'mobile_no', label: intl.formatMessage({id: 'erp.field.mobile', defaultMessage: 'Mobile'})},
-                {key: 'customer_group', label: intl.formatMessage({id: 'erp.field.group', defaultMessage: 'Group'})},
                 {key: 'territory', label: intl.formatMessage({id: 'erp.field.territory', defaultMessage: 'Territory'}), format: (val: any) => formatTerritory(val, intl)},
             ]}
             searchPlaceholder={intl.formatMessage({id: 'erp.placeholder.search_customers', defaultMessage: 'Search customers...'})}

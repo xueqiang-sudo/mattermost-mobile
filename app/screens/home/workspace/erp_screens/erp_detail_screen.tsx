@@ -47,6 +47,8 @@ type ErpDetailScreenProps = {
     deleteFn?: (serverUrl: string, name: string) => Promise<any>;
     deleteSuccessMessage?: string;
     onDeleted?: (navigation: any) => void;
+    /** 隐藏左上角状态徽标（个别页面不需要时使用） */
+    hideStatusBadge?: boolean;
 };
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -204,6 +206,7 @@ const ErpDetailScreen = ({
     canDelete,
     deleteFn,
     onDeleted,
+    hideStatusBadge,
 }: ErpDetailScreenProps) => {
     const intl = useIntl();
     const theme = useTheme();
@@ -312,7 +315,7 @@ const ErpDetailScreen = ({
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(); }}/>}
                 showsVerticalScrollIndicator={false}
             >
-                {status && (
+                {status && !hideStatusBadge && (
                     <View style={[styles.statusBadge, {backgroundColor: changeOpacity(statusColor, 0.12)}]}>
                         <Text style={[styles.statusText, {color: statusColor}]}>{status}</Text>
                     </View>

@@ -108,6 +108,8 @@ const AppsScreen = ({currentUser, currentTeam, rnnHomeComponentId}: Props) => {
     const isSysAdmin = useMemo(() => isSystemAdmin(currentUser?.roles || ''), [currentUser]);
 
     // 老库存入库：仅 ERP 企业显示（erp_address 非空，该字段不在本地 WatermelonDB 模型上）
+    // 依赖 currentTeamId：切换企业（抽屉选择团队）后重新判定，否则停留在首挂载时的结果
+    const currentTeamId = currentTeam?.id;
     const [isErpTeam, setIsErpTeam] = useState(false);
     useEffect(() => {
         if (!serverUrl) {
@@ -117,7 +119,7 @@ const AppsScreen = ({currentUser, currentTeam, rnnHomeComponentId}: Props) => {
         const checkErpTeam = async () => {
             try {
                 const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-                const teamId = await getCurrentTeamId(database);
+                const teamId = currentTeamId || await getCurrentTeamId(database);
                 const access = await getDashboardAccess(serverUrl, teamId || undefined);
                 if (!cancelled) {
                     setIsErpTeam(Boolean(access?.erp_address));
@@ -132,7 +134,7 @@ const AppsScreen = ({currentUser, currentTeam, rnnHomeComponentId}: Props) => {
         return () => {
             cancelled = true;
         };
-    }, [serverUrl]);
+    }, [serverUrl, currentTeamId]);
 
     const appItems: AppItem[] = useMemo(() => {
         const items: AppItem[] = [
