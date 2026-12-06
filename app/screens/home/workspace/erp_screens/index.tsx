@@ -49,37 +49,41 @@ const formatProgress = (val: any, item?: any) => {
     return '-';
 };
 
-// 发货状态翻译映射
-const DELIVERY_STATUS_MAP: Record<string, string> = {
-    'Not Delivered': '未发货',
-    'Fully Delivered': '已完全发货',
-    'Partly Delivered': '部分发货',
-    'Closed': '已关闭',
-    'Returned': '已退货',
-};
-
-const formatDeliveryStatus = (val: any) => {
+// 发货状态：走 i18n（erp.delivery.*）
+const formatDeliveryStatus = (val: any, intl: any) => {
     if (!val) {return '-';}
-    return DELIVERY_STATUS_MAP[val] || val;
+    const key = `erp.delivery.${String(val).toLowerCase().replace(/\s+/g, '_')}`;
+    return intl.formatMessage({id: key, defaultMessage: val});
 };
 
-// 订单状态翻译映射
-const ORDER_STATUS_MAP: Record<string, string> = {
-    'Draft': '草稿',
-    'On Hold': '暂停',
-    'To Deliver and Bill': '待发货和开票',
-    'To Deliver': '待发货',
-    'To Bill': '待开票',
-    'Completed': '已完成',
-    'Cancelled': '已取消',
-    'Closed': '已关闭',
-    'To Receive and Bill': '待收货和开票',
-    'To Receive': '待收货',
-};
-
-const formatOrderStatus = (val: any) => {
+// 订单状态：走 i18n（erp.status.*）
+const formatOrderStatus = (val: any, intl: any) => {
     if (!val) {return '-';}
-    return ORDER_STATUS_MAP[val] || val;
+    const key = `erp.status.${String(val).toLowerCase().replace(/\s+/g, '_')}`;
+    return intl.formatMessage({id: key, defaultMessage: val});
+};
+
+// 区域：ERP 默认值 "All Territories" 走 i18n
+const formatTerritory = (val: any, intl: any) => {
+    if (!val) {return '-';}
+    if (val === 'All Territories') {
+        return intl.formatMessage({id: 'erp.territory.all', defaultMessage: 'All Territories'});
+    }
+    return String(val);
+};
+
+// 供应商类型：走 i18n（erp.type.*，与客户类型同值集）
+const formatErpType = (val: any, intl: any) => {
+    if (!val) {return '-';}
+    const key = `erp.type.${String(val).toLowerCase()}`;
+    return intl.formatMessage({id: key, defaultMessage: val});
+};
+
+// 供应商分组：走 i18n（erp.supplier_group.*，ERPNext 标准分组；自建分组回退原值）
+const formatSupplierGroup = (val: any, intl: any) => {
+    if (!val) {return '-';}
+    const key = `erp.supplier_group.${String(val).toLowerCase().replace(/\s+/g, '_')}`;
+    return intl.formatMessage({id: key, defaultMessage: val});
 };
 
 // ─── Customers ───
@@ -118,7 +122,7 @@ export const CustomersScreen = ({navigation}: Props) => {
                 {key: 'customer_primary_contact', label: intl.formatMessage({id: 'erp.field.contact', defaultMessage: 'Contact'})},
                 {key: 'mobile_no', label: intl.formatMessage({id: 'erp.field.mobile', defaultMessage: 'Mobile'})},
                 {key: 'customer_group', label: intl.formatMessage({id: 'erp.field.group', defaultMessage: 'Group'})},
-                {key: 'territory', label: intl.formatMessage({id: 'erp.field.territory', defaultMessage: 'Territory'})},
+                {key: 'territory', label: intl.formatMessage({id: 'erp.field.territory', defaultMessage: 'Territory'}), format: (val: any) => formatTerritory(val, intl)},
             ]}
             searchPlaceholder={intl.formatMessage({id: 'erp.placeholder.search_customers', defaultMessage: 'Search customers...'})}
             onItemPress={handlePress}
@@ -164,8 +168,8 @@ export const SuppliersScreen = ({navigation}: Props) => {
             fields={[
                 {key: 'supplier_name', label: intl.formatMessage({id: 'erp.field.supplier_name', defaultMessage: 'Supplier Name'})},
                 {key: 'supplier_primary_contact', label: intl.formatMessage({id: 'erp.field.contact', defaultMessage: 'Contact'})},
-                {key: 'supplier_type', label: intl.formatMessage({id: 'erp.field.type', defaultMessage: 'Type'})},
-                {key: 'supplier_group', label: intl.formatMessage({id: 'erp.field.group', defaultMessage: 'Group'})},
+                {key: 'supplier_type', label: intl.formatMessage({id: 'erp.field.type', defaultMessage: 'Type'}), format: (val: any) => formatErpType(val, intl)},
+                {key: 'supplier_group', label: intl.formatMessage({id: 'erp.field.group', defaultMessage: 'Group'}), format: (val: any) => formatSupplierGroup(val, intl)},
             ]}
             searchPlaceholder={intl.formatMessage({id: 'erp.placeholder.search_suppliers', defaultMessage: 'Search suppliers...'})}
             onItemPress={handlePress}
@@ -203,7 +207,7 @@ export const SalesOrdersScreen = ({navigation}: Props) => {
                 {key: 'customer_name', label: intl.formatMessage({id: 'erp.field.customer', defaultMessage: 'Customer'})},
                 {key: 'grand_total', label: intl.formatMessage({id: 'erp.field.amount', defaultMessage: 'Amount'}), format: formatMoney},
                 {key: 'transaction_date', label: intl.formatMessage({id: 'erp.field.date', defaultMessage: 'Date'}), format: formatDate},
-                {key: 'delivery_status', label: intl.formatMessage({id: 'erp.field.delivery_status', defaultMessage: 'Delivery Status'}), format: formatDeliveryStatus},
+                {key: 'delivery_status', label: intl.formatMessage({id: 'erp.field.delivery_status', defaultMessage: 'Delivery Status'}), format: (val: any) => formatDeliveryStatus(val, intl)},
             ]}
             searchPlaceholder={intl.formatMessage({id: 'erp.placeholder.search_orders', defaultMessage: 'Search orders...'})}
             onItemPress={handlePress}
@@ -236,7 +240,7 @@ export const PurchaseOrdersScreen = ({navigation}: Props) => {
                 {key: 'supplier_name', label: intl.formatMessage({id: 'erp.field.supplier', defaultMessage: 'Supplier'})},
                 {key: 'grand_total', label: intl.formatMessage({id: 'erp.field.amount', defaultMessage: 'Amount'}), format: formatMoney},
                 {key: 'transaction_date', label: intl.formatMessage({id: 'erp.field.date', defaultMessage: 'Date'}), format: formatDate},
-                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: formatOrderStatus},
+                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
             ]}
             searchPlaceholder={intl.formatMessage({id: 'erp.placeholder.search_orders', defaultMessage: 'Search orders...'})}
             onItemPress={handlePress}
@@ -304,7 +308,7 @@ export const ProjectsScreen = ({navigation}: Props) => {
                 {key: 'percent_complete', label: intl.formatMessage({id: 'erp.field.progress', defaultMessage: 'Progress'}), format: (val: any) => val != null ? `${val}%` : '-'},
                 {key: 'expected_start_date', label: intl.formatMessage({id: 'erp.field.planned_start', defaultMessage: 'Planned Start'}), format: formatDate},
                 {key: 'expected_end_date', label: intl.formatMessage({id: 'erp.field.planned_end', defaultMessage: 'Planned End'}), format: formatDate},
-                {key: 'priority', label: intl.formatMessage({id: 'erp.field.priority', defaultMessage: 'Priority'})},
+                {key: 'priority', label: intl.formatMessage({id: 'erp.field.priority', defaultMessage: 'Priority'}), format: (val: any) => formatPriority(val, intl)},
             ]}
             searchPlaceholder={intl.formatMessage({id: 'erp.placeholder.search_projects', defaultMessage: 'Search projects...'})}
             onItemPress={handlePress}
@@ -336,13 +340,19 @@ export const StockScreen = ({navigation}: Props) => {
 
 // ─── Quality Inspection ───
 
-const INSPECTION_TYPE_LABEL: Record<string, string> = {
-    Incoming: '来料检',
-    Outgoing: '出货检',
-    'In Process': '过程检',
+// 质检类型：走 i18n（erp.inspection_type.*）
+const formatInspectionType = (val: any, intl: any) => {
+    if (!val) {return '-';}
+    const key = `erp.inspection_type.${String(val).toLowerCase().replace(/\s+/g, '_')}`;
+    return intl.formatMessage({id: key, defaultMessage: val});
 };
 
-const formatInspectionType = (val: any) => INSPECTION_TYPE_LABEL[val] || val || '-';
+// 优先级：走 i18n（erp.priority.*）
+const formatPriority = (val: any, intl: any) => {
+    if (!val) {return '-';}
+    const key = `erp.priority.${String(val).toLowerCase()}`;
+    return intl.formatMessage({id: key, defaultMessage: val});
+};
 
 export const QualityInspectionScreen = ({navigation}: Props) => {
     const intl = useIntl();
@@ -365,9 +375,9 @@ export const QualityInspectionScreen = ({navigation}: Props) => {
             tabs={tabs}
             fields={[
                 {key: 'item_name', label: intl.formatMessage({id: 'erp.field.item_name', defaultMessage: 'Item Name'})},
-                {key: 'inspection_type', label: intl.formatMessage({id: 'erp.field.inspection_type', defaultMessage: 'Inspection Type'}), format: formatInspectionType},
+                {key: 'inspection_type', label: intl.formatMessage({id: 'erp.field.inspection_type', defaultMessage: 'Inspection Type'}), format: (val: any) => formatInspectionType(val, intl)},
                 {key: 'report_date', label: intl.formatMessage({id: 'erp.field.date', defaultMessage: 'Date'}), format: formatDate},
-                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
             ]}
             searchPlaceholder={intl.formatMessage({id: 'erp.placeholder.search_qi', defaultMessage: 'Search quality inspections...'})}
             onItemPress={handlePress}
@@ -401,7 +411,7 @@ export const SubcontractingScreen = ({navigation}: Props) => {
                 {key: 'transaction_date', label: intl.formatMessage({id: 'erp.field.date', defaultMessage: 'Date'}), format: formatDate},
                 {key: 'total_qty', label: intl.formatMessage({id: 'erp.field.qty', defaultMessage: 'Qty'})},
                 {key: 'per_received', label: intl.formatMessage({id: 'erp.field.received', defaultMessage: 'Received'}), format: formatProgress},
-                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
             ]}
             searchPlaceholder={intl.formatMessage({id: 'erp.placeholder.search_subcontracting', defaultMessage: 'Search subcontracting orders...'})}
             onItemPress={handlePress}

@@ -36,65 +36,61 @@ const formatMoney = (val: any, item?: any) => {
     return `${item?.currency || '¥'} ${Number(val).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 };
 
-// 客户类型翻译映射
-const CUSTOMER_TYPE_MAP: Record<string, string> = {
-    'Company': '公司',
-    'Individual': '个人',
-    'Partnership': '合伙企业',
-    'Proprietorship': '独资企业',
-};
-
-const formatCustomerType = (val: any, intl: any) => {
+// 客户/供应商类型：走 i18n（erp.type.*）
+const formatErpType = (val: any, intl: any) => {
     if (!val) {return '-';}
-    const translated = CUSTOMER_TYPE_MAP[val];
-    if (translated) {
-        return translated;
-    }
-    // 如果没有预设翻译，尝试使用 i18n
-    const key = `erp.type.${val.toLowerCase()}`;
+    const key = `erp.type.${String(val).toLowerCase()}`;
     return intl.formatMessage({id: key, defaultMessage: val});
 };
 
-// 订单状态翻译映射
-const ORDER_STATUS_MAP: Record<string, string> = {
-    'Draft': '草稿',
-    'On Hold': '暂停',
-    'To Deliver and Bill': '待发货和开票',
-    'To Deliver': '待发货',
-    'To Bill': '待开票',
-    'Completed': '已完成',
-    'Cancelled': '已取消',
-    'Closed': '已关闭',
-};
-
+// 订单状态：走 i18n（erp.status.*）
 const formatOrderStatus = (val: any, intl: any) => {
     if (!val) {return '-';}
-    const translated = ORDER_STATUS_MAP[val];
-    if (translated) {
-        return translated;
-    }
-    // 如果没有预设翻译，尝试使用 i18n
-    const key = `erp.status.${val.toLowerCase().replace(/\s+/g, '_')}`;
+    const key = `erp.status.${String(val).toLowerCase().replace(/\s+/g, '_')}`;
     return intl.formatMessage({id: key, defaultMessage: val});
 };
 
-// 发货状态翻译映射
-const DELIVERY_STATUS_MAP: Record<string, string> = {
-    'Not Delivered': '未发货',
-    'Fully Delivered': '已完全发货',
-    'Partly Delivered': '部分发货',
-    'Closed': '已关闭',
-    'Returned': '已退货',
-};
-
+// 发货状态：走 i18n（erp.delivery.*）
 const formatDeliveryStatus = (val: any, intl: any) => {
     if (!val) {return '-';}
-    const translated = DELIVERY_STATUS_MAP[val];
-    if (translated) {
-        return translated;
+    const key = `erp.delivery.${String(val).toLowerCase().replace(/\s+/g, '_')}`;
+    return intl.formatMessage({id: key, defaultMessage: val});
+};
+
+// 区域：ERP 默认值 "All Territories" 走 i18n
+const formatTerritory = (val: any, intl: any) => {
+    if (!val) {return '-';}
+    if (val === 'All Territories') {
+        return intl.formatMessage({id: 'erp.territory.all', defaultMessage: 'All Territories'});
     }
-    // 如果没有预设翻译，尝试使用 i18n
-    const key = `erp.delivery.${val.toLowerCase().replace(/\s+/g, '_')}`;
+    return String(val);
+};
+
+// 供应商分组：走 i18n（erp.supplier_group.*，ERPNext 标准分组；自建分组回退原值）
+const formatSupplierGroup = (val: any, intl: any) => {
+    if (!val) {return '-';}
+    const key = `erp.supplier_group.${String(val).toLowerCase().replace(/\s+/g, '_')}`;
+    return intl.formatMessage({id: key, defaultMessage: val});
+};
+
+// 开票状态：走 i18n（erp.billing.*）
+const formatBillingStatus = (val: any, intl: any) => {
+    if (!val) {return '-';}
+    const key = `erp.billing.${String(val).toLowerCase().replace(/\s+/g, '_')}`;
+    return intl.formatMessage({id: key, defaultMessage: val});
+};
+
+// 优先级：走 i18n（erp.priority.*）
+const formatPriority = (val: any, intl: any) => {
+    if (!val) {return '-';}
+    const key = `erp.priority.${String(val).toLowerCase()}`;
+    return intl.formatMessage({id: key, defaultMessage: val});
+};
+
+// 质检类型：走 i18n（erp.inspection_type.*）
+const formatInspectionType = (val: any, intl: any) => {
+    if (!val) {return '-';}
+    const key = `erp.inspection_type.${String(val).toLowerCase().replace(/\s+/g, '_')}`;
     return intl.formatMessage({id: key, defaultMessage: val});
 };
 
@@ -109,9 +105,9 @@ export const CustomerDetailScreen = (props: any) => {
             fetchDetailFn={fetchCustomerDetail}
             fields={[
                 {key: 'customer_name', label: intl.formatMessage({id: 'erp.field.customer_name', defaultMessage: 'Customer Name'})},
-                {key: 'customer_type', label: intl.formatMessage({id: 'erp.field.type', defaultMessage: 'Type'}), format: (val: any) => formatCustomerType(val, intl)},
+                {key: 'customer_type', label: intl.formatMessage({id: 'erp.field.type', defaultMessage: 'Type'}), format: (val: any) => formatErpType(val, intl)},
                 {key: 'customer_group', label: intl.formatMessage({id: 'erp.field.group', defaultMessage: 'Group'})},
-                {key: 'territory', label: intl.formatMessage({id: 'erp.field.territory', defaultMessage: 'Territory'})},
+                {key: 'territory', label: intl.formatMessage({id: 'erp.field.territory', defaultMessage: 'Territory'}), format: (val: any) => formatTerritory(val, intl)},
                 {key: 'customer_primary_contact', label: intl.formatMessage({id: 'erp.field.contact', defaultMessage: 'Contact'})},
                 {key: 'customer_primary_address', label: intl.formatMessage({id: 'erp.field.address', defaultMessage: 'Address'})},
                 {key: 'industry', label: intl.formatMessage({id: 'erp.field.industry', defaultMessage: 'Industry'})},
@@ -171,8 +167,8 @@ export const SupplierDetailScreen = (props: any) => {
             fetchDetailFn={fetchSupplierDetail}
             fields={[
                 {key: 'supplier_name', label: intl.formatMessage({id: 'erp.field.supplier_name', defaultMessage: 'Supplier Name'})},
-                {key: 'supplier_type', label: intl.formatMessage({id: 'erp.field.type', defaultMessage: 'Type'})},
-                {key: 'supplier_group', label: intl.formatMessage({id: 'erp.field.group', defaultMessage: 'Group'})},
+                {key: 'supplier_type', label: intl.formatMessage({id: 'erp.field.type', defaultMessage: 'Type'}), format: (val: any) => formatErpType(val, intl)},
+                {key: 'supplier_group', label: intl.formatMessage({id: 'erp.field.group', defaultMessage: 'Group'}), format: (val: any) => formatSupplierGroup(val, intl)},
                 {key: 'supplier_primary_contact', label: intl.formatMessage({id: 'erp.field.contact', defaultMessage: 'Contact'})},
                 {key: 'modified', label: intl.formatMessage({id: 'erp.field.updated', defaultMessage: 'Updated'}), format: formatDate},
             ]}
@@ -183,7 +179,7 @@ export const SupplierDetailScreen = (props: any) => {
                     {key: 'name', label: intl.formatMessage({id: 'erp.field.order_no', defaultMessage: 'Order No.'})},
                     {key: 'grand_total', label: intl.formatMessage({id: 'erp.field.amount', defaultMessage: 'Amount'}), format: formatMoney},
                     {key: 'transaction_date', label: intl.formatMessage({id: 'erp.field.date', defaultMessage: 'Date'}), format: formatDate},
-                    {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                    {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
                 ],
             }]}
             canEdit={true}
@@ -231,9 +227,9 @@ export const SalesOrderDetailScreen = (props: any) => {
                 {key: 'transaction_date', label: intl.formatMessage({id: 'erp.field.order_date', defaultMessage: 'Order Date'}), format: formatDate},
                 {key: 'delivery_date', label: intl.formatMessage({id: 'erp.field.delivery_date', defaultMessage: 'Delivery Date'}), format: formatDate},
                 {key: 'grand_total', label: intl.formatMessage({id: 'erp.field.total', defaultMessage: 'Total'}), format: formatMoney},
-                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
-                {key: 'delivery_status', label: intl.formatMessage({id: 'erp.field.delivery_status', defaultMessage: 'Delivery Status'})},
-                {key: 'billing_status', label: intl.formatMessage({id: 'erp.field.billing_status', defaultMessage: 'Billing Status'})},
+                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
+                {key: 'delivery_status', label: intl.formatMessage({id: 'erp.field.delivery_status', defaultMessage: 'Delivery Status'}), format: (val: any) => formatDeliveryStatus(val, intl)},
+                {key: 'billing_status', label: intl.formatMessage({id: 'erp.field.billing_status', defaultMessage: 'Billing Status'}), format: (val: any) => formatBillingStatus(val, intl)},
                 {key: 'contact_person', label: intl.formatMessage({id: 'erp.field.contact', defaultMessage: 'Contact'})},
                 {key: 'contact_mobile', label: intl.formatMessage({id: 'erp.field.phone', defaultMessage: 'Phone'})},
                 {key: 'customer_address', label: intl.formatMessage({id: 'erp.field.address', defaultMessage: 'Address'})},
@@ -283,7 +279,7 @@ export const PurchaseOrderDetailScreen = (props: any) => {
                 {key: 'transaction_date', label: intl.formatMessage({id: 'erp.field.order_date', defaultMessage: 'Order Date'}), format: formatDate},
                 {key: 'schedule_date', label: intl.formatMessage({id: 'erp.field.schedule_date', defaultMessage: 'Expected Arrival'}), format: formatDate},
                 {key: 'grand_total', label: intl.formatMessage({id: 'erp.field.total', defaultMessage: 'Total'}), format: formatMoney},
-                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
                 {key: 'contact_person', label: intl.formatMessage({id: 'erp.field.contact', defaultMessage: 'Contact'})},
                 {key: 'contact_mobile', label: intl.formatMessage({id: 'erp.field.phone', defaultMessage: 'Phone'})},
             ]}
@@ -305,7 +301,7 @@ export const WorkOrderDetailScreen = (props: any) => {
                 {key: 'bom_no', label: intl.formatMessage({id: 'erp.field.bom', defaultMessage: 'BOM'})},
                 {key: 'qty', label: intl.formatMessage({id: 'erp.field.planned_qty', defaultMessage: 'Planned Qty'})},
                 {key: 'produced_qty', label: intl.formatMessage({id: 'erp.field.produced_qty', defaultMessage: 'Produced Qty'})},
-                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
                 {key: 'planned_start_date', label: intl.formatMessage({id: 'erp.field.planned_start', defaultMessage: 'Planned Start'}), format: formatDate},
                 {key: 'planned_end_date', label: intl.formatMessage({id: 'erp.field.planned_end', defaultMessage: 'Planned End'}), format: formatDate},
                 {key: 'actual_start_date', label: intl.formatMessage({id: 'erp.field.actual_start', defaultMessage: 'Actual Start'}), format: formatDate},
@@ -353,9 +349,9 @@ export const ProjectDetailScreen = (props: any) => {
             fetchDetailFn={fetchProjectDetail}
             fields={[
                 {key: 'project_name', label: intl.formatMessage({id: 'erp.field.project_name', defaultMessage: 'Project Name'})},
-                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
                 {key: 'percent_complete', label: intl.formatMessage({id: 'erp.field.progress', defaultMessage: 'Progress'}), format: (val: any) => val != null ? `${val}%` : '-'},
-                {key: 'priority', label: intl.formatMessage({id: 'erp.field.priority', defaultMessage: 'Priority'})},
+                {key: 'priority', label: intl.formatMessage({id: 'erp.field.priority', defaultMessage: 'Priority'}), format: (val: any) => formatPriority(val, intl)},
                 {key: 'expected_start_date', label: intl.formatMessage({id: 'erp.field.planned_start', defaultMessage: 'Planned Start'}), format: formatDate},
                 {key: 'expected_end_date', label: intl.formatMessage({id: 'erp.field.planned_end', defaultMessage: 'Planned End'}), format: formatDate},
                 {key: 'actual_start_date', label: intl.formatMessage({id: 'erp.field.actual_start', defaultMessage: 'Actual Start'}), format: formatDate},
@@ -369,9 +365,9 @@ export const ProjectDetailScreen = (props: any) => {
                 fetchFn: fetchProjectTasks,
                 fields: [
                     {key: 'subject', label: intl.formatMessage({id: 'erp.field.task', defaultMessage: 'Task'})},
-                    {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                    {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
                     {key: 'progress', label: intl.formatMessage({id: 'erp.field.progress', defaultMessage: 'Progress'}), format: (val: any) => val != null ? `${val}%` : '-'},
-                    {key: 'priority', label: intl.formatMessage({id: 'erp.field.priority', defaultMessage: 'Priority'})},
+                    {key: 'priority', label: intl.formatMessage({id: 'erp.field.priority', defaultMessage: 'Priority'}), format: (val: any) => formatPriority(val, intl)},
                     {key: 'exp_end_date', label: intl.formatMessage({id: 'erp.field.deadline', defaultMessage: 'Deadline'}), format: formatDate},
                 ],
             }]}
@@ -419,12 +415,6 @@ export const ItemStockScreen = (props: any) => {
 
 // ─── Quality Inspection Detail ───
 
-const INSPECTION_TYPE_LABEL: Record<string, string> = {
-    Incoming: '来料检',
-    Outgoing: '出货检',
-    'In Process': '过程检',
-};
-
 export const QualityInspectionDetailScreen = (props: any) => {
     const intl = useIntl();
     return (
@@ -435,9 +425,9 @@ export const QualityInspectionDetailScreen = (props: any) => {
             fields={[
                 {key: 'item_name', label: intl.formatMessage({id: 'erp.field.item_name', defaultMessage: 'Item Name'})},
                 {key: 'item_code', label: intl.formatMessage({id: 'erp.field.item_code', defaultMessage: 'Item Code'})},
-                {key: 'inspection_type', label: intl.formatMessage({id: 'erp.field.inspection_type', defaultMessage: 'Inspection Type'}), format: (val: any) => INSPECTION_TYPE_LABEL[val] || val || '-'},
+                {key: 'inspection_type', label: intl.formatMessage({id: 'erp.field.inspection_type', defaultMessage: 'Inspection Type'}), format: (val: any) => formatInspectionType(val, intl)},
                 {key: 'report_date', label: intl.formatMessage({id: 'erp.field.date', defaultMessage: 'Date'}), format: formatDate},
-                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
                 {key: 'reference_type', label: intl.formatMessage({id: 'erp.field.reference_type', defaultMessage: 'Reference Type'})},
                 {key: 'reference_name', label: intl.formatMessage({id: 'erp.field.reference_name', defaultMessage: 'Reference Name'})},
                 {key: 'sample_size', label: intl.formatMessage({id: 'erp.field.sample_size', defaultMessage: 'Sample Size'})},
@@ -461,7 +451,7 @@ export const SubcontractingDetailScreen = (props: any) => {
                 {key: 'supplier_name', label: intl.formatMessage({id: 'erp.field.supplier', defaultMessage: 'Supplier'})},
                 {key: 'transaction_date', label: intl.formatMessage({id: 'erp.field.date', defaultMessage: 'Date'}), format: formatDate},
                 {key: 'schedule_date', label: intl.formatMessage({id: 'erp.field.schedule_date', defaultMessage: 'Required By'}), format: formatDate},
-                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
                 {key: 'total_qty', label: intl.formatMessage({id: 'erp.field.total_qty', defaultMessage: 'Total Qty'})},
                 {key: 'total', label: intl.formatMessage({id: 'erp.field.amount', defaultMessage: 'Amount'}), format: formatMoney},
                 {key: 'per_received', label: intl.formatMessage({id: 'erp.field.received', defaultMessage: '% Received'}), format: (val: any) => val != null ? `${val}%` : '-'},

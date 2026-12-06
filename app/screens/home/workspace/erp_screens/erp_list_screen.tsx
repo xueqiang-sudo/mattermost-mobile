@@ -286,7 +286,9 @@ const ErpListScreen = ({
                     </Text>
                     {status && (
                         <View style={[styles.statusBadge, {backgroundColor: changeOpacity(statusColor, 0.12)}]}>
-                            <Text style={[styles.statusText, {color: statusColor}]}>{status}</Text>
+                            <Text style={[styles.statusText, {color: statusColor}]}>
+                                {statusField?.format ? statusField.format(status, item) : status}
+                            </Text>
                         </View>
                     )}
                 </View>

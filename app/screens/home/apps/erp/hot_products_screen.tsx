@@ -121,7 +121,7 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     filterSelectText: {
         ...typography('Body', 100),
         color: theme.centerChannelColor,
-        flex: 1,
+        marginRight: 4,
     },
 
     // Summary cards

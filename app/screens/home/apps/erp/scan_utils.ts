@@ -5,8 +5,9 @@
  * 二维码解析工具
  * 支持三种格式：
  *   格式1: Tab分隔 (11字段): code_sheet_no, box_no, net_weight, item_code, batch, fixed, type, model, spec, color, grade
- *   格式2: €分隔 (i前缀): i€concat_field€item_code€batch€fixed€type€spec€color€grade
- *     concat_field 以 "9" 开头时按固定长度拆分: 9 + 11位码单号 + 3位箱号 + 6位净重
+ *   格式2: €分隔: €concat_field€item_code€batch€fixed€type€spec€color€grade
+ *     concat_field 以 "9" 开头（21位）为总码单: 9 + 11位码单号 + 3位箱数 + 6位净重
+ *     concat_field 20位（不以 9 开头）为箱单: 11位码单号 + 3位箱号 + 6位净重
  *   格式3: 空格分隔: 11位码单号 箱号 其他信息...
  *     例: "26110201004 6 000086000069KH002002YJ0001 POY中弹单丝轻网 50D/36F 顶顶顶顶 AA"
  */
@@ -90,8 +91,8 @@ function parseTabFormat(parts: string[]): ParsedQrCode {
 }
 
 function parseEuroFormat(parts: string[]): ParsedQrCode {
-    // parts[0] = "i"（前缀）
-    const concatField = parts.length > 1 ? parts[1] : '';
+    // 无前缀格式：€拼接字段€item_code€…（parts[0] 即拼接字段）
+    const concatField = parts.length > 0 ? parts[0] : '';
     const isMaster = concatField.startsWith('9');
 
     let codeSheetNo = concatField;
@@ -99,10 +100,17 @@ function parseEuroFormat(parts: string[]): ParsedQrCode {
     let netWeight = 0;
 
     if (isMaster && concatField.length >= 21) {
+        // 总码单：9 + 11位码单号 + 3位箱数 + 6位净重
         codeSheetNo = concatField.substring(1, 12);
         boxNo = concatField.substring(12, 15);
         const weightStr = concatField.substring(15, 21);
         netWeight = parseInt(weightStr, 10) / 100; // 除以100转换为kg
+    } else if (!isMaster && concatField.length === 20) {
+        // 箱单：11位码单号 + 3位箱号 + 6位净重（无 9 前缀）
+        codeSheetNo = concatField.substring(0, 11);
+        boxNo = concatField.substring(11, 14);
+        const weightStr = concatField.substring(14, 20);
+        netWeight = parseInt(weightStr, 10) / 100;
     }
 
     return {
