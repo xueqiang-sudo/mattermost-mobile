@@ -562,6 +562,7 @@ export default class FilePickerUtil {
     };
 
     attachFileFromCamera = async (customOptions?: CameraOptions) => {
+        debugLog('FILE', '[attachFileFromCamera] called');
         let options = customOptions;
         if (!options) {
             options = {
@@ -573,21 +574,26 @@ export default class FilePickerUtil {
         }
 
         const hasCameraPermission = await this.hasPhotoPermission('camera');
+        debugLog('FILE', `[attachFileFromCamera] hasCameraPermission=${hasCameraPermission}`);
 
         let hasWriteToStoragePermission = true;
         if (Platform.OS === 'android' && Platform.Version <= 28) {
             hasWriteToStoragePermission = await this.hasWriteStoragePermission();
         }
 
+        debugLog('FILE', `[attachFileFromCamera] launching camera, options: quality=${options.quality}, mediaType=${options.mediaType}`);
+
         if (hasCameraPermission && hasWriteToStoragePermission) {
             launchCamera(options, async (response: ImagePickerResponse) => {
                 StatusBar.setHidden(false);
+                debugLog('FILE', `[attachFileFromCamera] response: errorCode=${response.errorCode || 'none'}, didCancel=${Boolean(response.didCancel)}, assets=${response.assets?.length || 0}`);
 
                 if (response.errorCode || response.didCancel) {
                     return;
                 }
 
                 const files = await this.getFilesFromResponse(response);
+                debugLog('FILE', `[attachFileFromCamera] extracted ${files.length} files, first uri=${files[0]?.uri || 'none'}, size=${files[0]?.fileSize || 'unknown'}`);
                 if (!files.length) {
                     return;
                 }
