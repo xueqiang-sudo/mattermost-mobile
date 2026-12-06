@@ -662,7 +662,13 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                 <View style={[styles.cardIconContainer, {backgroundColor: changeOpacity(theme.buttonBg, 0.12)}]}>
                     <CompassIcon name={card.icon} size={28} color={theme.buttonBg}/>
                 </View>
-                <Text style={styles.cardLabel} numberOfLines={2}>
+                <Text
+                    style={styles.cardLabel}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit={true}
+                    minimumFontScale={0.75}
+                    ellipsizeMode='tail'
+                >
                     {label}
                     {showBadge ? ` (${approvalCount})` : ''}
                 </Text>
@@ -856,7 +862,10 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                 </View>
                 <Text
                     style={styles.cardLabel}
-                    numberOfLines={2}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit={true}
+                    minimumFontScale={0.75}
+                    ellipsizeMode='tail'
                 >
                     {label}
                 </Text>
@@ -901,7 +910,10 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
             </View>
             <Text
                 style={styles.cardLabel}
-                numberOfLines={2}
+                numberOfLines={1}
+                adjustsFontSizeToFit={true}
+                minimumFontScale={0.75}
+                ellipsizeMode='tail'
             >
                 {gridExpanded
                     ? intl.formatMessage({id: 'home.grid.collapse', defaultMessage: '收起'})
