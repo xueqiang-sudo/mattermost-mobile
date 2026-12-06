@@ -23,7 +23,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
-import {makeBotGroupChannel} from '@actions/remote/channel';
+import {makeBotGroupChannel, markChannelAsRead} from '@actions/remote/channel';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
 import {Screens} from '@constants';
@@ -32,7 +32,7 @@ import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
-import {getCurrentTeamId} from '@queries/servers/system';
+import {getCurrentTeamId, setCurrentChannelId} from '@queries/servers/system';
 import {goToScreen, popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
@@ -77,6 +77,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     contentArea: {flex: 1},
     channelContent: {flex: 1},
+
     // 消息区：header 之下、输入框之上，日程抽屉只覆盖此区域
     chatArea: {flex: 1},
 
@@ -92,11 +93,20 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     headerBtn: {
         padding: 8,
     },
+
+    // 【标题居中】绝对定位不受左右按钮数量影响（AI助手无右侧按钮也保持屏幕居中），
+    // 左右各预留一个按钮宽度（8*2 + 24 = 40）多一点的空间
     headerTitle: {
         ...typography('Heading', 200, 'SemiBold'),
         color: theme.centerChannelColor,
-        marginLeft: 4,
-        flex: 1,
+        position: 'absolute',
+        left: 48,
+        right: 48,
+        textAlign: 'center',
+    },
+    headerMenuBtn: {
+        padding: 8,
+        marginLeft: 'auto',
     },
 
     // ---- 抽屉（只覆盖消息区：header 之下、输入框之上） ----
@@ -161,6 +171,7 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
     // ---- 频道：与 bot 的两人群组 ----
     const [channelId, setChannelId] = useState('');
     const [initError, setInitError] = useState(false);
+    const channelIdRef = useRef('');
 
     useEffect(() => {
         const init = async () => {
@@ -184,6 +195,17 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
                 const result = await makeBotGroupChannel(serverUrl, bot.id, teamIdToUse, false);
                 if (result.data?.id) {
                     setChannelId(result.data.id);
+                    channelIdRef.current = result.data.id;
+
+                    // 【未读修复】对齐标准频道打开流程（switchToChannelById）：
+                    // 本页传 shouldSwitchToChannel=false，跳过了已读标记；ChannelPostList
+                    // 只在「挂载后帖子数变化」时标记已读，打开时历史未读不会触发，
+                    // 导致列表红点永远消不掉。这里手动 view（服务端+本地），
+                    // 并设置 currentChannelId，让 websocket 收到新帖时不再把
+                    // 正在查看的会话重新标记为未读。
+                    markChannelAsRead(serverUrl, result.data.id, true);
+                    const {operator} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
+                    await setCurrentChannelId(operator, result.data.id);
                 } else {
                     setInitError(true);
                 }
@@ -193,6 +215,21 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
         };
         init();
     }, [serverUrl, intl, botUsername, teamId]);
+
+    // 卸载时清除「当前频道」指向，避免离开会话后 websocket 仍把它当作当前频道
+    useEffect(() => {
+        return () => {
+            if (!channelIdRef.current) {
+                return;
+            }
+            try {
+                const {operator} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
+                setCurrentChannelId(operator, '');
+            } catch {
+                // 数据库已关闭等场景忽略
+            }
+        };
+    }, [serverUrl]);
 
     // ---- 抽屉：所有日程安排 ----
     const [drawerOpen, setDrawerOpen] = useState(false);
@@ -291,7 +328,7 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
             </Text>
             {showSchedulesDrawer && (
                 <TouchableOpacity
-                    style={style.headerBtn}
+                    style={style.headerMenuBtn}
                     onPress={toggleDrawer}
                 >
                     <CompassIcon

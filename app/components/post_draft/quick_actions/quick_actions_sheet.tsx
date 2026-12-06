@@ -131,11 +131,23 @@ export default function QuickActionsSheet({
             try {
                 // 先关闭 bottom sheet，再执行操作（打开新窗口/原生相机/文件选择器等）
                 // 避免在 bottom sheet 仍存在时打开新界面导致导航冲突或卡死
-                onDismiss().catch((error) => {
-                    debugLog('quick_actions', `dismiss error: ${error instanceof Error ? error.message : String(error)}`);
+                // 【拍照卡死修复】必须等 sheet 真正从导航栈移除后再启动原生相机：
+                // 之前 fire-and-forget + 只等一帧，相机 Activity 会在 sheet 关闭动画 /
+                // RNN modal 移除中途暂停 RN activity，返回后可能残留透明 modal 吞掉
+                // 全部触摸，表现为 app 假死（拍照确认/取消均复现）。带 1s 超时兜底。
+                const dismissTimeout = new Promise<void>((resolve) => {
+                    setTimeout(() => {
+                        debugLog('quick_actions', 'dismiss not finished in 1s, continuing anyway');
+                        resolve();
+                    }, 1000);
                 });
-                // 等待一帧，确保导航队列中 dismiss 操作排在 showModal/原生相机之前
-                await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+                await Promise.race([
+                    Promise.resolve(onDismiss()).catch((error) => {
+                        debugLog('quick_actions', `dismiss error: ${error instanceof Error ? error.message : String(error)}`);
+                    }),
+                    dismissTimeout,
+                ]);
+                debugLog('quick_actions', 'bottom sheet dismissed, proceeding to action');
                 await fn();
             } catch (error) {
                 debugLog('quick_actions', `wrapWithDismiss error: ${error instanceof Error ? error.message : String(error)}`);
