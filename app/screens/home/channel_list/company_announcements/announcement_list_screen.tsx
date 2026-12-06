@@ -1,10 +1,11 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import React, {useCallback, useEffect, useState} from 'react';
+import {useNavigation} from '@react-navigation/native';
+import React, {useCallback, useEffect, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {ActivityIndicator, Alert, DeviceEventEmitter, FlatList, Text, TouchableOpacity, View} from 'react-native';
-import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Events, Screens} from '@constants';
@@ -12,18 +13,17 @@ import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {getCurrentTeamId} from '@queries/servers/system';
-import {goToScreen, popTopScreen} from '@screens/navigation';
 
-import type {AvailableScreens} from '@typings/screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
 import {deleteAnnouncement, fetchAnnouncements} from './announcement_api';
 import type {Announcement} from './types';
 
+import type {StackNavigationProp} from '@react-navigation/stack';
+
 type Props = {
-    componentId: string;
-    canWrite: boolean;
+    route: {params?: {canWrite?: boolean}};
 };
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -31,34 +31,8 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         flex: 1,
         backgroundColor: theme.centerChannelBg,
     },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        backgroundColor: theme.sidebarBg,
-    },
-    backButton: {
-        padding: 4,
-        marginRight: 8,
-    },
-    headerTitle: {
-        ...typography('Heading', 200, 'SemiBold'),
-        color: theme.sidebarText,
-        flex: 1,
-    },
-    publishBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: theme.buttonBg,
-        borderRadius: 6,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-    },
-    publishBtnText: {
-        ...typography('Body', 75, 'SemiBold'),
-        color: theme.buttonColor,
-        marginLeft: 4,
+    addButton: {
+        padding: 8,
     },
     loading: {
         flex: 1,
@@ -172,13 +146,13 @@ function formatTime(ts: number): string {
     return `${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
-const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
+const AnnouncementListScreen = ({route}: Props) => {
     const intl = useIntl();
     const theme = useTheme();
     const serverUrl = useServerUrl();
     const styles = getStyles(theme);
-
-    const insets = useSafeAreaInsets();
+    const navigation = useNavigation<StackNavigationProp<any>>();
+    const canWrite = route.params?.canWrite === true;
 
     const [announcements, setAnnouncements] = useState<Announcement[]>([]);
     const [loading, setLoading] = useState(true);
@@ -214,17 +188,24 @@ const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
         return () => listener.remove();
     }, [loadAnnouncements]);
 
-    const handlePress = useCallback((item: Announcement) => {
-        goToScreen(Screens.ANNOUNCEMENT_DETAIL, intl.formatMessage({id: 'announcement.detail', defaultMessage: '公告详情'}), {announcement: item, canWrite}, {topBar: {visible: false}});
-    }, [intl, canWrite]);
+    // 右上角 + 发布按钮（与 ERP 客户页同款 headerRight）
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            headerRight: canWrite ? () => (
+                <TouchableOpacity style={styles.addButton} onPress={() => navigation.navigate(Screens.ANNOUNCEMENT_FORM, {mode: 'create'})} activeOpacity={0.8}>
+                    <CompassIcon name='plus' size={24} color={theme.centerChannelColor}/>
+                </TouchableOpacity>
+            ) : undefined,
+        });
+    }, [navigation, canWrite, theme, styles.addButton]);
 
-    const handlePublish = useCallback(() => {
-        goToScreen(Screens.ANNOUNCEMENT_FORM, intl.formatMessage({id: 'announcement.publish', defaultMessage: '发布公告'}), {mode: 'create', componentId}, {topBar: {visible: false}});
-    }, [intl, componentId]);
+    const handlePress = useCallback((item: Announcement) => {
+        navigation.navigate(Screens.ANNOUNCEMENT_DETAIL, {announcement: item, canWrite});
+    }, [navigation, canWrite]);
 
     const handleEdit = useCallback((item: Announcement) => {
-        goToScreen(Screens.ANNOUNCEMENT_FORM, intl.formatMessage({id: 'announcement.edit', defaultMessage: '编辑公告'}), {mode: 'edit', announcement: item, componentId}, {topBar: {visible: false}});
-    }, [intl, componentId]);
+        navigation.navigate(Screens.ANNOUNCEMENT_FORM, {mode: 'edit', announcement: item});
+    }, [navigation]);
 
     const handleDelete = useCallback((item: Announcement) => {
         Alert.alert(
@@ -314,15 +295,7 @@ const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
 
     if (loading) {
         return (
-            <SafeAreaView style={styles.container} edges={['bottom']}>
-                <View style={[styles.header, {paddingTop: insets.top}]}>
-                    <TouchableOpacity style={styles.backButton} onPress={() => popTopScreen(componentId as AvailableScreens)}>
-                        <CompassIcon name='arrow-left' size={24} color={theme.sidebarText}/>
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle}>
-                        {intl.formatMessage({id: 'announcement.title', defaultMessage: '公司动态'})}
-                    </Text>
-                </View>
+            <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
                 <View style={styles.loading}>
                     <ActivityIndicator size='large' color={theme.centerChannelColor}/>
                 </View>
@@ -331,23 +304,7 @@ const AnnouncementListScreen = ({componentId, canWrite}: Props) => {
     }
 
     return (
-        <SafeAreaView style={styles.container} edges={['bottom']}>
-            <View style={styles.header}>
-                <TouchableOpacity style={styles.backButton} onPress={() => popTopScreen(componentId as AvailableScreens)}>
-                    <CompassIcon name='arrow-left' size={24} color={theme.sidebarText}/>
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>
-                    {intl.formatMessage({id: 'announcement.title', defaultMessage: '公司动态'})}
-                </Text>
-                {canWrite && (
-                    <TouchableOpacity style={styles.publishBtn} onPress={handlePublish}>
-                        <CompassIcon name='plus' size={16} color={theme.buttonColor}/>
-                        <Text style={styles.publishBtnText}>
-                            {intl.formatMessage({id: 'announcement.publish', defaultMessage: '发布'})}
-                        </Text>
-                    </TouchableOpacity>
-                )}
-            </View>
+        <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
             {announcements.length === 0 ? (
                 <View style={styles.empty}>
                     <CompassIcon

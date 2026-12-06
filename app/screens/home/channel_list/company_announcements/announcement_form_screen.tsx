@@ -1,30 +1,28 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import React, {useCallback, useState} from 'react';
+import {useNavigation} from '@react-navigation/native';
+import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {Alert, DeviceEventEmitter, Keyboard, ScrollView, Switch, Text, TextInput, TouchableOpacity, View} from 'react-native';
-import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {SafeAreaView} from 'react-native-safe-area-context';
 
-import CompassIcon from '@components/compass_icon';
 import {Events} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {getCurrentTeamId} from '@queries/servers/system';
-import {popTopScreen} from '@screens/navigation';
 
-import type {AvailableScreens} from '@typings/screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
 import {createAnnouncement, updateAnnouncement} from './announcement_api';
 import type {Announcement, AnnouncementFormData} from './types';
 
+import type {StackNavigationProp} from '@react-navigation/stack';
+
 type Props = {
-    componentId: string;
-    mode: 'create' | 'edit';
-    announcement?: Announcement;
+    route: {params: {mode: 'create' | 'edit'; announcement?: Announcement}};
 };
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -32,33 +30,18 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         flex: 1,
         backgroundColor: theme.centerChannelBg,
     },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        backgroundColor: theme.sidebarBg,
-    },
-    backButton: {
-        padding: 4,
-        marginRight: 8,
-    },
-    headerTitle: {
-        ...typography('Heading', 200, 'SemiBold'),
-        color: theme.sidebarText,
-        flex: 1,
-    },
-    submitBtn: {
+    submitButton: {
         backgroundColor: theme.buttonBg,
-        borderRadius: 6,
-        paddingHorizontal: 16,
-        paddingVertical: 8,
+        borderRadius: 10,
+        paddingVertical: 14,
+        alignItems: 'center',
+        marginTop: 8,
     },
-    submitBtnText: {
-        ...typography('Body', 100, 'SemiBold'),
+    submitButtonText: {
         color: theme.buttonColor,
+        ...typography('Body', 200, 'SemiBold'),
     },
-    submitBtnDisabled: {
+    submitButtonDisabled: {
         opacity: 0.5,
     },
     content: {
@@ -135,14 +118,25 @@ const PRIORITY_COLORS: Record<string, string> = {
     urgent: '#EF4444',
 };
 
-const AnnouncementFormScreen = ({componentId, mode, announcement}: Props) => {
+const AnnouncementFormScreen = ({route}: Props) => {
     const intl = useIntl();
     const theme = useTheme();
     const serverUrl = useServerUrl();
     const styles = getStyles(theme);
-    const insets = useSafeAreaInsets();
+    const navigation = useNavigation<StackNavigationProp<any>>();
+    const {mode, announcement} = route.params;
 
     const isEdit = mode === 'edit';
+
+    // 标题按模式动态设置（编辑公告 / 发布公告）
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            title: intl.formatMessage({
+                id: isEdit ? 'announcement.edit' : 'announcement.publish',
+                defaultMessage: isEdit ? '编辑公告' : '发布公告',
+            }),
+        });
+    }, [navigation, intl, isEdit]);
 
     const [title, setTitle] = useState(announcement?.title || '');
     const [content, setContent] = useState(announcement?.content || '');
@@ -179,7 +173,7 @@ const AnnouncementFormScreen = ({componentId, mode, announcement}: Props) => {
             }
             // 通知首页与公告列表刷新
             DeviceEventEmitter.emit(Events.ANNOUNCEMENTS_CHANGED);
-            popTopScreen(componentId as AvailableScreens);
+            navigation.goBack();
         } catch (e: any) {
             Alert.alert(
                 intl.formatMessage({id: 'error', defaultMessage: '错误'}),
@@ -188,7 +182,7 @@ const AnnouncementFormScreen = ({componentId, mode, announcement}: Props) => {
         } finally {
             setSubmitting(false);
         }
-    }, [serverUrl, title, content, priority, isPinned, isValid, submitting, isEdit, announcement, intl, componentId]);
+    }, [serverUrl, title, content, priority, isPinned, isValid, submitting, isEdit, announcement, intl, navigation]);
 
     const renderPriorityOption = (value: 'normal' | 'important' | 'urgent', label: string) => {
         const isSelected = priority === value;
@@ -206,27 +200,7 @@ const AnnouncementFormScreen = ({componentId, mode, announcement}: Props) => {
     };
 
     return (
-        <SafeAreaView style={styles.container} edges={['bottom']}>
-            <View style={[styles.header, {paddingTop: insets.top}]}>
-                <TouchableOpacity style={styles.backButton} onPress={() => popTopScreen(componentId as AvailableScreens)}>
-                    <CompassIcon name='arrow-left' size={24} color={theme.sidebarText}/>
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>
-                    {intl.formatMessage({
-                        id: isEdit ? 'announcement.edit' : 'announcement.publish',
-                        defaultMessage: isEdit ? '编辑公告' : '发布公告',
-                    })}
-                </Text>
-                <TouchableOpacity
-                    style={[styles.submitBtn, (!isValid || submitting) && styles.submitBtnDisabled]}
-                    onPress={handleSubmit}
-                    disabled={!isValid || submitting}
-                >
-                    <Text style={styles.submitBtnText}>
-                        {submitting ? '...' : intl.formatMessage({id: 'announcement.submit', defaultMessage: '发布'})}
-                    </Text>
-                </TouchableOpacity>
-            </View>
+        <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
             <ScrollView style={styles.content} keyboardShouldPersistTaps='handled' showsVerticalScrollIndicator={false}>
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
@@ -280,6 +254,16 @@ const AnnouncementFormScreen = ({componentId, mode, announcement}: Props) => {
                         />
                     </View>
                 </View>
+
+                <TouchableOpacity
+                    style={[styles.submitButton, (!isValid || submitting) && styles.submitButtonDisabled]}
+                    onPress={handleSubmit}
+                    disabled={!isValid || submitting}
+                >
+                    <Text style={styles.submitButtonText}>
+                        {submitting ? '...' : intl.formatMessage({id: 'announcement.submit', defaultMessage: '发布'})}
+                    </Text>
+                </TouchableOpacity>
             </ScrollView>
         </SafeAreaView>
     );

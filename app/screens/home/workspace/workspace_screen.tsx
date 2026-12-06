@@ -740,17 +740,17 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     }, [loadNews]);
 
     const openAnnouncementDetail = useCallback((item: Announcement) => {
-        goToScreen(Screens.ANNOUNCEMENT_DETAIL, intl.formatMessage({id: 'announcement.detail', defaultMessage: '公告详情'}), {
+        navigation.navigate(Screens.ANNOUNCEMENT_DETAIL, {
             announcement: item,
             canWrite: newsCanWriteRef.current,
-        }, {topBar: {visible: false}});
-    }, [intl]);
+        });
+    }, [navigation]);
 
     const openAnnouncementList = useCallback(() => {
-        goToScreen(Screens.ANNOUNCEMENT_LIST, intl.formatMessage({id: 'announcement.title', defaultMessage: '公司动态'}), {
+        navigation.navigate(Screens.ANNOUNCEMENT_LIST, {
             canWrite: newsCanWriteRef.current,
-        }, {topBar: {visible: false}});
-    }, [intl]);
+        });
+    }, [navigation]);
 
     // 日程安排（所有用户；数据与日程页同源）
     useEffect(() => {

@@ -39,6 +39,9 @@ import InventoryScreen from '../apps/erp/inventory_screen';
 import WarehouseInoutScreen from '../apps/erp/warehouse_inout_screen';
 import SalesScreen from '../apps/erp/sales_screen';
 import MesScreen from '../apps/mes/mes_screen';
+import AnnouncementListScreen from '../channel_list/company_announcements/announcement_list_screen';
+import AnnouncementDetailScreen from '../channel_list/company_announcements/announcement_detail_screen';
+import AnnouncementFormScreen from '../channel_list/company_announcements/announcement_form_screen';
 
 const Stack = createStackNavigator();
 
@@ -68,6 +71,11 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen name={Screens.WORKSPACE_TODOS} component={TodosScreen} options={{title: 'Todos'}}/>
             <Stack.Screen name={Screens.WORKSPACE_NEWS} component={CompanyNewsScreen} options={{title: 'News'}}/>
             <Stack.Screen name={Screens.WORKSPACE_SCHEDULES} component={SchedulesScreen} options={{title: 'Schedules'}}/>
+
+            {/* ── 公司动态（与 ERP 页面同一导航栈：栈头 header + headerRight 发布按钮） ── */}
+            <Stack.Screen name={Screens.ANNOUNCEMENT_LIST} component={AnnouncementListScreen} options={{title: '公司动态'}}/>
+            <Stack.Screen name={Screens.ANNOUNCEMENT_DETAIL} component={AnnouncementDetailScreen} options={{title: '公告详情'}}/>
+            <Stack.Screen name={Screens.ANNOUNCEMENT_FORM} component={AnnouncementFormScreen} options={{title: '发布公告'}}/>
 
             {/* ── ERP module screens ── */}
             <Stack.Screen name={Screens.ERP_CUSTOMERS} component={CustomersScreen} options={{title: 'Customers'}}/>

@@ -466,6 +466,8 @@ const LegacyStockInScreen = () => {
             const client = NetworkManager.getClient(serverUrl);
             const data = await client.doFetch('/plugins/com.mattermost.frappe-sync/api/legacy-stock/import', {
                 method: 'post',
+                // 导入是非幂等操作：禁止网络层对 502/504 自动重试，避免同一批数据重复导入 ERP
+                noRetry: true,
                 body: {
                     team_id: teamId,
                     data: pendingRecords.map((r) => r.rawScan),
@@ -504,6 +506,16 @@ const LegacyStockInScreen = () => {
                 );
             }
         } catch (e) {
+            // 请求整体失败（网络错误/502 等）：全部标 failed（红色警示图标），可再次一键导入
+            try {
+                const failedIds = pendingRecords.map((r) => r.id);
+                if (failedIds.length > 0) {
+                    await updateScanRecordStatus(failedIds, 'failed');
+                }
+                await loadRecords();
+            } catch {
+                // 标记失败状态出错时忽略，仍弹出错误提示
+            }
             Alert.alert(
                 intl.formatMessage({id: 'legacy_stock.import_failed', defaultMessage: '导入失败'}),
                 e instanceof Error ? e.message : String(e),

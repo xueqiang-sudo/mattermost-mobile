@@ -1,10 +1,11 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+import {useNavigation} from '@react-navigation/native';
 import React, {useCallback} from 'react';
 import {useIntl} from 'react-intl';
 import {Alert, DeviceEventEmitter, ScrollView, Text, TouchableOpacity, View} from 'react-native';
-import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Events, Screens} from '@constants';
@@ -12,19 +13,17 @@ import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {getCurrentTeamId} from '@queries/servers/system';
-import {goToScreen, popTopScreen} from '@screens/navigation';
 
-import type {AvailableScreens} from '@typings/screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
 import {deleteAnnouncement} from './announcement_api';
 import type {Announcement} from './types';
 
+import type {StackNavigationProp} from '@react-navigation/stack';
+
 type Props = {
-    componentId: string;
-    announcement: Announcement;
-    canWrite: boolean;
+    route: {params: {announcement: Announcement; canWrite?: boolean}};
 };
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -32,28 +31,30 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         flex: 1,
         backgroundColor: theme.centerChannelBg,
     },
-    header: {
+    actions: {
         flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        backgroundColor: theme.sidebarBg,
+        gap: 12,
+        marginTop: 8,
     },
-    backButton: {
-        padding: 4,
-        marginRight: 8,
-    },
-    headerTitle: {
-        ...typography('Heading', 200, 'SemiBold'),
-        color: theme.sidebarText,
+    actionButton: {
         flex: 1,
+        paddingVertical: 10,
+        borderRadius: 8,
+        alignItems: 'center',
     },
-    headerActions: {
-        flexDirection: 'row',
-        gap: 16,
+    editButton: {
+        backgroundColor: theme.buttonBg,
     },
-    actionBtn: {
-        padding: 4,
+    deleteButton: {
+        backgroundColor: changeOpacity(theme.errorTextColor, 0.12),
+    },
+    editButtonText: {
+        color: theme.buttonColor,
+        ...typography('Body', 100, 'SemiBold'),
+    },
+    deleteButtonText: {
+        color: theme.errorTextColor,
+        ...typography('Body', 100, 'SemiBold'),
     },
     content: {
         flex: 1,
@@ -120,16 +121,17 @@ function formatDateTime(ts: number): string {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-const AnnouncementDetailScreen = ({componentId, announcement, canWrite}: Props) => {
+const AnnouncementDetailScreen = ({route}: Props) => {
     const intl = useIntl();
     const theme = useTheme();
     const serverUrl = useServerUrl();
     const styles = getStyles(theme);
-    const insets = useSafeAreaInsets();
+    const navigation = useNavigation<StackNavigationProp<any>>();
+    const {announcement, canWrite} = route.params;
 
     const handleEdit = useCallback(() => {
-        goToScreen(Screens.ANNOUNCEMENT_FORM, intl.formatMessage({id: 'announcement.edit', defaultMessage: '编辑公告'}), {mode: 'edit', announcement, componentId}, {topBar: {visible: false}});
-    }, [intl, announcement, componentId]);
+        navigation.navigate(Screens.ANNOUNCEMENT_FORM, {mode: 'edit', announcement});
+    }, [navigation, announcement]);
 
     const handleDelete = useCallback(() => {
         Alert.alert(
@@ -147,7 +149,7 @@ const AnnouncementDetailScreen = ({componentId, announcement, canWrite}: Props) 
                             if (!teamId) {return;}
                             await deleteAnnouncement(serverUrl, teamId, announcement.id);
                             DeviceEventEmitter.emit(Events.ANNOUNCEMENTS_CHANGED);
-                            popTopScreen(componentId as AvailableScreens);
+                            navigation.goBack();
                         } catch (e: any) {
                             Alert.alert(
                                 intl.formatMessage({id: 'error', defaultMessage: '错误'}),
@@ -158,7 +160,7 @@ const AnnouncementDetailScreen = ({componentId, announcement, canWrite}: Props) 
                 },
             ],
         );
-    }, [serverUrl, intl, announcement.id, componentId]);
+    }, [serverUrl, intl, announcement.id, navigation]);
 
     const priorityColor = PRIORITY_COLORS[announcement.priority] || PRIORITY_COLORS.normal;
     const priorityLabel = intl.formatMessage({
@@ -167,25 +169,7 @@ const AnnouncementDetailScreen = ({componentId, announcement, canWrite}: Props) 
     });
 
     return (
-        <SafeAreaView style={styles.container} edges={['bottom']}>
-            <View style={[styles.header, {paddingTop: insets.top}]}>
-                <TouchableOpacity style={styles.backButton} onPress={() => popTopScreen(componentId as AvailableScreens)}>
-                    <CompassIcon name='arrow-left' size={24} color={theme.sidebarText}/>
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>
-                    {intl.formatMessage({id: 'announcement.detail', defaultMessage: '公告详情'})}
-                </Text>
-                {canWrite && (
-                    <View style={styles.headerActions}>
-                        <TouchableOpacity style={styles.actionBtn} onPress={handleEdit}>
-                            <CompassIcon name='pencil-outline' size={22} color={theme.sidebarText}/>
-                        </TouchableOpacity>
-                        <TouchableOpacity style={styles.actionBtn} onPress={handleDelete}>
-                            <CompassIcon name='trash-can-outline' size={22} color={theme.sidebarText}/>
-                        </TouchableOpacity>
-                    </View>
-                )}
-            </View>
+        <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
             <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
                 <View style={styles.badges}>
                     {announcement.is_pinned && (
@@ -208,6 +192,20 @@ const AnnouncementDetailScreen = ({componentId, announcement, canWrite}: Props) 
                 </Text>
                 <View style={styles.divider}/>
                 <Text style={styles.body}>{announcement.content}</Text>
+                {canWrite && (
+                    <View style={styles.actions}>
+                        <TouchableOpacity style={[styles.actionButton, styles.editButton]} onPress={handleEdit}>
+                            <Text style={styles.editButtonText}>
+                                {intl.formatMessage({id: 'announcement.edit', defaultMessage: '编辑'})}
+                            </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={[styles.actionButton, styles.deleteButton]} onPress={handleDelete}>
+                            <Text style={styles.deleteButtonText}>
+                                {intl.formatMessage({id: 'announcement.delete', defaultMessage: '删除'})}
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                )}
             </ScrollView>
         </SafeAreaView>
     );
