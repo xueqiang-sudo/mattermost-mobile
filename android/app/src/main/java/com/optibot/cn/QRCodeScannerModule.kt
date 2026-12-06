@@ -141,6 +141,20 @@ class QRCodeScannerModule(reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun getAmbientLightLevel(promise: Promise) {
+        // 【崩溃修复】本方法由扫码页环境光轮询每 1.5s 调用一次，任何异常都
+        // 必须降级为 resolve(null)（关闭自动手电筒功能），绝不能让 app 崩溃。
+        try {
+            getAmbientLightLevelInternal(promise)
+        } catch (e: Exception) {
+            // 模块查找/传感器注册等任一环节失败：静默降级
+            try {
+                promise.resolve(null)
+            } catch (ignored: Exception) {
+            }
+        }
+    }
+
+    private fun getAmbientLightLevelInternal(promise: Promise) {
         // 【隐私合规】检查用户是否已同意隐私政策
         val consentModule = reactApplicationContext.getNativeModule(PrivacyConsentModule::class.java)
         if (consentModule == null || !consentModule.hasConsent()) {
