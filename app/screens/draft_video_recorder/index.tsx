@@ -195,6 +195,14 @@ const getStyleSheet = makeStyleSheetFromTheme((_theme: Theme) => ({
         borderRadius: 29,
         backgroundColor: '#E02828',
     },
+
+    // 拍照快门：白色实心圆（与录制的红色圆明显区分，经典相机快门样式）
+    recordInnerPhoto: {
+        width: 58,
+        height: 58,
+        borderRadius: 29,
+        backgroundColor: '#FFFFFF',
+    },
     recordInnerStop: {
         width: 28,
         height: 28,
@@ -694,6 +702,24 @@ const DraftVideoRecorder = ({componentId, mode, onPhotoTaken, onVideoRecorded}: 
 
     const ringDashOffset = RECORD_RING_C * (1 - recordingProgress);
 
+    // 快门内芯：录制中=白色方块（停止）；拍照模式=白色实心圆（相机快门）；录像=红色圆
+    let shutterInner: React.ReactElement;
+    if (isRecording) {
+        shutterInner = <View style={styles.recordInnerStop}/>;
+    } else if (isPhotoMode) {
+        shutterInner = (
+            <View style={styles.recordIdleOuter}>
+                <View style={styles.recordInnerPhoto}/>
+            </View>
+        );
+    } else {
+        shutterInner = (
+            <View style={styles.recordIdleOuter}>
+                <View style={styles.recordInner}/>
+            </View>
+        );
+    }
+
     return (
         <View style={styles.root}>
             <View style={styles.cameraBox} collapsable={false}>
@@ -861,13 +887,7 @@ const DraftVideoRecorder = ({componentId, mode, onPhotoTaken, onVideoRecorded}: 
                                 />
                             </Svg>
                         )}
-                        {isRecording ? (
-                            <View style={styles.recordInnerStop}/>
-                        ) : (
-                            <View style={styles.recordIdleOuter}>
-                                <View style={styles.recordInner}/>
-                            </View>
-                        )}
+                        {shutterInner}
                     </View>
                 </TouchableWithFeedback>
 
