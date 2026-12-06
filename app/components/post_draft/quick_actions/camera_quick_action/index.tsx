@@ -47,6 +47,14 @@ export default function CameraQuickAction({
         picker.attachFileFromCamera(options);
     }, [intl, onUploadFiles, draftVideoProcessingBridge]);
 
+    // app 内相机拍照（与录制同页面）：避开系统相机 Activity 暂停/恢复导致的卡死
+    const handleVisionPhotoPress = useCallback(() => {
+        const picker = new PickerUtil(intl, onUploadFiles, draftVideoProcessingBridge);
+        picker.attachPhotoFromVisionCamera().catch(() => {
+            // 权限拒绝等场景静默处理
+        });
+    }, [intl, onUploadFiles, draftVideoProcessingBridge]);
+
     const handleVisionVideoPress = useCallback(() => {
         const picker = new PickerUtil(intl, onUploadFiles, draftVideoProcessingBridge);
         void picker.attachVideoFromVisionRecorder();
@@ -56,10 +64,11 @@ export default function CameraQuickAction({
         return (
             <CameraType
                 onPress={handleButtonPress}
+                onVisionPhotoPress={handleVisionPhotoPress}
                 onVisionVideoPress={handleVisionVideoPress}
             />
         );
-    }, [handleButtonPress, handleVisionVideoPress]);
+    }, [handleButtonPress, handleVisionPhotoPress, handleVisionVideoPress]);
 
     const openSelectorModal = useCallback(() => {
         if (maxFilesReached) {

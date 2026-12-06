@@ -41,6 +41,15 @@ buildscript {
     }
 }
 
+// 【扫码崩溃修复】vision-camera 的条码识别默认使用 play-services-mlkit-barcode-scanning
+// （精简版，运行时依赖 Google Play Services 动态加载模块）。华为/荣耀等无 GMS 的设备
+// 上打开扫一扫时 BarcodeScanning.getClient() 直接崩溃（iOS 用系统 AVFoundation 不受影响，
+// 聊天拍摄走纯相机管线同样不受影响）。置 true 改为打包内置离线模型（约 2.4MB，无需 GMS），
+// vision-camera 的 android/build.gradle 通过 rootProject.ext 读取该开关。
+ext {
+    VisionCamera_enableCodeScanner = true
+}
+
 allprojects {
     repositories {
         maven { url 'https://jitpack.io' }  // Moved to top to avoid timeout

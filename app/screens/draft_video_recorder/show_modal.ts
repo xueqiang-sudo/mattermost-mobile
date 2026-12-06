@@ -6,10 +6,18 @@ import {OptionsModalPresentationStyle} from 'react-native-navigation';
 import {Screens} from '@constants';
 import {showModal} from '@screens/navigation';
 
-import type {VideoFile} from 'react-native-vision-camera';
+import type {PhotoFile, VideoFile} from 'react-native-vision-camera';
 
 export type DraftVideoRecorderPassProps = {
-    onVideoRecorded: (video: VideoFile) => void;
+
+    /** 录像模式（默认）：录制完成后回调 */
+    onVideoRecorded?: (video: VideoFile) => void;
+
+    /** 拍照模式：拍完照片后回调（app 内相机，不经过系统相机 Activity） */
+    onPhotoTaken?: (photo: PhotoFile) => void;
+
+    /** photo = 拍照模式（快门拍照）；缺省 = 录像模式 */
+    mode?: 'photo' | 'video';
 };
 
 export function showDraftVideoRecorderModal(passProps: DraftVideoRecorderPassProps) {

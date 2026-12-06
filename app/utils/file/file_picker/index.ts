@@ -28,7 +28,7 @@ import {logError, logWarning} from '@utils/log';
 import {safeDecodeURIComponent} from '@utils/url';
 
 import type {IntlShape} from 'react-intl';
-import type {VideoFile} from 'react-native-vision-camera';
+import type {PhotoFile, VideoFile} from 'react-native-vision-camera';
 
 export type {DraftVideoProcessingBridge} from '@utils/file/draft_video_local_processing';
 
@@ -559,6 +559,47 @@ export default class FilePickerUtil {
      */
     private handlePickedCameraAssetsWithoutDraftPlaceholder = async (files: Asset[]): Promise<void> => {
         await this.prepareFileUpload(files, undefined, false);
+    };
+
+    /**
+     * 【拍照卡死修复】app 内相机拍照（vision-camera，与录制同一页面）。
+     * 系统相机 launchCamera 会启动原生 Activity 暂停/恢复 RN 应用，
+     * 部分设备返回后 app 假死（拍照/取消均复现）；app 内相机全程不离开
+     * 前台，从机制上避开该问题。照片走与系统相机拍照相同的压缩+乐观发送管线。
+     */
+    attachPhotoFromVisionCamera = async () => {
+        const hasCameraPermission = await this.hasPhotoPermission('camera');
+
+        let hasWriteToStoragePermission = true;
+        if (Platform.OS === 'android' && Platform.Version <= 28) {
+            hasWriteToStoragePermission = await this.hasWriteStoragePermission();
+        }
+
+        if (hasCameraPermission && hasWriteToStoragePermission) {
+            showDraftVideoRecorderModal({
+                mode: 'photo',
+                onPhotoTaken: (photo) => {
+                    Promise.resolve(this.handleVisionCameraPhotoTaken(photo)).catch((error) => {
+                        logError('[FilePickerUtil] handleVisionCameraPhotoTaken error:', error);
+                    });
+                },
+            });
+        }
+    };
+
+    private handleVisionCameraPhotoTaken = async (photo: PhotoFile) => {
+        debugLog('FILE', `[handleVisionCameraPhotoTaken] path=${photo.path}, ${photo.width}x${photo.height}`);
+        const path = photo.path.startsWith('file://') ? photo.path : `file://${photo.path}`;
+        const asset: Asset = {
+            uri: path,
+            type: 'image/jpeg',
+            fileName: `chat-photo-${Date.now()}.jpg`,
+            width: photo.width,
+            height: photo.height,
+        };
+
+        // 与系统相机拍照一致：直接进入压缩 + 乐观发送管线
+        await this.handlePickedCameraAssetsWithoutDraftPlaceholder([asset]);
     };
 
     attachFileFromCamera = async (customOptions?: CameraOptions) => {

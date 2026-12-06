@@ -23,6 +23,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
+import {markChannelAsViewed} from '@actions/local/channel';
 import {makeBotGroupChannel, markChannelAsRead} from '@actions/remote/channel';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
@@ -200,10 +201,15 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
                     // 【未读修复】对齐标准频道打开流程（switchToChannelById）：
                     // 本页传 shouldSwitchToChannel=false，跳过了已读标记；ChannelPostList
                     // 只在「挂载后帖子数变化」时标记已读，打开时历史未读不会触发，
-                    // 导致列表红点永远消不掉。这里手动 view（服务端+本地），
+                    // 导致列表红点永远消不掉。这里手动 view：
+                    // - markChannelAsRead：服务端 viewMyChannel + 本地清未读标志
+                    // - markChannelAsViewed：完整本地已读（lastViewedAt/viewedAt 更新为
+                    //   当前时间），修复 makeBotGroupChannel 旧版本把 lastViewedAt 清零
+                    //   造成「全部消息未读」的残留
                     // 并设置 currentChannelId，让 websocket 收到新帖时不再把
                     // 正在查看的会话重新标记为未读。
                     markChannelAsRead(serverUrl, result.data.id, true);
+                    markChannelAsViewed(serverUrl, result.data.id);
                     const {operator} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
                     await setCurrentChannelId(operator, result.data.id);
                 } else {

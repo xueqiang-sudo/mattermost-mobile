@@ -18,6 +18,7 @@ import type {CameraOptions} from 'react-native-image-picker';
 
 type Props = {
     onPress: (options: CameraOptions) => void;
+    onVisionPhotoPress?: () => void;
     onVisionVideoPress?: () => void;
 }
 
@@ -30,7 +31,7 @@ const getStyle = makeStyleSheetFromTheme((theme: Theme) => ({
 
 }));
 
-const CameraType = ({onPress, onVisionVideoPress}: Props) => {
+const CameraType = ({onPress, onVisionPhotoPress, onVisionVideoPress}: Props) => {
     const theme = useTheme();
     const isTablet = useIsTablet();
     const insets = useSafeAreaInsets();
@@ -38,6 +39,13 @@ const CameraType = ({onPress, onVisionVideoPress}: Props) => {
     const intl = useIntl();
 
     const onPhoto = async () => {
+        // 优先 app 内相机拍照（与录制同页面）：避开系统相机 Activity 暂停/恢复导致的卡死
+        if (onVisionPhotoPress) {
+            dismissBottomSheet().then(() => {
+                onVisionPhotoPress();
+            });
+            return;
+        }
         const options: CameraOptions = {
             quality: 0.8,
             mediaType: 'photo',

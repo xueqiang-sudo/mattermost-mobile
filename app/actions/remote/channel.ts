@@ -1216,7 +1216,31 @@ export async function makeBotGroupChannel(serverUrl: string, botUserId: string, 
             notify_props: {desktop: 'default' as const, mark_unread: 'all' as const},
             last_update_at: created.create_at,
         };
-        const members = [currentUserId, botUserId].map((id) => ({...member, user_id: id}));
+
+        // 【未读修复】本页每次打开都会调 makeBotGroupChannel：频道已存在本地时必须
+        // 保留已读状态。若沿用全零 member upsert，handleMyChannel 会按
+        // 「总消息数 - 0」重算出全部未读、并把 lastViewedAt 覆盖为 0，表现为
+        // 退出会话后列表整条加粗/重新进入全部消息显示为新消息（普通多人群
+        // 走标准频道流程不受影响，仅 bot 两人群命中）。
+        // raw.msg_count 语义为「已读条数」（handleMyChannel 计算 total - msg_count），
+        // MyChannel.messageCount 存的是未读数，据此反推。
+        const existingMember = await getMyChannel(database, created.id);
+        const members = [currentUserId, botUserId].map((id) => {
+            if (!existingMember || id !== currentUserId) {
+                return {...member, user_id: id};
+            }
+
+            const readCount = Math.max(0, (created.total_msg_count || 0) - existingMember.messageCount);
+            return {
+                ...member,
+                user_id: id,
+                last_viewed_at: existingMember.lastViewedAt,
+                msg_count: readCount,
+                msg_count_root: readCount,
+                mention_count: existingMember.mentionsCount,
+                mention_count_root: existingMember.mentionsCount,
+            };
+        });
         const models: Model[] = [];
 
         const channelPromises = await prepareMyChannelsForTeam(operator, '', [created], members);

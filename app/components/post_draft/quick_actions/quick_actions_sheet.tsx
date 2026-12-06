@@ -248,7 +248,7 @@ export default function QuickActionsSheet({
         }, title);
     }, [intl, addFiles, channelId, maxFileCount, maxFilesReached]);
 
-    const handleCameraPress = useCallback(async (options: {type?: string}) => {
+    const handleCameraPress = useCallback(async () => {
         if (maxFilesReached) {
             Alert.alert(
                 intl.formatMessage({id: 'mobile.link.error.title', defaultMessage: 'Error'}),
@@ -256,8 +256,10 @@ export default function QuickActionsSheet({
             );
             return;
         }
+
+        // app 内相机拍照（与录制同一页面）：避开系统相机 Activity 暂停/恢复导致的卡死
         const picker = new PickerUtil(intl, addFiles, draftVideoProcessingBridge);
-        await picker.attachFileFromCamera(options);
+        await picker.attachPhotoFromVisionCamera();
     }, [intl, addFiles, draftVideoProcessingBridge, maxFileCount, maxFilesReached]);
 
     const handleVisionVideoPress = useCallback(async () => {
@@ -291,7 +293,7 @@ export default function QuickActionsSheet({
             labelId: 'camera_type.photo.option',
             labelDefault: 'Capture Photo',
             disabled: fileDisabled,
-            onPress: wrapWithDismiss(() => handleCameraPress({type: 'photo'})),
+            onPress: wrapWithDismiss(() => handleCameraPress()),
             testID: `${baseTestID}.camera_photo_action`,
         },
         {

@@ -229,7 +229,7 @@ function formatCountdown(remainingMs: number): string {
     return `${m}:${r.toString().padStart(2, '0')}`;
 }
 
-const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
+const DraftVideoRecorder = ({componentId, mode, onPhotoTaken, onVideoRecorded}: Props) => {
     const intl = useIntl();
     const theme = useTheme();
     const styles = getStyleSheet(theme);
@@ -238,11 +238,15 @@ const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
         () => Math.min(Math.max(0, windowWidth - HINT_HORIZONTAL_INSET), HINT_PILL_MAX_WIDTH_CAP),
         [windowWidth],
     );
+
+    /** 拍照模式：app 内相机快门拍照，不经过系统相机 Activity（避开拍照卡死问题） */
+    const isPhotoMode = mode === 'photo';
     const cameraRef = useRef<Camera>(null);
     const recordingEndsAtRef = useRef(0);
     const isRecordingRef = useRef(false);
     const leavingRecorderDueToLifecycleRef = useRef(false);
     const videoProcessedRef = useRef(false); // 【关键修复】防止重复处理视频
+    const photoBusyRef = useRef(false); // 防止连点快门重复拍照
     const [position, setPosition] = useState<'back' | 'front'>('back');
     const [isRecording, setIsRecording] = useState(false);
 
@@ -341,11 +345,11 @@ const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
 
     // Prompt for microphone once camera is allowed so recordings include audio when the user accepts.
     useEffect(() => {
-        if (!hasCameraPermission || hasMicPermission || isRecording) {
+        if (isPhotoMode || !hasCameraPermission || hasMicPermission || isRecording) {
             return;
         }
         void requestMicPermission();
-    }, [hasCameraPermission, hasMicPermission, isRecording, requestMicPermission]);
+    }, [isPhotoMode, hasCameraPermission, hasMicPermission, isRecording, requestMicPermission]);
 
     useEffect(() => {
         if (!device || !hintVisible) {
@@ -425,6 +429,35 @@ const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
         return true;
     }, [closeModal, isRecording]);
 
+    // 【拍照模式】快门：拍完先关页面，再在后台回调处理（与录像完成同一模式，避免页面卡住不关闭）
+    const handlePhotoPress = useCallback(async () => {
+        const cam = cameraRef.current;
+        if (!cam || photoBusyRef.current) {
+            return;
+        }
+        photoBusyRef.current = true;
+        try {
+            const photo = await cam.takePhoto({flash: torchOn ? 'on' : 'off'});
+            setTorchOn(false);
+            try {
+                await dismissModal();
+            } catch (error) {
+                logError('[DraftVideoRecorder] photo dismissModal error', error);
+            }
+            setTimeout(() => {
+                try {
+                    onPhotoTaken?.(photo);
+                } catch (error) {
+                    logError('[DraftVideoRecorder] onPhotoTaken callback failed', error);
+                }
+            }, 100);
+        } catch (error) {
+            logError('[DraftVideoRecorder] takePhoto error', error);
+        } finally {
+            photoBusyRef.current = false;
+        }
+    }, [onPhotoTaken, torchOn]);
+
     useEffect(() => {
         const sub = BackHandler.addEventListener('hardwareBackPress', handleHardwareBack);
         return () => sub.remove();
@@ -457,6 +490,31 @@ const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
         }
         return Math.min(1, Math.max(0, 1 - remainingMs / MAX_RECORD_MS));
     }, [isRecording, remainingMs]);
+
+    // ---- 拍照/录像模式的文案（提前算好，避免 JSX 里嵌套三元） ----
+    const hintTitleMessage = useMemo(() => {
+        if (isPhotoMode) {
+            return {id: 'mobile.draft_video_recorder.hint_title_photo', defaultMessage: '拍照'};
+        }
+        return {id: 'mobile.draft_video_recorder.hint_title', defaultMessage: 'Up to 1 minute'};
+    }, [isPhotoMode]);
+
+    const hintSubtitleMessage = useMemo(() => {
+        if (isPhotoMode) {
+            return {id: 'mobile.draft_video_recorder.hint_subtitle_photo', defaultMessage: '点击下方按钮拍照，双指缩放，关闭退出。'};
+        }
+        if (isRecording) {
+            return {id: 'mobile.draft_video_recorder.hint_subtitle', defaultMessage: 'Tap the button below to stop and save. Close to discard.'};
+        }
+        return {id: 'mobile.draft_video_recorder.hint_subtitle_idle', defaultMessage: 'Tap the button below to start recording. Pinch to zoom. Close to exit.'};
+    }, [isPhotoMode, isRecording]);
+
+    const cameraPermissionMessage = useMemo(() => {
+        if (isPhotoMode) {
+            return {id: 'mobile.draft_video_recorder.camera_permission_photo', defaultMessage: '需要相机权限才能拍照。'};
+        }
+        return {id: 'mobile.draft_video_recorder.camera_permission', defaultMessage: 'Camera access is required to record video.'};
+    }, [isPhotoMode]);
 
     const startRecording = useCallback(() => {
         const cam = cameraRef.current;
@@ -512,7 +570,7 @@ const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
                 setTimeout(() => {
                     try {
                         debugLog('VIDEO_RECORDER', '[onRecordingFinished] calling onVideoRecorded callback');
-                        onVideoRecorded(video);
+                        onVideoRecorded?.(video);
                         debugLog('VIDEO_RECORDER', '[onRecordingFinished] onVideoRecorded callback completed');
                     } catch (error) {
                         debugLog('VIDEO_RECORDER', '[onRecordingFinished] onVideoRecorded callback failed:', error);
@@ -559,12 +617,18 @@ const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
     }, [cancelRecording, closeModal, isRecording]);
 
     const handleRecordPress = useCallback(() => {
+        if (isPhotoMode) {
+            handlePhotoPress().catch(() => {
+                // 拍照失败已在 handlePhotoPress 内部捕获，这里兜底
+            });
+            return;
+        }
         if (isRecording) {
             void stopRecording();
         } else {
             startRecording();
         }
-    }, [isRecording, startRecording, stopRecording]);
+    }, [handlePhotoPress, isPhotoMode, isRecording, startRecording, stopRecording]);
 
     const flipCamera = useCallback(() => {
         if (isRecording) {
@@ -586,10 +650,7 @@ const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
             <View style={styles.root}>
                 <View style={styles.permissionBox}>
                     <Text style={styles.permissionText}>
-                        {intl.formatMessage({
-                            id: 'mobile.draft_video_recorder.camera_permission',
-                            defaultMessage: 'Camera access is required to record video.',
-                        })}
+                        {intl.formatMessage(cameraPermissionMessage)}
                     </Text>
                     <TouchableWithFeedback
                         onPress={() => void requestCameraPermission()}
@@ -646,7 +707,7 @@ const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
                         isActive={isActive}
                         video={true}
                         audio={hasMicPermission}
-                        photo={false}
+                        photo={isPhotoMode}
                         enableZoomGesture={false}
                         animatedProps={animatedProps}
                         torch={torchHardwareOn ? 'on' : 'off'}
@@ -669,7 +730,7 @@ const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
                 </TouchableWithFeedback>
                 <View style={styles.timerPill}>
                     <Text style={styles.timerText}>
-                        {formatCountdown(remainingMs)}
+                        {isPhotoMode ? intl.formatMessage({id: 'mobile.draft_video_recorder.photo_mode', defaultMessage: '拍照'}) : formatCountdown(remainingMs)}
                     </Text>
                 </View>
                 <TouchableWithFeedback
@@ -701,27 +762,14 @@ const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
                         >
                             <View>
                                 <Text style={styles.hintTitle}>
-                                    {intl.formatMessage({
-                                        id: 'mobile.draft_video_recorder.hint_title',
-                                        defaultMessage: 'Up to 1 minute',
-                                    })}
+                                    {intl.formatMessage(hintTitleMessage)}
                                 </Text>
                                 <Text style={styles.hintSubtitle}>
-                                    {intl.formatMessage(
-                                        isRecording ?
-                                            {
-                                                id: 'mobile.draft_video_recorder.hint_subtitle',
-                                                defaultMessage: 'Tap the button below to stop and save. Close to discard.',
-                                            } :
-                                            {
-                                                id: 'mobile.draft_video_recorder.hint_subtitle_idle',
-                                                defaultMessage: 'Tap the button below to start recording. Pinch to zoom. Close to exit.',
-                                            },
-                                    )}
+                                    {intl.formatMessage(hintSubtitleMessage)}
                                 </Text>
                             </View>
                         </TouchableWithFeedback>
-                        {!hasMicPermission && (
+                        {!isPhotoMode && !hasMicPermission && (
                             <TouchableWithFeedback
                                 onPress={() => void requestMicPermission()}
                                 type='opacity'
@@ -738,7 +786,7 @@ const DraftVideoRecorder = ({componentId, onVideoRecorded}: Props) => {
                 </View>
             )}
 
-            {!hintVisible && !hasMicPermission && !isRecording && (
+            {!isPhotoMode && !hintVisible && !hasMicPermission && !isRecording && (
                 <View style={styles.micNudgeWrap} pointerEvents='box-none'>
                     <TouchableWithFeedback
                         onPress={() => void requestMicPermission()}
