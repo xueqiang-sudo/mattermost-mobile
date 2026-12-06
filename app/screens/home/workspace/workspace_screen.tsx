@@ -4,7 +4,7 @@
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {Alert, DeviceEventEmitter, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {Alert, DeviceEventEmitter, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions, type StyleProp, type TextStyle} from 'react-native';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {getErpPermissions, type ErpPermissionsResponse} from '@actions/remote/erp_permissions';
@@ -198,19 +198,19 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     card: {
         flex: 1,
-        paddingVertical: 16,
+        paddingVertical: 12,
         paddingHorizontal: 8,
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
     },
     cardIconContainer: {
-        width: 56,
-        height: 56,
+        width: 48,
+        height: 48,
         borderRadius: 12,
         alignItems: 'center',
         justifyContent: 'center',
-        marginBottom: 8,
+        marginBottom: 6,
     },
     cardDisabled: {
         opacity: 0.5,
@@ -221,9 +221,11 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         gap: 12,
         paddingHorizontal: 20,
     },
+    // 字号由组件统一计算（gridCardLabelSize）：窄屏/大系统字体时所有卡片
+    // 标签一起缩小，保证对齐一致；这里只保留颜色/字重/对齐。
     cardLabel: {
         color: theme.centerChannelColor,
-        ...typography('Body', 200, 'SemiBold'),
+        fontWeight: '600',
         textAlign: 'center',
     },
     cardSubtitle: {
@@ -439,6 +441,27 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
 
     // Chunk cards into rows of 4
     const numColumns = 4;
+
+    // ---- 网格卡片统一字号 ----
+    // 【需求】显示不下时所有卡片标签「一起」缩小（而非仅折行/超宽的那个缩小），
+    // 图标与字体整体调小。按屏幕宽度和系统字体缩放统一计算一个字号：
+    // 列宽 = (屏宽 - 页面左右留白 32 - 3×列间距 12) / 4，再减去卡片左右留白 16；
+    // 按每列放 4 个中文字符（4.2 含少量余量）反推字号，夹在 [11, 14]。
+    const {width: gridWindowWidth, fontScale: gridFontScale} = useWindowDimensions();
+    const gridCardLabelSize = useMemo(() => {
+        const SCREEN_INSET = 32; // scrollContent 左右 padding 16×2
+        const GRID_GAP = 12;
+        const CARD_INSET = 16; // 卡片左右 padding 8×2
+        const horizontalGaps = GRID_GAP * (numColumns - 1);
+        const columnWidth = (gridWindowWidth - (SCREEN_INSET + horizontalGaps)) / numColumns;
+        const available = columnWidth - CARD_INSET;
+        const sizeByWidth = Math.floor((available / 4.2) / Math.max(1, gridFontScale));
+        return Math.max(11, Math.min(14, sizeByWidth));
+    }, [gridWindowWidth, gridFontScale, numColumns]);
+    const cardLabelStyle = useMemo(
+        () => [styles.cardLabel, {fontSize: gridCardLabelSize}] as StyleProp<TextStyle>,
+        [styles, gridCardLabelSize],
+    );
 
     // ---- State ----
     const [isErpTeam, setIsErpTeam] = useState(false);
@@ -660,13 +683,15 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                 testID={`workspace.card.${card.key}`}
             >
                 <View style={[styles.cardIconContainer, {backgroundColor: changeOpacity(theme.buttonBg, 0.12)}]}>
-                    <CompassIcon name={card.icon} size={28} color={theme.buttonBg}/>
+                    <CompassIcon
+                        name={card.icon}
+                        size={24}
+                        color={theme.buttonBg}
+                    />
                 </View>
                 <Text
-                    style={styles.cardLabel}
+                    style={cardLabelStyle}
                     numberOfLines={1}
-                    adjustsFontSizeToFit={true}
-                    minimumFontScale={0.75}
                     ellipsizeMode='tail'
                 >
                     {label}
@@ -856,15 +881,13 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                 <View style={[styles.cardIconContainer, {backgroundColor: changeOpacity(theme.buttonBg, 0.12)}]}>
                     <CompassIcon
                         name={card.icon}
-                        size={28}
+                        size={24}
                         color={theme.buttonBg}
                     />
                 </View>
                 <Text
-                    style={styles.cardLabel}
+                    style={cardLabelStyle}
                     numberOfLines={1}
-                    adjustsFontSizeToFit={true}
-                    minimumFontScale={0.75}
                     ellipsizeMode='tail'
                 >
                     {label}
@@ -904,15 +927,13 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
             <View style={[styles.cardIconContainer, {backgroundColor: changeOpacity(theme.buttonBg, 0.12)}]}>
                 <CompassIcon
                     name={gridExpanded ? 'chevron-up' : 'dots-horizontal'}
-                    size={28}
+                    size={24}
                     color={theme.buttonBg}
                 />
             </View>
             <Text
-                style={styles.cardLabel}
+                style={cardLabelStyle}
                 numberOfLines={1}
-                adjustsFontSizeToFit={true}
-                minimumFontScale={0.75}
                 ellipsizeMode='tail'
             >
                 {gridExpanded
