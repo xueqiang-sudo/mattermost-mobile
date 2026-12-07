@@ -298,8 +298,6 @@ const VoiceRecordingHud = React.memo(({inCancelZone, slideToCancelHint, releaseT
 type HoldToSpeakButtonProps = {
     recording: boolean;
     holdLabel: string;
-    recordingBarHint: string;
-    cancelBarHint: string;
     onGestureStart: () => void;
     onGestureEnd: (shouldCancel: boolean) => void;
     onCancelZoneChange: (inCancel: boolean) => void;
@@ -307,12 +305,17 @@ type HoldToSpeakButtonProps = {
     disabled?: boolean;
 };
 
-/** 千问风格：PanResponder 跟踪上移，松手时取消或发送；embedded 时贴在外壳内 */
+/**
+ * 千问风格：PanResponder 跟踪上移，松手时取消或发送；embedded 时贴在外壳内。
+ * 【按钮不做录音动画】按钮保持静态外观，录音/取消指示统一由中央 HUD 显示——
+ * 按钮内动画在卡死时无法停止且与中央 HUD 重复。
+ * 【防卡死】手势回调全部 try/catch 包裹：流程内任何异常都不允许打死 JS 线程
+ * （JS 线程死亡时 reanimated 的 UI 线程动画仍会继续转、触摸全部无响应，
+ * 表现为「动画还在转但没法停止」的假死）。
+ */
 const HoldToSpeakButton = React.memo(({
     recording,
     holdLabel,
-    recordingBarHint,
-    cancelBarHint,
     onGestureStart,
     onGestureEnd,
     onCancelZoneChange,
@@ -325,10 +328,8 @@ const HoldToSpeakButton = React.memo(({
     const holdLabelColor = changeOpacity(theme.centerChannelColor, 0.52);
     const disabledHoldLabelColor = changeOpacity(theme.centerChannelColor, 0.2);
 
-    const [isHolding, setIsHolding] = useState(false);
-    const [inCancelZone, setInCancelZone] = useState(false);
+    // 取消区只保留手势判定（ref），视觉反馈由中央 HUD 呈现
     const inCancelZoneRef = useRef(false);
-    const isHoldingRef = useRef(false);
     const handlersRef = useRef({onGestureStart, onGestureEnd, onCancelZoneChange});
 
     useEffect(() => {
@@ -337,12 +338,17 @@ const HoldToSpeakButton = React.memo(({
 
     useEffect(() => {
         if (!recording) {
-            setIsHolding(false);
-            setInCancelZone(false);
             inCancelZoneRef.current = false;
-            isHoldingRef.current = false;
         }
     }, [recording]);
+
+    const invokeSafely = (fn: () => void, label: string) => {
+        try {
+            fn();
+        } catch (e) {
+            console.log(`[HoldToSpeakButton] ${label} handler error:`, e);
+        }
+    };
 
     const panResponder = useMemo(() => PanResponder.create({
         onStartShouldSetPanResponder: () => true,
@@ -357,15 +363,10 @@ const HoldToSpeakButton = React.memo(({
             }
             console.log('[PanResponder.onPanResponderGrant] ========== 手势开始 ==========');
             console.log('[PanResponder.onPanResponderGrant] 当前 recording:', recording);
-            console.log('[PanResponder.onPanResponderGrant] 当前 isHolding:', isHolding);
             console.log('[PanResponder.onPanResponderGrant] 当前 getIsRecordingGlobally():', getIsRecordingGlobally());
             inCancelZoneRef.current = false;
-            isHoldingRef.current = true;
-            setInCancelZone(false);
-            setIsHolding(true);
-            handlersRef.current.onCancelZoneChange(false);
-            console.log('[PanResponder.onPanResponderGrant] 准备调用 handlersRef.current.onGestureStart');
-            handlersRef.current.onGestureStart();
+            invokeSafely(() => handlersRef.current.onCancelZoneChange(false), 'onCancelZoneChange(grant)');
+            invokeSafely(() => handlersRef.current.onGestureStart(), 'onGestureStart');
             console.log('[PanResponder.onPanResponderGrant] 手势开始处理完成');
         },
         onPanResponderMove: (gestureState: any) => {
@@ -376,24 +377,17 @@ const HoldToSpeakButton = React.memo(({
             const cancel = gestureState.dy < -VOICE_CANCEL_THRESHOLD_PX;
             if (cancel !== inCancelZoneRef.current) {
                 inCancelZoneRef.current = cancel;
-                setInCancelZone(cancel);
-                handlersRef.current.onCancelZoneChange(cancel);
+                invokeSafely(() => handlersRef.current.onCancelZoneChange(cancel), 'onCancelZoneChange(move)');
             }
         },
         onPanResponderRelease: () => {
             // 无论是否禁用，都要清理状态并触发结束回调
             console.log('[PanResponder.onPanResponderRelease] ========== 手势释放 ==========');
             console.log('[PanResponder.onPanResponderRelease] 当前 inCancelZoneRef:', inCancelZoneRef.current);
-            console.log('[PanResponder.onPanResponderRelease] 当前 isHoldingRef:', isHoldingRef.current);
             const shouldCancel = inCancelZoneRef.current;
             inCancelZoneRef.current = false;
-            isHoldingRef.current = false;
-            setInCancelZone(false);
-            setIsHolding(false);
-            console.log('[PanResponder.onPanResponderRelease] 状态已重置，准备调用 onGestureEnd');
-            handlersRef.current.onCancelZoneChange(false);
-            console.log('[PanResponder.onPanResponderRelease] 准备调用 handlersRef.current.onGestureEnd');
-            handlersRef.current.onGestureEnd(shouldCancel);
+            invokeSafely(() => handlersRef.current.onCancelZoneChange(false), 'onCancelZoneChange(release)');
+            invokeSafely(() => handlersRef.current.onGestureEnd(shouldCancel), 'onGestureEnd(release)');
             console.log('[PanResponder.onPanResponderRelease] 手势释放处理完成');
         },
         onPanResponderTerminate: () => {
@@ -401,24 +395,14 @@ const HoldToSpeakButton = React.memo(({
             console.log('[PanResponder.onPanResponderTerminate] ========== 手势终止 ==========');
             const shouldCancel = inCancelZoneRef.current;
             inCancelZoneRef.current = false;
-            isHoldingRef.current = false;
-            setInCancelZone(false);
-            setIsHolding(false);
-            console.log('[PanResponder.onPanResponderTerminate] 状态已重置，准备调用 onGestureEnd');
-            handlersRef.current.onCancelZoneChange(false);
-            console.log('[PanResponder.onPanResponderTerminate] 准备调用 handlersRef.current.onGestureEnd');
-            handlersRef.current.onGestureEnd(shouldCancel);
+            invokeSafely(() => handlersRef.current.onCancelZoneChange(false), 'onCancelZoneChange(terminate)');
+            invokeSafely(() => handlersRef.current.onGestureEnd(shouldCancel), 'onGestureEnd(terminate)');
             console.log('[PanResponder.onPanResponderTerminate] 手势终止处理完成');
         },
     }), [disabled]);
 
-    const showRecordUi = isHolding || recording;
+    // 录音中按钮仅做静态的半透明禁用提示，不做动画（指示统一由中央 HUD 呈现）
     const isDisabled = disabled || recording;
-    const barBg = !showRecordUi
-        ? idleShellBg
-        : inCancelZone
-            ? '#8A8A8A'
-            : '#5D89EA';
     const barOpacity = isDisabled ? 0.5 : 1;
 
     return (
@@ -432,41 +416,14 @@ const HoldToSpeakButton = React.memo(({
                     flex: 1,
                     minHeight: 40,
                     borderRadius: embedded ? 0 : 6,
-                    backgroundColor: barBg,
+                    backgroundColor: idleShellBg,
                     borderWidth: embedded ? 0 : StyleSheet.hairlineWidth,
-                    borderColor: showRecordUi ? 'transparent' : idleBorderColor,
+                    borderColor: idleBorderColor,
                     justifyContent: 'center',
                     alignItems: 'center',
                 }}
             >
-                {showRecordUi ? (
-                    <View style={{alignItems: 'center', justifyContent: 'center', flex: 1, width: '100%'}}>
-                        <Text
-                            numberOfLines={2}
-                            adjustsFontSizeToFit={Platform.OS === 'ios'}
-                            minimumFontScale={0.85}
-                            style={{
-                                color: inCancelZone ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.88)',
-                                fontSize: inCancelZone ? 10 : 11,
-                                lineHeight: inCancelZone ? 14 : 14,
-                                marginBottom: 4,
-                                textAlign: 'center',
-                                paddingHorizontal: 6,
-                                width: '100%',
-                            }}
-                        >
-                            {inCancelZone ? cancelBarHint : recordingBarHint}
-                        </Text>
-                        <SmoothWaveformStrip
-                            barColor={inCancelZone ? 'rgba(255,255,255,0.82)' : '#FFFFFF'}
-                            barWidth={3}
-                            gap={3}
-                            maxBarHeightPx={Math.max(4, WAVE_STRIP_HEIGHT - 6)}
-                        />
-                    </View>
-                ) : (
-                    <Text style={{color: isDisabled ? disabledHoldLabelColor : holdLabelColor, fontSize: 15}}>{holdLabel}</Text>
-                )}
+                <Text style={{color: isDisabled ? disabledHoldLabelColor : holdLabelColor, fontSize: 15}}>{holdLabel}</Text>
             </View>
         </View>
     );
@@ -1046,14 +1003,6 @@ function DraftInput({
 
     const sideHitSlop = {top: 10, bottom: 10, left: 10, right: 10};
 
-    const voiceRecordingBarHint = intl.formatMessage({
-        id: 'post_draft.voice.recording_bar_hint',
-        defaultMessage: 'Release to send — slide up to cancel',
-    });
-    const voiceCancelBarHint = intl.formatMessage({
-        id: 'post_draft.voice.cancel_bar_hint',
-        defaultMessage: 'Release to cancel sending',
-    });
     const voiceHudSlideHint = intl.formatMessage({
         id: 'post_draft.voice.hud_slide_to_cancel',
         defaultMessage: 'Slide up to cancel',
@@ -1196,8 +1145,6 @@ function DraftInput({
                             disabled={isModeButtonDisabled}
                             recording={voiceState === 'recording'}
                             holdLabel={intl.formatMessage({id: 'post_draft.voice.hold_to_speak', defaultMessage: 'Hold to speak'})}
-                            recordingBarHint={voiceRecordingBarHint}
-                            cancelBarHint={voiceCancelBarHint}
                             onGestureStart={handleVoiceGestureStart}
                             onGestureEnd={handleVoiceGestureEnd}
                             onCancelZoneChange={setVoiceCancelZone}
