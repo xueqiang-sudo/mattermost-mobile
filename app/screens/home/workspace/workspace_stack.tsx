@@ -32,6 +32,7 @@ import {
     SubcontractingDetailScreen,
 } from './erp_screens/detail_and_form_screens';
 import AppWebView from '../apps/app_webview';
+import CloudDriveScreen from '../apps/cloud_drive/cloud_drive_screen';
 import ApprovalsScreen from '../apps/erp/approvals_screen';
 import FinanceScreen from '../apps/erp/finance_screen';
 import HotProductsScreen from '../apps/erp/hot_products_screen';
@@ -39,6 +40,17 @@ import InventoryScreen from '../apps/erp/inventory_screen';
 import WarehouseInoutScreen from '../apps/erp/warehouse_inout_screen';
 import SalesScreen from '../apps/erp/sales_screen';
 import MesScreen from '../apps/mes/mes_screen';
+import MyCrmContactDetailScreen from '../apps/my_crm/my_crm_detail_screen';
+import MyCrmContactFormScreen from '../apps/my_crm/my_crm_form_screen';
+import MyCrmListScreen from '../apps/my_crm/my_crm_list_screen';
+import MyOrderFormScreen from '../apps/my_crm/my_order_form_screen';
+import MyOrdersScreen from '../apps/my_crm/my_orders_screen';
+import MyProductFormScreen from '../apps/my_crm/my_product_form_screen';
+import MyProductsScreen from '../apps/my_crm/my_products_screen';
+import MySampleDetailScreen from '../apps/my_crm/my_sample_detail_screen';
+import MySampleFormScreen from '../apps/my_crm/my_sample_form_screen';
+import MySamplesScreen from '../apps/my_crm/my_samples_screen';
+import MyDocsScreen from '../apps/my_docs/my_docs_screen';
 import AnnouncementListScreen from '../channel_list/company_announcements/announcement_list_screen';
 import AnnouncementDetailScreen from '../channel_list/company_announcements/announcement_detail_screen';
 import AnnouncementFormScreen from '../channel_list/company_announcements/announcement_form_screen';
@@ -71,6 +83,76 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen name={Screens.WORKSPACE_TODOS} component={TodosScreen} options={{title: 'Todos'}}/>
             <Stack.Screen name={Screens.WORKSPACE_NEWS} component={CompanyNewsScreen} options={{title: 'News'}}/>
             <Stack.Screen name={Screens.WORKSPACE_SCHEDULES} component={SchedulesScreen} options={{title: 'Schedules'}}/>
+
+            {/* ── 个人客户/供应商管理（my-crm 插件，非 ERP 用户） ── */}
+            <Stack.Screen
+                name={Screens.MY_CRM_CONTACTS}
+                component={MyCrmListScreen}
+                options={{title: '客户管理'}}
+            />
+            <Stack.Screen
+                name={Screens.MY_CRM_CONTACT_DETAIL}
+                component={MyCrmContactDetailScreen}
+                options={{title: '详情'}}
+            />
+            <Stack.Screen
+                name={Screens.MY_CRM_CONTACT_FORM}
+                component={MyCrmContactFormScreen}
+                options={{title: '添加'}}
+            />
+
+            {/* ── 个人订单管理（挂在客户/供应商下，同存 my-crm 插件） ── */}
+            <Stack.Screen
+                name={Screens.MY_CRM_ORDERS}
+                component={MyOrdersScreen}
+                options={{title: '订单管理'}}
+            />
+            <Stack.Screen
+                name={Screens.MY_CRM_ORDER_FORM}
+                component={MyOrderFormScreen}
+                options={{title: '新建订单'}}
+            />
+
+            {/* ── 个人打样管理（挂在客户下，同存 my-crm 插件；阶段推进 + 转订单） ── */}
+            <Stack.Screen
+                name={Screens.MY_CRM_SAMPLES}
+                component={MySamplesScreen}
+                options={{title: '打样管理'}}
+            />
+            <Stack.Screen
+                name={Screens.MY_CRM_SAMPLE_DETAIL}
+                component={MySampleDetailScreen}
+                options={{title: '打样详情'}}
+            />
+            <Stack.Screen
+                name={Screens.MY_CRM_SAMPLE_FORM}
+                component={MySampleFormScreen}
+                options={{title: '新建打样'}}
+            />
+
+            {/* ── 个人产品管理（prod_bot 对话自动入库 + 手动维护，动态字段） ── */}
+            <Stack.Screen
+                name={Screens.MY_CRM_PRODUCTS}
+                component={MyProductsScreen}
+                options={{title: '产品管理'}}
+            />
+            <Stack.Screen
+                name={Screens.MY_CRM_PRODUCT_FORM}
+                component={MyProductFormScreen}
+                options={{title: '添加产品'}}
+            />
+
+            {/* ── 个人文档管理（云盘私有空间 + 类型目录，复用云盘页） ── */}
+            <Stack.Screen
+                name={Screens.MY_DOCS}
+                component={MyDocsScreen}
+                options={{title: '文档管理'}}
+            />
+            <Stack.Screen
+                name={Screens.MY_DOCS_FOLDER}
+                component={CloudDriveScreen}
+                options={{title: '文档管理'}}
+            />
 
             {/* ── 公司动态（与 ERP 页面同一导航栈：栈头 header + headerRight 发布按钮） ── */}
             <Stack.Screen name={Screens.ANNOUNCEMENT_LIST} component={AnnouncementListScreen} options={{title: '公司动态'}}/>

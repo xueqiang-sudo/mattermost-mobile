@@ -126,6 +126,25 @@ export const APPS_WAREHOUSE_INOUT = 'AppsWarehouseInout';
 /** 老库存入库（应用 Tab 内，仅 ERP 企业显示） */
 export const APPS_LEGACY_STOCK = 'AppsLegacyStock';
 export const MY_SUPPLIERS = 'MySuppliers';
+
+/** 个人客户/供应商管理（my-crm 插件，非 ERP 用户；type 参数区分客户/供应商） */
+export const MY_CRM_CONTACTS = 'MyCrmContacts';
+export const MY_CRM_CONTACT_DETAIL = 'MyCrmContactDetail';
+export const MY_CRM_CONTACT_FORM = 'MyCrmContactForm';
+export const MY_CRM_ORDERS = 'MyCrmOrders';
+export const MY_CRM_ORDER_FORM = 'MyCrmOrderForm';
+export const MY_CRM_SAMPLES = 'MyCrmSamples';
+export const MY_CRM_SAMPLE_DETAIL = 'MyCrmSampleDetail';
+export const MY_CRM_SAMPLE_FORM = 'MyCrmSampleForm';
+export const MY_CRM_PRODUCTS = 'MyCrmProducts';
+export const MY_CRM_PRODUCT_FORM = 'MyCrmProductForm';
+
+/** 个人文档管理（云盘私有空间，非 ERP 用户；类型目录） */
+export const MY_DOCS = 'MyDocs';
+
+/** 个人文档管理的类型目录页（复用云盘页 personalMode） */
+export const MY_DOCS_FOLDER = 'MyDocsFolder';
+
 export const WORKSPACE_ORDERS = 'WorkspaceOrders';
 export const WORKSPACE_PROJECTS = 'WorkspaceProjects';
 export const WORKSPACE_TODOS = 'WorkspaceTodos';
@@ -344,6 +363,18 @@ export default {
     APPS_WAREHOUSE_INOUT,
     APPS_LEGACY_STOCK,
     MY_SUPPLIERS,
+    MY_CRM_CONTACTS,
+    MY_CRM_CONTACT_DETAIL,
+    MY_CRM_CONTACT_FORM,
+    MY_CRM_ORDERS,
+    MY_CRM_ORDER_FORM,
+    MY_CRM_SAMPLES,
+    MY_CRM_SAMPLE_DETAIL,
+    MY_CRM_SAMPLE_FORM,
+    MY_CRM_PRODUCTS,
+    MY_CRM_PRODUCT_FORM,
+    MY_DOCS,
+    MY_DOCS_FOLDER,
     WORKSPACE_ORDERS,
     WORKSPACE_PROJECTS,
     WORKSPACE_TODOS,

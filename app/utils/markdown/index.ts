@@ -7,7 +7,6 @@ import parseUrl from 'url-parse';
 import {getViewPortWidth} from '@utils/images';
 import {logError} from '@utils/log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
-import {typography} from '@utils/typography';
 import {safeDecodeURIComponent} from '@utils/url';
 
 import type {MarkdownTextStyles, SearchPattern} from '@typings/global/markdown';
@@ -48,43 +47,54 @@ export const getMarkdownTextStyles = makeStyleSheetFromTheme((theme: Theme) => {
         link: {
             color: theme.linkColor,
         },
+
+        // 标题紧凑刻度：聊天正文 15px，标题最多 17px，层级靠加粗/微大表达。
+        // 旧值 28/25/22/20/18/16px 会让 bot 消息和粘贴文本里的 markdown 标题
+        // （如「# 1. 传输到目标机器」）渲染成近 2 倍大，观感突兀（微信不解析
+        // markdown，保持原始大小）。
         heading1: {
-            ...typography('Heading', 700),
+            fontSize: 17,
+            fontWeight: '700',
         },
         heading1Text: {
             paddingTop: platformHeadingPadding,
             paddingBottom: 6,
         },
         heading2: {
-            ...typography('Heading', 600),
+            fontSize: 16,
+            fontWeight: '700',
         },
         heading2Text: {
             paddingTop: platformHeadingPadding,
             paddingBottom: 6,
         },
         heading3: {
-            ...typography('Heading', 500),
+            fontSize: 16,
+            fontWeight: '600',
         },
         heading3Text: {
             paddingTop: platformHeadingPadding,
             paddingBottom: 6,
         },
         heading4: {
-            ...typography('Heading', 400),
+            fontSize: 15,
+            fontWeight: '600',
         },
         heading4Text: {
             paddingTop: platformHeadingPadding,
             paddingBottom: 6,
         },
         heading5: {
-            ...typography('Heading', 300),
+            fontSize: 15,
+            fontWeight: '600',
         },
         heading5Text: {
             paddingTop: platformHeadingPadding,
             paddingBottom: 6,
         },
         heading6: {
-            ...typography('Heading', 200),
+            fontSize: 15,
+            fontWeight: '600',
         },
         heading6Text: {
             paddingTop: platformHeadingPadding,

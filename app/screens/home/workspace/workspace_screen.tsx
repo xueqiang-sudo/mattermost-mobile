@@ -88,6 +88,9 @@ type CommonCard = {
 
     /** RNN 推送目标（无底部导航条）；无 rnn 为占位按钮 */
     rnn?: {name: string; title: string; passProps?: Record<string, unknown>; options?: Record<string, unknown>};
+
+    /** react-navigation 栈内跳转目标（workspace 栈注册的页面，如客户/供应商管理） */
+    stack?: {name: string; params?: Record<string, unknown>};
 };
 
 const BOT_CHAT_TOPBAR_HIDDEN = {topBar: {visible: false}};
@@ -144,14 +147,65 @@ const WORK_BRIEF_CARD: CommonCard = {
     rnn: {name: Screens.WORK_BRIEF, title: '工作简报', options: BOT_CHAT_TOPBAR_HIDDEN},
 };
 
-// 非 ERP 团队的占位卡片（功能后续接入）
+// 非 ERP 团队占位卡片（功能后续接入；文档管理已实现，见 MY_DOCS_CARD）
 const NON_ERP_PLACEHOLDER_CARDS: CommonCard[] = [
-    {key: 'product_mgmt', icon: 'text-box-outline', labelId: 'home.grid.product_mgmt', defaultLabel: '产品管理'},
-    {key: 'sample_mgmt', icon: 'flask-outline', labelId: 'home.grid.sample_mgmt', defaultLabel: '打样管理'},
-    {key: 'order_mgmt', icon: 'file-text-outline', labelId: 'home.grid.order_mgmt', defaultLabel: '订单管理'},
-    {key: 'doc_mgmt', icon: 'content-copy', labelId: 'home.grid.doc_mgmt', defaultLabel: '文档管理'},
     {key: 'ledger', icon: 'book-outline', labelId: 'home.grid.ledger', defaultLabel: '流水账'},
 ];
+
+// 个人客户/供应商管理（独立 my-crm 插件，数据个人私有存服务器 KV）：
+// 同一套页面按 type 区分；排在占位卡片之前，默认两行内可见
+const MY_CRM_CARDS: CommonCard[] = [
+    {
+        key: 'customer_mgmt',
+        icon: 'account-tie-outline',
+        labelId: 'home.grid.customer_mgmt',
+        defaultLabel: '客户管理',
+        stack: {name: Screens.MY_CRM_CONTACTS, params: {type: 'customer'}},
+    },
+    {
+        key: 'supplier_mgmt',
+        icon: 'truck-outline',
+        labelId: 'home.grid.supplier_mgmt',
+        defaultLabel: '供应商管理',
+        stack: {name: Screens.MY_CRM_CONTACTS, params: {type: 'supplier'}},
+    },
+];
+
+// 个人产品管理（prod_bot 对话自动入库 + 手动维护，动态字段，同存 my-crm 插件）
+const MY_PRODUCTS_CARD: CommonCard = {
+    key: 'product_mgmt',
+    icon: 'text-box-outline',
+    labelId: 'home.grid.product_mgmt',
+    defaultLabel: '产品管理',
+    stack: {name: Screens.MY_CRM_PRODUCTS},
+};
+
+// 个人打样管理（挂在客户下，同存 my-crm 插件；阶段推进 + 一键转订单）
+const MY_SAMPLES_CARD: CommonCard = {
+    key: 'sample_mgmt',
+    icon: 'flask-outline',
+    labelId: 'home.grid.sample_mgmt',
+    defaultLabel: '打样管理',
+    stack: {name: Screens.MY_CRM_SAMPLES},
+};
+
+// 个人订单管理（挂在客户/供应商下，与联系人同存 my-crm 插件，互相关联）
+const MY_ORDERS_CARD: CommonCard = {
+    key: 'order_mgmt',
+    icon: 'file-text-outline',
+    labelId: 'home.grid.order_mgmt',
+    defaultLabel: '订单管理',
+    stack: {name: Screens.MY_CRM_ORDERS},
+};
+
+// 个人文档管理（云盘私有空间 + 类型目录，文件上传/删除/预览复用云盘页）
+const MY_DOCS_CARD: CommonCard = {
+    key: 'doc_mgmt',
+    icon: 'content-copy',
+    labelId: 'home.grid.doc_mgmt',
+    defaultLabel: '文档管理',
+    stack: {name: Screens.MY_DOCS},
+};
 
 type RecentMessage = {
     postId: string;
@@ -872,13 +926,18 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
             return;
         }
 
+        if (card.stack) {
+            navigation.navigate(card.stack.name, card.stack.params);
+            return;
+        }
+
         // 占位按钮：提示功能开发中
         Alert.alert(
             intl.formatMessage({id: 'home.placeholder.title', defaultMessage: '功能开发中'}),
             intl.formatMessage({id: 'home.placeholder.message', defaultMessage: '此功能即将上线，敬请期待。'}),
             [{text: intl.formatMessage({id: 'ok', defaultMessage: '我知道了'})}],
         );
-    }, [intl]);
+    }, [intl, navigation]);
 
     const renderCommonCard = (card: CommonCard) => {
         const label = intl.formatMessage({id: card.labelId, defaultMessage: card.defaultLabel});
@@ -971,7 +1030,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     if (isErpClient) {
         items.push(SUPPLIER_CARD);
     }
-    items.push(...(isErpTeam ? visibleErpCards : NON_ERP_PLACEHOLDER_CARDS));
+    items.push(...(isErpTeam ? visibleErpCards : [...MY_CRM_CARDS, MY_PRODUCTS_CARD, MY_SAMPLES_CARD, MY_ORDERS_CARD, MY_DOCS_CARD, ...NON_ERP_PLACEHOLDER_CARDS]));
 
     // 两行放不下（> numColumns * 2）时折叠：前两行 + 末格「更多」；展开后全部显示 + 末尾「收起」
     const needsCollapse = items.length > numColumns * 2;

@@ -1,8 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {useNavigation} from '@react-navigation/native';
-import React, {useCallback, useEffect, useState} from 'react';
+import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
+import React, {useCallback, useEffect, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
@@ -385,24 +385,54 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
 
 // ---- Component ----
 
+/** 路由参数：个人文档管理（非 ERP 首页「文档管理」）复用本页时传入 */
+type DriveScreenParams = {
+
+    /** 进入时直接定位到的文件夹（个人文档的类型目录） */
+    initialParentId?: string;
+
+    /** 面包屑里显示的当前文件夹名 */
+    initialBreadcrumbName?: string;
+
+    /** 个人文档模式：scope 固定 private、写权限不依赖 dashboard、隐藏公有/私有切换 */
+    personalMode?: boolean;
+
+    /** 页面标题（默认「企业云盘」） */
+    title?: string;
+};
+
 const CloudDriveScreen = () => {
     const intl = useIntl();
     const theme = useTheme();
     const serverUrl = useServerUrl();
     const navigation = useNavigation();
     const style = getStyleSheet(theme);
+    const route = useRoute<RouteProp<{params: DriveScreenParams}, 'params'>>();
+    const {personalMode, title: routeTitle} = route.params || {};
 
-    // Core state
+    // 标题（个人文档模式传入类型名，如「文档管理 · 合同」）
+    useLayoutEffect(() => {
+        if (routeTitle) {
+            navigation.setOptions({title: routeTitle});
+        }
+    }, [navigation, routeTitle]);
+
+    // Core state（个人文档模式：初始定位到指定目录、固定私有 scope）
     const [teamId, setTeamId] = useState('');
-    const [parentId, setParentId] = useState('');
-    const [scope, setScope] = useState<Scope>('public');
+    const [parentId, setParentId] = useState(personalMode ? (route.params?.initialParentId || '') : '');
+    const [scope, setScope] = useState<Scope>(personalMode ? 'private' : 'public');
     const [files, setFiles] = useState<DriveFile[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
     // 云盘写入权限（drive_write flag；控制上传/新建入口）
-    const [canWrite, setCanWrite] = useState(false);
+    // 个人文档模式：个人私有空间不需要 dashboard 权限，直接可写
+    const [canWrite, setCanWrite] = useState(Boolean(personalMode));
     useEffect(() => {
+        if (personalMode) {
+            setCanWrite(true);
+            return undefined;
+        }
         let cancelled = false;
         getDashboardAccess(serverUrl).
             then((access) => {
@@ -420,8 +450,12 @@ const CloudDriveScreen = () => {
         };
     }, [serverUrl]);
 
-    // Breadcrumb navigation stack
-    const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
+    // Breadcrumb navigation stack（个人文档模式：从指定目录开始）
+    const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>(() => (
+        personalMode && route.params?.initialParentId && route.params?.initialBreadcrumbName ?
+            [{id: route.params.initialParentId, name: route.params.initialBreadcrumbName}] :
+            []
+    ));
 
     // Create folder modal
     const [showCreateModal, setShowCreateModal] = useState(false);
@@ -1347,9 +1381,9 @@ const CloudDriveScreen = () => {
             {/* Breadcrumb */}
             {renderBreadcrumbs()}
 
-            {/* Toolbar: scope toggle + new folder */}
+            {/* Toolbar: scope toggle + new folder（个人文档模式隐藏公有/私有切换） */}
             <View style={style.toolbar}>
-                <View style={style.scopeToggle}>
+                <View style={[style.scopeToggle, personalMode && {display: 'none'}]}>
                     <TouchableOpacity
                         style={[style.scopeBtn, scope === 'public' && style.scopeBtnActive]}
                         onPress={() => onScopeChange('public')}
