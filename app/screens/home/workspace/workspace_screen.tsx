@@ -805,25 +805,35 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         load();
     }, [serverUrl]);
 
-    // 待办（与消息 Tab 右上角待办按钮同源）
-    useEffect(() => {
-        const load = async () => {
-            try {
-                if (!currentTeamId) {
-                    setTodoItems([]);
-                    return;
-                }
-                const todos = await fetchUserTodos(serverUrl, currentTeamId);
-                setTodoItems((todos || []).slice(0, 8).map((t, idx) => ({
-                    key: `${t.channel_id}-${t.lineNumber}-${idx}`,
-                    text: t.text,
-                })));
-            } catch {
+    // 待办（与消息 Tab 右上角待办按钮同源）：聚合该团队所有频道里与当前用户相关的待办
+    const loadHomeTodos = useCallback(async () => {
+        try {
+            if (!currentTeamId) {
                 setTodoItems([]);
+                return;
             }
-        };
-        load();
+            const todos = await fetchUserTodos(serverUrl, currentTeamId);
+            setTodoItems((todos || []).slice(0, 8).map((t, idx) => ({
+                key: `${t.channel_id}-${t.lineNumber}-${idx}`,
+                text: t.text,
+            })));
+        } catch {
+            setTodoItems([]);
+        }
     }, [serverUrl, currentTeamId]);
+
+    useEffect(() => {
+        loadHomeTodos();
+    }, [loadHomeTodos]);
+
+    // 待办变更联动：待办管理页（更多）或消息 Tab 待办列表里增删改后触发
+    // TODO_LIST_UPDATED，首页待办区跟随刷新（否则返回首页仍是旧数据）
+    useEffect(() => {
+        const sub = DeviceEventEmitter.addListener(Events.TODO_LIST_UPDATED, () => {
+            loadHomeTodos();
+        });
+        return () => sub.remove();
+    }, [loadHomeTodos]);
 
     // ---- 渲染：滚动信息区 ----
     const renderSection = (icon: string, titleId: string, titleDefault: string, more: () => void, children: React.ReactNode) => (

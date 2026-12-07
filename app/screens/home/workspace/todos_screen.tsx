@@ -229,9 +229,8 @@ const TodosScreen = () => {
 
                 setEditModalVisible(false);
                 setEditTodo(null);
-                // Reload todos
-                const data = await fetchUserTodos(serverUrl, teamId);
-                setTodos(data);
+                // Reload todos（走 loadTodos 以触发 TODO_LIST_UPDATED，首页待办区联动刷新）
+                await loadTodos();
             } else {
                 Alert.alert(
                     intl.formatMessage({id: 'workspace.todos.error', defaultMessage: 'Error'}),
@@ -246,7 +245,7 @@ const TodosScreen = () => {
         } finally {
             setSaving(false);
         }
-    }, [editTodo, editText, serverUrl, teamId, intl]);
+    }, [editTodo, editText, serverUrl, teamId, intl, loadTodos]);
 
     const handleDelete = useCallback((todo: UserTodo) => {
         Alert.alert(
@@ -264,9 +263,8 @@ const TodosScreen = () => {
                         try {
                             const result = await deleteTodo(serverUrl, teamId, todo.channel_id, todo.lineNumber);
                             if (result.ok) {
-                                // Reload todos
-                                const data = await fetchUserTodos(serverUrl, teamId);
-                                setTodos(data);
+                                // Reload todos（走 loadTodos 以触发 TODO_LIST_UPDATED，首页待办区联动刷新）
+                                await loadTodos();
                             } else {
                                 Alert.alert(
                                     intl.formatMessage({id: 'workspace.todos.error', defaultMessage: 'Error'}),
@@ -283,7 +281,7 @@ const TodosScreen = () => {
                 },
             ],
         );
-    }, [serverUrl, teamId, intl]);
+    }, [serverUrl, teamId, intl, loadTodos]);
 
     const renderItem = ({item}: {item: UserTodo}) => (
         <View style={styles.card}>
