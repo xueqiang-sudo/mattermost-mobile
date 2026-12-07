@@ -61,38 +61,10 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         borderWidth: 1,
         borderColor: changeOpacity(theme.centerChannelColor, 0.08),
     },
-    cardPinned: {
-        backgroundColor: changeOpacity(theme.buttonBg, 0.06),
-        borderColor: changeOpacity(theme.buttonBg, 0.2),
-    },
     cardHeader: {
         flexDirection: 'row',
         alignItems: 'flex-start',
         marginBottom: 8,
-    },
-    pinBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: changeOpacity(theme.errorTextColor, 0.12),
-        borderRadius: 4,
-        paddingHorizontal: 6,
-        paddingVertical: 2,
-        marginRight: 8,
-    },
-    pinBadgeText: {
-        ...typography('Body', 50, 'SemiBold'),
-        color: theme.errorTextColor,
-        marginLeft: 2,
-    },
-    priorityBadge: {
-        borderRadius: 4,
-        paddingHorizontal: 6,
-        paddingVertical: 2,
-        marginRight: 8,
-    },
-    priorityBadgeText: {
-        ...typography('Body', 50, 'SemiBold'),
-        color: '#fff',
     },
     cardTitle: {
         ...typography('Body', 200, 'SemiBold'),
@@ -124,12 +96,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         marginLeft: 4,
     },
 }));
-
-const PRIORITY_COLORS: Record<string, string> = {
-    normal: '#6B7280',
-    important: '#F59E0B',
-    urgent: '#EF4444',
-};
 
 function formatTime(ts: number): string {
     const d = new Date(ts);
@@ -164,12 +130,8 @@ const AnnouncementListScreen = ({route}: Props) => {
             const teamId = await getCurrentTeamId(database);
             if (!teamId) {return;}
             const data = await fetchAnnouncements(serverUrl, teamId);
-            // Sort: pinned first, then by create_at desc
-            data.sort((a, b) => {
-                if (a.is_pinned && !b.is_pinned) {return -1;}
-                if (!a.is_pinned && b.is_pinned) {return 1;}
-                return b.create_at - a.create_at;
-            });
+            // 置顶功能已下线：统一按发布时间倒序（最新在前）
+            data.sort((a, b) => b.create_at - a.create_at);
             setAnnouncements(data);
         } catch {
             // ignore
@@ -237,32 +199,13 @@ const AnnouncementListScreen = ({route}: Props) => {
     }, [serverUrl, intl, loadAnnouncements]);
 
     const renderCard = ({item}: {item: Announcement}) => {
-        const priorityColor = PRIORITY_COLORS[item.priority] || PRIORITY_COLORS.normal;
-        const priorityLabel = intl.formatMessage({
-            id: `announcement.priority.${item.priority}`,
-            defaultMessage: item.priority === 'normal' ? '普通' : item.priority === 'important' ? '重要' : '紧急',
-        });
-
         return (
             <TouchableOpacity
-                style={[styles.card, item.is_pinned && styles.cardPinned]}
+                style={styles.card}
                 onPress={() => handlePress(item)}
                 activeOpacity={0.7}
             >
                 <View style={styles.cardHeader}>
-                    {item.is_pinned && (
-                        <View style={styles.pinBadge}>
-                            <CompassIcon name='pin-outline' size={12} color={theme.errorTextColor}/>
-                            <Text style={styles.pinBadgeText}>
-                                {intl.formatMessage({id: 'announcement.pinned', defaultMessage: '置顶'})}
-                            </Text>
-                        </View>
-                    )}
-                    {item.priority !== 'normal' && (
-                        <View style={[styles.priorityBadge, {backgroundColor: priorityColor}]}>
-                            <Text style={styles.priorityBadgeText}>{priorityLabel}</Text>
-                        </View>
-                    )}
                     <Text style={styles.cardTitle} numberOfLines={2}>
                         {item.title}
                     </Text>

@@ -7,7 +7,6 @@ import {useIntl} from 'react-intl';
 import {Alert, DeviceEventEmitter, ScrollView, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
-import CompassIcon from '@components/compass_icon';
 import {Events, Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
@@ -60,34 +59,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         flex: 1,
         padding: 16,
     },
-    badges: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 12,
-        gap: 8,
-    },
-    pinBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: changeOpacity(theme.errorTextColor, 0.12),
-        borderRadius: 4,
-        paddingHorizontal: 8,
-        paddingVertical: 4,
-    },
-    pinBadgeText: {
-        ...typography('Body', 75, 'SemiBold'),
-        color: theme.errorTextColor,
-        marginLeft: 4,
-    },
-    priorityBadge: {
-        borderRadius: 4,
-        paddingHorizontal: 8,
-        paddingVertical: 4,
-    },
-    priorityBadgeText: {
-        ...typography('Body', 75, 'SemiBold'),
-        color: '#fff',
-    },
     title: {
         ...typography('Heading', 300, 'SemiBold'),
         color: theme.centerChannelColor,
@@ -109,12 +80,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         lineHeight: 24,
     },
 }));
-
-const PRIORITY_COLORS: Record<string, string> = {
-    normal: '#6B7280',
-    important: '#F59E0B',
-    urgent: '#EF4444',
-};
 
 function formatDateTime(ts: number): string {
     const d = new Date(ts);
@@ -162,30 +127,9 @@ const AnnouncementDetailScreen = ({route}: Props) => {
         );
     }, [serverUrl, intl, announcement.id, navigation]);
 
-    const priorityColor = PRIORITY_COLORS[announcement.priority] || PRIORITY_COLORS.normal;
-    const priorityLabel = intl.formatMessage({
-        id: `announcement.priority.${announcement.priority}`,
-        defaultMessage: announcement.priority === 'normal' ? '普通' : announcement.priority === 'important' ? '重要' : '紧急',
-    });
-
     return (
         <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
             <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-                <View style={styles.badges}>
-                    {announcement.is_pinned && (
-                        <View style={styles.pinBadge}>
-                            <CompassIcon name='pin-outline' size={14} color={theme.errorTextColor}/>
-                            <Text style={styles.pinBadgeText}>
-                                {intl.formatMessage({id: 'announcement.pinned', defaultMessage: '置顶'})}
-                            </Text>
-                        </View>
-                    )}
-                    {announcement.priority !== 'normal' && (
-                        <View style={[styles.priorityBadge, {backgroundColor: priorityColor}]}>
-                            <Text style={styles.priorityBadgeText}>{priorityLabel}</Text>
-                        </View>
-                    )}
-                </View>
                 <Text style={styles.title}>{announcement.title}</Text>
                 <Text style={styles.meta}>
                     {announcement.author_name} · {formatDateTime(announcement.create_at)}

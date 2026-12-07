@@ -4,7 +4,7 @@
 import {useNavigation} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {Alert, DeviceEventEmitter, Keyboard, ScrollView, Switch, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {Alert, DeviceEventEmitter, Keyboard, ScrollView, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {Events} from '@constants';
@@ -72,51 +72,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         minHeight: 150,
         textAlignVertical: 'top',
     },
-    priorityOptions: {
-        flexDirection: 'row',
-        gap: 12,
-    },
-    priorityOption: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 12,
-        borderRadius: 8,
-        borderWidth: 2,
-        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
-    },
-    priorityOptionSelected: {
-        borderColor: theme.buttonBg,
-        backgroundColor: changeOpacity(theme.buttonBg, 0.08),
-    },
-    priorityDot: {
-        width: 10,
-        height: 10,
-        borderRadius: 5,
-        marginRight: 6,
-    },
-    priorityLabel: {
-        ...typography('Body', 100, 'SemiBold'),
-        color: theme.centerChannelColor,
-    },
-    toggleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingVertical: 12,
-    },
-    toggleLabel: {
-        ...typography('Body', 200, 'Regular'),
-        color: theme.centerChannelColor,
-    },
 }));
-
-const PRIORITY_COLORS: Record<string, string> = {
-    normal: '#6B7280',
-    important: '#F59E0B',
-    urgent: '#EF4444',
-};
 
 const AnnouncementFormScreen = ({route}: Props) => {
     const intl = useIntl();
@@ -140,8 +96,6 @@ const AnnouncementFormScreen = ({route}: Props) => {
 
     const [title, setTitle] = useState(announcement?.title || '');
     const [content, setContent] = useState(announcement?.content || '');
-    const [priority, setPriority] = useState<'normal' | 'important' | 'urgent'>(announcement?.priority || 'normal');
-    const [isPinned, setIsPinned] = useState(announcement?.is_pinned || false);
     const [submitting, setSubmitting] = useState(false);
 
     const isValid = title.trim() && content.trim();
@@ -163,8 +117,9 @@ const AnnouncementFormScreen = ({route}: Props) => {
             const formData: AnnouncementFormData = {
                 title: title.trim(),
                 content: content.trim(),
-                priority,
-                is_pinned: isPinned,
+                // 优先级功能已下线：固定普通；置顶功能已下线：固定不置顶（均保持服务端接口兼容）
+                priority: 'normal',
+                is_pinned: false,
             };
             if (isEdit && announcement) {
                 await updateAnnouncement(serverUrl, teamId, announcement.id, formData);
@@ -182,22 +137,7 @@ const AnnouncementFormScreen = ({route}: Props) => {
         } finally {
             setSubmitting(false);
         }
-    }, [serverUrl, title, content, priority, isPinned, isValid, submitting, isEdit, announcement, intl, navigation]);
-
-    const renderPriorityOption = (value: 'normal' | 'important' | 'urgent', label: string) => {
-        const isSelected = priority === value;
-        const color = PRIORITY_COLORS[value];
-        return (
-            <TouchableOpacity
-                key={value}
-                style={[styles.priorityOption, isSelected && styles.priorityOptionSelected]}
-                onPress={() => setPriority(value)}
-            >
-                <View style={[styles.priorityDot, {backgroundColor: color}]}/>
-                <Text style={styles.priorityLabel}>{label}</Text>
-            </TouchableOpacity>
-        );
-    };
+    }, [serverUrl, title, content, isValid, submitting, isEdit, announcement, intl, navigation]);
 
     return (
         <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
@@ -218,17 +158,6 @@ const AnnouncementFormScreen = ({route}: Props) => {
 
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
-                        {intl.formatMessage({id: 'announcement.form.priority', defaultMessage: '优先级'})}
-                    </Text>
-                    <View style={styles.priorityOptions}>
-                        {renderPriorityOption('normal', intl.formatMessage({id: 'announcement.priority.normal', defaultMessage: '普通'}))}
-                        {renderPriorityOption('important', intl.formatMessage({id: 'announcement.priority.important', defaultMessage: '重要'}))}
-                        {renderPriorityOption('urgent', intl.formatMessage({id: 'announcement.priority.urgent', defaultMessage: '紧急'}))}
-                    </View>
-                </View>
-
-                <View style={styles.fieldGroup}>
-                    <Text style={styles.label}>
                         {intl.formatMessage({id: 'announcement.form.content', defaultMessage: '正文'})}
                         <Text style={styles.required}> *</Text>
                     </Text>
@@ -240,19 +169,6 @@ const AnnouncementFormScreen = ({route}: Props) => {
                         multiline={true}
                         textAlignVertical='top'
                     />
-                </View>
-
-                <View style={styles.fieldGroup}>
-                    <View style={styles.toggleRow}>
-                        <Text style={styles.toggleLabel}>
-                            {intl.formatMessage({id: 'announcement.form.pin', defaultMessage: '置顶此公告'})}
-                        </Text>
-                        <Switch
-                            value={isPinned}
-                            onValueChange={setIsPinned}
-                            trackColor={{false: changeOpacity(theme.centerChannelColor, 0.16), true: theme.buttonBg}}
-                        />
-                    </View>
                 </View>
 
                 <TouchableOpacity

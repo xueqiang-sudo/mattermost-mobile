@@ -751,6 +751,8 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                 return;
             }
             const data = await fetchAnnouncements(serverUrl, currentTeamId);
+            // 置顶功能已下线：统一按发布时间倒序（最新在前）
+            data.sort((a, b) => b.create_at - a.create_at);
             setNewsItems(data);
             const access = await getDashboardAccess(serverUrl, currentTeamId);
             newsCanWriteRef.current = access?.announcement_write === true;
@@ -1042,7 +1044,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                     <MarqueeList
                         items={newsItems.slice(0, 8).map((it) => ({
                             key: it.id,
-                            text: `${it.is_pinned ? '📌 ' : ''}${it.title}`,
+                            text: it.title,
                             subText: `${formatNewsDate(it.create_at)}${it.author_name ? ` · ${it.author_name}` : ''}`,
                             onPress: () => openAnnouncementDetail(it),
                         }))}
