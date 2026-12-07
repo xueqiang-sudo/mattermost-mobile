@@ -350,8 +350,11 @@ const Body = ({
     // Strip @bot mention prefix in bot GM channels (aligned with webapp post_message_view.tsx).
     // The server prepends @bot_username to messages in 2-member bot GM channels
     // so that bots can detect the mention. We hide this from the user.
+    // 【文件消息修复】\s+ 改为 \s*：文件消息的正文是 "!{file:ID}"，上方的
+    // FILE_MARKER_RE 已把标记连同尾随空白剥掉，剩 "@huaxian_bot" 结尾没有空格，
+    // 旧正则 \s+ 匹配不到 → @bot 原样显示在文件上方。文字消息不受影响。
     if (channel?.type === 'G' && channel?.groupCategory?.startsWith('botgm_')) {
-        displayMessage = displayMessage.replace(/^@\w+\s+/, '');
+        displayMessage = displayMessage.replace(/^@\w+\s*/, '').trim();
     }
     const quotedPostId = post.props?.quoted_post_id;
     const hasTextMessage = Boolean(displayMessage.length || (isEdited && !hasFiles));

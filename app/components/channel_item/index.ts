@@ -154,12 +154,25 @@ const enhance = withObservables(['channel', 'shouldHighlightActive', 'shouldHigh
 
     const channelInfoObservable = isOnHome ? observeChannelInfo(database, channel.id) : of$(undefined);
 
+    // bot 两人群（botgm_）：服务端会给消息加 @bot 前缀，预览前剥除（见 lastPostPreview）
+    // channel 可能是 ChannelModel（groupCategory）或原始 API 对象（group_category），两种都取
+    const channelWithCategory = channel as {groupCategory?: string; group_category?: string};
+    const isBotGmChannel = channel.type === General.GM_CHANNEL &&
+        Boolean((channelWithCategory.groupCategory ?? channelWithCategory.group_category)?.startsWith('botgm_'));
+
     const lastPostPreview = isOnHome ?
         combineLatest([lastPostWithFiles, channelInfoObservable]).pipe(
             switchMap(([postWithFiles, channelInfo]) => {
                 const post = postWithFiles?.post;
                 const postType = post?.type ?? '';
                 let message = post?.message ?? '';
+
+                // bot 两人群（botgm_）：服务端给每条消息加 @bot 前缀（供机器人识别），
+                // 列表预览与聊天区（post body）一致地剥掉；文件消息剥掉 !{file} 标记后
+                // 可能只剩 "@bot"（无尾随空格），用 \s* 兜底。
+                if (isBotGmChannel) {
+                    message = message.replace(/^@\w+\s*/, '').trim();
+                }
 
                 // Handle system join/add team messages - look up user by username and use display name
                 if (post && (postType === Post.POST_TYPES.JOIN_TEAM || postType === Post.POST_TYPES.ADD_TO_TEAM)) {
