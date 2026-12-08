@@ -308,9 +308,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         justifyContent: 'center',
         paddingVertical: 60,
     },
-    emptyIcon: {
-        marginBottom: 16,
-    },
     emptyTitle: {
         ...typography('Heading', 200, 'SemiBold'),
         color: theme.centerChannelColor,
@@ -1306,12 +1303,6 @@ const CloudDriveScreen = () => {
         if (loading) return null;
         return (
             <View style={style.emptyState}>
-                <CompassIcon
-                    name='folder-open-outline'
-                    size={56}
-                    color={changeOpacity(theme.centerChannelColor, 0.24)}
-                    style={style.emptyIcon}
-                />
                 <Text style={style.emptyTitle}>
                     {intl.formatMessage({id: 'workbench.drive.empty_title', defaultMessage: 'No files'})}
                 </Text>

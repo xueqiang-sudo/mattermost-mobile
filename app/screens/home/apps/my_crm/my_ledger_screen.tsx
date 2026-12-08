@@ -23,8 +23,8 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 /** 与 finance_bot 的记账对话（RNN 推屏，同 AI助手卡片机制） */
 const FINANCE_BOT_CHAT = {
     name: Screens.WORKSPACE_BOT_CHAT,
-    title: 'AI Ledger',
-    passProps: {botUsername: 'finance_bot', title: 'AI 记账'},
+    title: '流水账',
+    passProps: {botUsername: 'finance_bot', title: '流水账', showLedgerButton: true},
     options: {topBar: {visible: false}},
 };
 
@@ -39,34 +39,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
-    },
-    aiEntry: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        marginHorizontal: 16,
-        marginBottom: 12,
-        paddingVertical: 12,
-        paddingHorizontal: 14,
-        borderRadius: 10,
-        backgroundColor: changeOpacity(theme.buttonBg, 0.1),
-    },
-    aiEntryIcon: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
-        backgroundColor: changeOpacity(theme.buttonBg, 0.16),
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    aiEntryText: {
-        ...typography('Body', 100, 'SemiBold'),
-        color: theme.buttonBg,
-        flex: 1,
-    },
-    aiEntryArrow: {
-        ...typography('Body', 100, 'Regular'),
-        color: changeOpacity(theme.buttonBg, 0.6),
     },
     monthRow: {
         flexDirection: 'row',
@@ -195,7 +167,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 200, 'Regular'),
         color: changeOpacity(theme.centerChannelColor, 0.56),
         textAlign: 'center',
-        marginTop: 12,
     },
 }));
 
@@ -254,30 +225,8 @@ const MyLedgerScreen = () => {
         }, [serverUrl]),
     );
 
-    const handleAdd = useCallback(() => {
-        navigation.navigate(Screens.MY_CRM_LEDGER_FORM, {mode: 'create'});
-    }, [navigation]);
-
-    useLayoutEffect(() => {
-        navigation.setOptions({
-            headerRight: () => (
-                <TouchableOpacity
-                    style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={handleAdd}
-                    testID='my_ledger.add_button'
-                >
-                    <CompassIcon
-                        name='plus'
-                        size={24}
-                        color={theme.buttonBg}
-                    />
-                </TouchableOpacity>
-            ),
-        });
-    }, [navigation, handleAdd, theme]);
-
-    /** 打开与 finance_bot 的记账对话 */
-    const openAiChat = useCallback(() => {
+    /** 右上角机器人：打开与 finance_bot 的记账对话（同 AI助手卡片机制） */
+    const openBotChat = useCallback(() => {
         goToScreen(
             FINANCE_BOT_CHAT.name,
             FINANCE_BOT_CHAT.title,
@@ -285,6 +234,24 @@ const MyLedgerScreen = () => {
             FINANCE_BOT_CHAT.options,
         );
     }, []);
+
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            headerRight: () => (
+                <TouchableOpacity
+                    style={{paddingHorizontal: 12, paddingVertical: 6}}
+                    onPress={openBotChat}
+                    testID='my_ledger.bot_button'
+                >
+                    <CompassIcon
+                        name='robot-happy'
+                        size={24}
+                        color={theme.buttonBg}
+                    />
+                </TouchableOpacity>
+            ),
+        });
+    }, [navigation, openBotChat, theme]);
 
     const handlePress = useCallback((entry: CrmLedgerEntry) => {
         navigation.navigate(Screens.MY_CRM_LEDGER_FORM, {mode: 'edit', entry});
@@ -382,26 +349,6 @@ const MyLedgerScreen = () => {
             style={styles.container}
             edges={['bottom', 'left', 'right']}
         >
-            {/* AI 记账入口 */}
-            <TouchableOpacity
-                style={styles.aiEntry}
-                onPress={openAiChat}
-                activeOpacity={0.7}
-                testID='my_ledger.ai_entry'
-            >
-                <View style={styles.aiEntryIcon}>
-                    <CompassIcon
-                        name='robot-happy'
-                        size={22}
-                        color={theme.buttonBg}
-                    />
-                </View>
-                <Text style={styles.aiEntryText}>
-                    {intl.formatMessage({id: 'my_ledger.ai_entry', defaultMessage: 'AI 记账：说句话就记一笔，自动入库'})}
-                </Text>
-                <Text style={styles.aiEntryArrow}>{'>'}</Text>
-            </TouchableOpacity>
-
             {/* 月份切换 + 汇总 */}
             <View style={styles.monthRow}>
                 <TouchableOpacity
@@ -480,14 +427,9 @@ const MyLedgerScreen = () => {
 
             {filtered.length === 0 ? (
                 <View style={styles.emptyContainer}>
-                    <CompassIcon
-                        name='book-outline'
-                        size={48}
-                        color={changeOpacity(theme.centerChannelColor, 0.24)}
-                    />
                     <Text style={styles.emptyText}>
                         {entries.length === 0 ?
-                            intl.formatMessage({id: 'my_ledger.empty', defaultMessage: '暂无流水。点上方「AI 记账」或右上角 + 手动记账'}) :
+                            intl.formatMessage({id: 'my_ledger.empty', defaultMessage: '暂无流水，请点击右上角机器人记账'}) :
                             intl.formatMessage({id: 'my_ledger.no_match', defaultMessage: '本月暂无匹配的流水'})}
                     </Text>
                 </View>

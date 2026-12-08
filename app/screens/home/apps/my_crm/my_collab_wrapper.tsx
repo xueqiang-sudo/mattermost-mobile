@@ -16,6 +16,8 @@ import {getChatListBackdropColor} from '@utils/theme';
 import MyCrmContactDetailScreen from './my_crm_detail_screen';
 import MyCrmContactFormScreen from './my_crm_form_screen';
 import MyCrmListScreen from './my_crm_list_screen';
+import MyLedgerFormScreen from './my_ledger_form_screen';
+import MyLedgerScreen from './my_ledger_screen';
 import MyOrderFormScreen from './my_order_form_screen';
 import MyOrdersScreen from './my_orders_screen';
 import MyProductFormScreen from './my_product_form_screen';
@@ -64,6 +66,8 @@ export default function MyCollabWrapper({initialRoute}: Props) {
                 <Stack.Screen name={Screens.MY_CRM_SAMPLE_FORM} component={MySampleFormScreen} options={{title: '新建打样'}}/>
                 <Stack.Screen name={Screens.MY_CRM_ORDERS} component={MyOrdersScreen} options={{title: '订单管理'}}/>
                 <Stack.Screen name={Screens.MY_CRM_ORDER_FORM} component={MyOrderFormScreen} options={{title: '新建订单'}}/>
+                <Stack.Screen name={Screens.MY_CRM_LEDGER} component={MyLedgerScreen} options={{title: '流水账'}}/>
+                <Stack.Screen name={Screens.MY_CRM_LEDGER_FORM} component={MyLedgerFormScreen} options={{title: '记一笔'}}/>
             </Stack.Navigator>
         </NavigationContainer>
     );

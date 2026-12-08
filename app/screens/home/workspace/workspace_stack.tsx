@@ -52,7 +52,6 @@ import MyProductsScreen from '../apps/my_crm/my_products_screen';
 import MySampleDetailScreen from '../apps/my_crm/my_sample_detail_screen';
 import MySampleFormScreen from '../apps/my_crm/my_sample_form_screen';
 import MySamplesScreen from '../apps/my_crm/my_samples_screen';
-import MyDocsScreen from '../apps/my_docs/my_docs_screen';
 import AnnouncementListScreen from '../channel_list/company_announcements/announcement_list_screen';
 import AnnouncementDetailScreen from '../channel_list/company_announcements/announcement_detail_screen';
 import AnnouncementFormScreen from '../channel_list/company_announcements/announcement_form_screen';
@@ -156,12 +155,7 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
                 options={{title: '记一笔'}}
             />
 
-            {/* ── 个人文档管理（云盘私有空间 + 类型目录，复用云盘页） ── */}
-            <Stack.Screen
-                name={Screens.MY_DOCS}
-                component={MyDocsScreen}
-                options={{title: '文档管理'}}
-            />
+            {/* ── 个人文档管理（云盘私有空间，用户自建文件夹分类，复用云盘页） ── */}
             <Stack.Screen
                 name={Screens.MY_DOCS_FOLDER}
                 component={CloudDriveScreen}

@@ -170,13 +170,18 @@ const MY_CRM_CARDS: CommonCard[] = [
     },
 ];
 
-// 个人流水账（collab Frappe 存储；finance_bot 对话自动记账 + 手动记账 + 月度汇总）
+// 个人流水账（finance_bot 对话自动记账；列表+统计从聊天页右上角按钮进入）
 const MY_LEDGER_CARD: CommonCard = {
     key: 'ledger',
     icon: 'book-outline',
     labelId: 'home.grid.ledger',
     defaultLabel: '流水账',
-    stack: {name: Screens.MY_CRM_LEDGER},
+    rnn: {
+        name: Screens.WORKSPACE_BOT_CHAT,
+        title: '流水账',
+        passProps: {botUsername: 'finance_bot', title: '流水账', showLedgerButton: true},
+        options: BOT_CHAT_TOPBAR_HIDDEN,
+    },
 };
 
 // prod_bot 聊天入口推屏定义：产品/打样/订单管理共用（右上角下拉菜单互跳列表）
@@ -214,12 +219,13 @@ const MY_ORDERS_CARD: CommonCard = {
 };
 
 // 个人文档管理（云盘私有空间 + 类型目录，文件上传/删除/预览复用云盘页）
+// 个人文档管理（云盘私有空间根目录，用户自建文件夹分类；不再提供固定类型分页）
 const MY_DOCS_CARD: CommonCard = {
     key: 'doc_mgmt',
     icon: 'content-copy',
     labelId: 'home.grid.doc_mgmt',
     defaultLabel: '文档管理',
-    stack: {name: Screens.MY_DOCS},
+    stack: {name: Screens.MY_DOCS_FOLDER, params: {personalMode: true, title: '文档管理'}},
 };
 
 type RecentMessage = {

@@ -15,6 +15,7 @@ export const HOME_CARD_BOT_CHAT: Record<string, HomeCardBotConfig> = {
     huaxian_bot: {labelId: 'home.grid.ai', defaultMessage: 'AI助手', showSchedulesDrawer: false},
     sche_bot: {labelId: 'home.grid.schedules', defaultMessage: '日程安排', showSchedulesDrawer: true},
     prod_bot: {labelId: 'home.grid.product_mgmt', defaultMessage: '产品管理', showSchedulesDrawer: false},
+    finance_bot: {labelId: 'home.grid.ledger', defaultMessage: '流水账', showSchedulesDrawer: false},
 };
 
 export const HOME_CARD_BOT_USERNAMES = Object.keys(HOME_CARD_BOT_CHAT);

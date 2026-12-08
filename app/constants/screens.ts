@@ -143,9 +143,7 @@ export const MY_CRM_LEDGER = 'MyLedger';
 export const MY_CRM_LEDGER_FORM = 'MyLedgerForm';
 
 /** 个人文档管理（云盘私有空间，非 ERP 用户；类型目录） */
-export const MY_DOCS = 'MyDocs';
-
-/** 个人文档管理的类型目录页（复用云盘页 personalMode） */
+/** 个人文档管理（复用云盘页 personalMode，用户自建文件夹分类） */
 export const MY_DOCS_FOLDER = 'MyDocsFolder';
 
 export const WORKSPACE_ORDERS = 'WorkspaceOrders';
@@ -379,7 +377,6 @@ export default {
     MY_CRM_PRODUCT_FORM,
     MY_CRM_LEDGER,
     MY_CRM_LEDGER_FORM,
-    MY_DOCS,
     MY_DOCS_FOLDER,
     WORKSPACE_ORDERS,
     WORKSPACE_PROJECTS,

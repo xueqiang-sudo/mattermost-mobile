@@ -59,6 +59,9 @@ type BotChatProps = {
     /** 是否显示右上角下拉菜单（产品管理/打样管理/订单管理，prod_bot 用） */
     showCollabMenu?: boolean;
 
+    /** 是否显示右上角流水账按钮（finance_bot 用，点击进流水账列表+统计） */
+    showLedgerButton?: boolean;
+
     /** 建群所在团队（供应商会话传供应商 teamId，每个供应商独立群组；默认当前团队） */
     teamId?: string;
 };
@@ -195,7 +198,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
 }));
 
-const BotChatScreen = ({botUsername, title, showSchedulesDrawer, showCollabMenu, teamId}: BotChatProps) => {
+const BotChatScreen = ({botUsername, title, showSchedulesDrawer, showCollabMenu, showLedgerButton, teamId}: BotChatProps) => {
     const theme = useTheme();
     const intl = useIntl();
     const serverUrl = useServerUrl();
@@ -375,6 +378,16 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, showCollabMenu,
         );
     }, []);
 
+    // ---- 右上角流水账按钮（finance_bot 用）：直达流水账列表+统计 ----
+    const openLedgerList = useCallback(() => {
+        goToScreen(
+            Screens.MY_COLLAB_STACK,
+            intl.formatMessage({id: 'my_crm.ledger', defaultMessage: '流水账'}),
+            {initialRoute: Screens.MY_CRM_LEDGER},
+            {topBar: {visible: false}},
+        );
+    }, [intl]);
+
     const renderCollabMenu = () => {
         if (!collabMenuVisible) {
             return null;
@@ -427,6 +440,17 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, showCollabMenu,
                 >
                     <CompassIcon
                         name='menu-down'
+                        size={24}
+                        color={theme.centerChannelColor}
+                    />
+                </TouchableOpacity>
+            ) : showLedgerButton ? (
+                <TouchableOpacity
+                    style={style.headerMenuBtn}
+                    onPress={openLedgerList}
+                >
+                    <CompassIcon
+                        name='currency-usd'
                         size={24}
                         color={theme.centerChannelColor}
                     />
