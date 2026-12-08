@@ -72,27 +72,35 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         alignItems: 'center',
         justifyContent: 'center',
     },
-    filterRow: {
+    // 状态 Tab 条（对齐 ERP 生产制造页：下划线指示 + 各状态数量）
+    statusTabBar: {
         flexDirection: 'row',
-        paddingHorizontal: 16,
-        marginBottom: 8,
-        gap: 8,
+        backgroundColor: theme.centerChannelBg,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.1),
     },
-    filterChip: {
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 14,
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
+    statusTab: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        borderBottomWidth: 2,
+        borderBottomColor: 'transparent',
     },
-    filterChipActive: {
-        backgroundColor: changeOpacity(theme.buttonBg, 0.14),
+    statusTabActive: {
+        borderBottomColor: theme.buttonBg,
     },
-    filterChipText: {
+    statusTabText: {
         ...typography('Body', 75, 'SemiBold'),
-        color: changeOpacity(theme.centerChannelColor, 0.72),
+        color: changeOpacity(theme.centerChannelColor, 0.56),
     },
-    filterChipTextActive: {
+    statusTabTextActive: {
         color: theme.buttonBg,
+    },
+    statusTabCount: {
+        ...typography('Body', 50),
+        color: changeOpacity(theme.centerChannelColor, 0.4),
+        marginLeft: 3,
     },
     searchInput: {
         marginHorizontal: 16,
@@ -344,21 +352,31 @@ const MySamplesScreen = () => {
             style={styles.container}
             edges={['bottom', 'left', 'right']}
         >
+            {/* 状态 Tab 条（对齐 ERP 生产制造页样式，带各状态数量） */}
             <ScrollView
                 horizontal={true}
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.filterRow}
+                style={styles.statusTabBar}
             >
-                {SAMPLE_STATUS_KEYS.map((s) => (
-                    <TouchableOpacity
-                        key={s.key}
-                        style={[styles.filterChip, statusFilter === s.key && styles.filterChipActive]}
-                        onPress={() => setStatusFilter(s.key)}
-                        testID={`my_samples.filter.${s.key}`}
-                    >
-                        <Text style={[styles.filterChipText, statusFilter === s.key && styles.filterChipTextActive]}>{intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}</Text>
-                    </TouchableOpacity>
-                ))}
+                {SAMPLE_STATUS_KEYS.map((s) => {
+                    const count = s.key === 'all' ?
+                        samples.length :
+                        samples.filter((sm) => sm.status === s.key).length;
+                    const active = statusFilter === s.key;
+                    return (
+                        <TouchableOpacity
+                            key={s.key}
+                            style={[styles.statusTab, active && styles.statusTabActive]}
+                            onPress={() => setStatusFilter(s.key)}
+                            testID={`my_samples.filter.${s.key}`}
+                        >
+                            <Text style={[styles.statusTabText, active && styles.statusTabTextActive]}>
+                                {intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}
+                            </Text>
+                            <Text style={styles.statusTabCount}>{count}</Text>
+                        </TouchableOpacity>
+                    );
+                })}
             </ScrollView>
             <TextInput
                 style={styles.searchInput}
