@@ -156,16 +156,16 @@ const NON_ERP_PLACEHOLDER_CARDS: CommonCard[] = [
 const MY_CRM_CARDS: CommonCard[] = [
     {
         key: 'customer_mgmt',
-        icon: 'account-tie-outline',
+        icon: 'account-multiple-outline',
         labelId: 'home.grid.customer_mgmt',
         defaultLabel: '客户管理',
         stack: {name: Screens.MY_CRM_CONTACTS, params: {type: 'customer'}},
     },
     {
         key: 'supplier_mgmt',
-        icon: 'truck-outline',
+        icon: 'car-outline',
         labelId: 'home.grid.supplier_mgmt',
-        defaultLabel: '供应商管理',
+        defaultLabel: '供应商',
         stack: {name: Screens.MY_CRM_CONTACTS, params: {type: 'supplier'}},
     },
 ];
@@ -983,7 +983,18 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     );
 
     const commonKeys = useMemo(
-        () => new Set([...COMMON_CARDS, ...NON_ERP_PLACEHOLDER_CARDS, SUPPLIER_CARD, WORK_BRIEF_CARD].map((c) => c.key)),
+        () => new Set([
+            ...COMMON_CARDS,
+            ...NON_ERP_PLACEHOLDER_CARDS,
+            ...MY_CRM_CARDS,
+            MY_PRODUCTS_CARD,
+            MY_SAMPLES_CARD,
+            MY_ORDERS_CARD,
+            MY_LEDGER_CARD,
+            MY_DOCS_CARD,
+            SUPPLIER_CARD,
+            WORK_BRIEF_CARD,
+        ].map((c) => c.key)),
         [],
     );
 
