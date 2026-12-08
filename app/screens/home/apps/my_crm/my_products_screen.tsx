@@ -20,11 +20,11 @@ import {fetchCrmProducts, type CrmProduct} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
 
-/** 与 prod_bot 的产品整理对话（RNN 推屏，同 AI助手卡片机制） */
+/** 与 prod_bot 的产品录入对话（RNN 推屏，同 AI助手卡片机制） */
 const PROD_BOT_CHAT = {
     name: Screens.WORKSPACE_BOT_CHAT,
-    title: '产品整理',
-    passProps: {botUsername: 'prod_bot', title: '产品整理'},
+    title: '产品管理',
+    passProps: {botUsername: 'prod_bot', title: '产品管理', showCollabMenu: true},
     options: {topBar: {visible: false}},
 };
 
@@ -44,34 +44,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
-    },
-    aiEntry: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        marginHorizontal: 16,
-        marginBottom: 12,
-        paddingVertical: 12,
-        paddingHorizontal: 14,
-        borderRadius: 10,
-        backgroundColor: changeOpacity(theme.buttonBg, 0.1),
-    },
-    aiEntryIcon: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
-        backgroundColor: changeOpacity(theme.buttonBg, 0.16),
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    aiEntryText: {
-        ...typography('Body', 100, 'SemiBold'),
-        color: theme.buttonBg,
-        flex: 1,
-    },
-    aiEntryArrow: {
-        ...typography('Body', 100, 'Regular'),
-        color: changeOpacity(theme.buttonBg, 0.6),
     },
     filterRow: {
         flexDirection: 'row',
@@ -97,6 +69,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     searchInput: {
         marginHorizontal: 16,
+        marginTop: 16,
         marginBottom: 12,
         borderWidth: 1,
         borderColor: changeOpacity(theme.centerChannelColor, 0.16),
@@ -237,30 +210,8 @@ const MyProductsScreen = () => {
     // 类别从产品数据动态聚合（不写死行业）
     const categories = ['all', ...Array.from(new Set(products.map((p) => p.category).filter(Boolean) as string[]))];
 
-    const handleAdd = useCallback(() => {
-        navigation.navigate(Screens.MY_CRM_PRODUCT_FORM, {mode: 'create'});
-    }, [navigation]);
-
-    useLayoutEffect(() => {
-        navigation.setOptions({
-            headerRight: () => (
-                <TouchableOpacity
-                    style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={handleAdd}
-                    testID='my_products.add_button'
-                >
-                    <CompassIcon
-                        name='plus'
-                        size={24}
-                        color={theme.buttonBg}
-                    />
-                </TouchableOpacity>
-            ),
-        });
-    }, [navigation, handleAdd, theme]);
-
-    /** 打开与 prod_bot 的整理对话（同 AI助手卡片机制） */
-    const openAiChat = useCallback(() => {
+    /** 右上角机器人：打开与 prod_bot 的录入对话（同 AI助手卡片机制） */
+    const openBotChat = useCallback(() => {
         goToScreen(
             PROD_BOT_CHAT.name,
             PROD_BOT_CHAT.title,
@@ -268,6 +219,24 @@ const MyProductsScreen = () => {
             PROD_BOT_CHAT.options,
         );
     }, []);
+
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            headerRight: () => (
+                <TouchableOpacity
+                    style={{paddingHorizontal: 12, paddingVertical: 6}}
+                    onPress={openBotChat}
+                    testID='my_products.bot_button'
+                >
+                    <CompassIcon
+                        name='robot-happy'
+                        size={24}
+                        color={theme.buttonBg}
+                    />
+                </TouchableOpacity>
+            ),
+        });
+    }, [navigation, openBotChat, theme]);
 
     const keyword = search.trim().toLowerCase();
     const filtered = products.filter((p) => {
@@ -362,26 +331,6 @@ const MyProductsScreen = () => {
             style={styles.container}
             edges={['bottom', 'left', 'right']}
         >
-            {/* AI 整理入口：与 prod_bot 对话，结果自动入库 */}
-            <TouchableOpacity
-                style={styles.aiEntry}
-                onPress={openAiChat}
-                activeOpacity={0.7}
-                testID='my_products.ai_entry'
-            >
-                <View style={styles.aiEntryIcon}>
-                    <CompassIcon
-                        name='robot-happy'
-                        size={22}
-                        color={theme.buttonBg}
-                    />
-                </View>
-                <Text style={styles.aiEntryText}>
-                    {intl.formatMessage({id: 'my_products.ai_entry', defaultMessage: 'AI 整理：粘贴报价/产品描述，自动入库'})}
-                </Text>
-                <Text style={styles.aiEntryArrow}>{'>'}</Text>
-            </TouchableOpacity>
-
             {categories.length > 1 && (
                 <ScrollView
                     horizontal={true}
@@ -414,14 +363,9 @@ const MyProductsScreen = () => {
 
             {filtered.length === 0 ? (
                 <View style={styles.emptyContainer}>
-                    <CompassIcon
-                        name='text-box-outline'
-                        size={48}
-                        color={changeOpacity(theme.centerChannelColor, 0.24)}
-                    />
                     <Text style={styles.emptyText}>
                         {products.length === 0 ?
-                            intl.formatMessage({id: 'my_products.empty', defaultMessage: '暂无产品。点上方「AI 整理」粘贴文本自动建库，或右上角 + 手动添加'}) :
+                            intl.formatMessage({id: 'my_products.empty', defaultMessage: '暂无产品，请点击右上角机器人添加产品'}) :
                             intl.formatMessage({id: 'my_products.no_match', defaultMessage: '没有匹配的产品'})}
                     </Text>
                 </View>

@@ -28,14 +28,14 @@ type Params = {
     MyCrmSampleForm: {mode: 'create' | 'edit'; sample?: CrmSample; contactId?: string; contactName?: string};
 };
 
-const SAMPLE_STATUSES: Array<{key: CrmSampleStatus; label: string}> = [
-    {key: 'pending', label: '待报价'},
-    {key: 'quoted', label: '已报价'},
-    {key: 'sampling', label: '打样中'},
-    {key: 'shipped', label: '已寄样'},
-    {key: 'confirmed', label: '客户确认'},
-    {key: 'rework', label: '需重打'},
-    {key: 'cancelled', label: '已取消'},
+const SAMPLE_STATUS_KEYS: Array<{key: CrmSampleStatus; labelId: string; defaultLabel: string}> = [
+    {key: 'pending', labelId: 'my_samples.status_pending', defaultLabel: 'Pending'},
+    {key: 'quoted', labelId: 'my_samples.status_quoted', defaultLabel: 'Quoted'},
+    {key: 'sampling', labelId: 'my_samples.status_sampling', defaultLabel: 'Sampling'},
+    {key: 'shipped', labelId: 'my_samples.status_shipped', defaultLabel: 'Shipped'},
+    {key: 'confirmed', labelId: 'my_samples.status_confirmed', defaultLabel: 'Confirmed'},
+    {key: 'rework', labelId: 'my_samples.status_rework', defaultLabel: 'Rework'},
+    {key: 'cancelled', labelId: 'my_samples.status_cancelled', defaultLabel: 'Cancelled'},
 ];
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -191,7 +191,9 @@ const MySampleFormScreen = () => {
                 const customers = all.filter((c) => c.type === 'customer');
                 setContacts(customers);
                 if (sample) {
-                    setSelectedContact(customers.find((c) => c.id === sample.contact_id) || null);
+                    // contact_id 优先；bot 入库的打样只有客户名（mm_customer），按名回选
+                    setSelectedContact(customers.find((c) => c.id === sample.contact_id) ||
+                        (sample.contact_name ? customers.find((c) => c.name === sample.contact_name) : undefined) || null);
                 } else if (presetContactId) {
                     setSelectedContact(customers.find((c) => c.id === presetContactId) || null);
                 }
@@ -211,6 +213,7 @@ const MySampleFormScreen = () => {
         setSubmitting(true);
         const formData = {
             contact_id: selectedContact.id,
+            contact_name: selectedContact.name,
             title: title.trim(),
             status,
             quantity: parseFloat(quantity) || 0,
@@ -365,14 +368,14 @@ const MySampleFormScreen = () => {
                         {intl.formatMessage({id: 'my_samples.field.status', defaultMessage: '阶段'})}
                     </Text>
                     <View style={styles.statusRow}>
-                        {SAMPLE_STATUSES.map((s) => (
+                        {SAMPLE_STATUS_KEYS.map((s) => (
                             <TouchableOpacity
                                 key={s.key}
                                 style={[styles.statusChip, status === s.key && styles.statusChipActive]}
                                 onPress={() => setStatus(s.key)}
                                 testID={`my_samples.form.status.${s.key}`}
                             >
-                                <Text style={[styles.statusChipText, status === s.key && styles.statusChipTextActive]}>{s.label}</Text>
+                                <Text style={[styles.statusChipText, status === s.key && styles.statusChipTextActive]}>{intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}</Text>
                             </TouchableOpacity>
                         ))}
                     </View>

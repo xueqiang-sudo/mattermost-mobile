@@ -39,22 +39,22 @@ type Params = {
 };
 
 /** 状态推进链（需重打回到打样中，客户确认后转订单） */
-const STATUS_FLOW: Record<CrmSampleStatus, {next?: CrmSampleStatus; label: string; color: string}> = {
-    pending: {next: 'quoted', label: '待报价', color: '#F59E0B'},
-    quoted: {next: 'sampling', label: '已报价', color: '#03A9F4'},
-    sampling: {next: 'shipped', label: '打样中', color: '#2196F3'},
-    shipped: {next: 'confirmed', label: '已寄样', color: '#9C27B0'},
-    confirmed: {label: '客户确认', color: '#4CAF50'},
-    rework: {next: 'sampling', label: '需重打', color: '#F44336'},
-    cancelled: {label: '已取消', color: '#9E9E9E'},
+const STATUS_FLOW: Record<CrmSampleStatus, {next?: CrmSampleStatus; labelId: string; defaultLabel: string; color: string}> = {
+    pending: {next: 'quoted', labelId: 'my_samples.status_pending', defaultLabel: 'Pending', color: '#F59E0B'},
+    quoted: {next: 'sampling', labelId: 'my_samples.status_quoted', defaultLabel: 'Quoted', color: '#03A9F4'},
+    sampling: {next: 'shipped', labelId: 'my_samples.status_sampling', defaultLabel: 'Sampling', color: '#2196F3'},
+    shipped: {next: 'confirmed', labelId: 'my_samples.status_shipped', defaultLabel: 'Shipped', color: '#9C27B0'},
+    confirmed: {labelId: 'my_samples.status_confirmed', defaultLabel: 'Confirmed', color: '#4CAF50'},
+    rework: {next: 'sampling', labelId: 'my_samples.status_rework', defaultLabel: 'Rework', color: '#F44336'},
+    cancelled: {labelId: 'my_samples.status_cancelled', defaultLabel: 'Cancelled', color: '#9E9E9E'},
 };
 
-const NEXT_LABEL: Partial<Record<CrmSampleStatus, string>> = {
-    pending: '完成报价 → 打样中',
-    quoted: '开始打样',
-    sampling: '打样完成 → 寄样',
-    shipped: '客户确认',
-    rework: '重新打样',
+const NEXT_LABEL: Partial<Record<CrmSampleStatus, {id: string; defaultMessage: string}>> = {
+    pending: {id: 'my_samples.advance_quoted', defaultMessage: 'Complete Quote → Sampling'},
+    quoted: {id: 'my_samples.advance_sampling', defaultMessage: 'Start Sampling'},
+    sampling: {id: 'my_samples.advance_shipped', defaultMessage: 'Sampling Done → Ship'},
+    shipped: {id: 'my_samples.advance_confirmed', defaultMessage: 'Customer Confirmed'},
+    rework: {id: 'my_samples.advance_rework', defaultMessage: 'Restart Sampling'},
 };
 
 /** 跟进记录时间：今天显示时分，更早显示月-日 */
@@ -396,7 +396,7 @@ const MySampleDetailScreen = () => {
                 <View style={styles.nameRow}>
                     <Text style={styles.name}>{sample.title}</Text>
                     <View style={[styles.statusBadge, {backgroundColor: flow.color}]}>
-                        <Text style={styles.statusText}>{flow.label}</Text>
+                        <Text style={styles.statusText}>{intl.formatMessage({id: flow.labelId, defaultMessage: flow.defaultLabel})}</Text>
                     </View>
                     <TouchableOpacity
                         style={{padding: 8, marginLeft: 4}}
@@ -422,7 +422,7 @@ const MySampleDetailScreen = () => {
                         style={styles.contactLink}
                         numberOfLines={1}
                     >
-                        {`客户 · ${sample.contact_name}`}
+                        {`${intl.formatMessage({id: 'my_crm.type.customer', defaultMessage: 'Customer'})} · ${sample.contact_name}`}
                     </Text>
                 </TouchableOpacity>
 
@@ -471,7 +471,7 @@ const MySampleDetailScreen = () => {
                             size={20}
                             color={theme.buttonBg}
                         />
-                        <Text style={styles.advanceBtnText}>{nextLabel}</Text>
+                        <Text style={styles.advanceBtnText}>{intl.formatMessage(nextLabel)}</Text>
                     </TouchableOpacity>
                 )}
 

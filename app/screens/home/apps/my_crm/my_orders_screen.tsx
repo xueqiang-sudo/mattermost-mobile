@@ -4,12 +4,13 @@
 // 个人订单列表（挂在客户/供应商下的订单台账，与联系人同存 my-crm 插件）
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
-import {useIntl} from 'react-intl';
+import {useIntl, type IntlShape} from 'react-intl';
 import {ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
+import {goToScreen} from '@screens/navigation';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
@@ -24,16 +25,17 @@ type Params = {
 };
 
 /** 状态定义：标签 + 颜色 */
-const ORDER_STATUSES: Array<{key: CrmOrderStatus | 'all'; label: string; color: string}> = [
-    {key: 'all', label: '全部', color: ''},
-    {key: 'pending', label: '待确认', color: '#F59E0B'},
-    {key: 'in_progress', label: '进行中', color: '#2196F3'},
-    {key: 'completed', label: '已完成', color: '#4CAF50'},
-    {key: 'cancelled', label: '已取消', color: '#9E9E9E'},
+const ORDER_STATUS_KEYS: Array<{key: CrmOrderStatus | 'all'; labelId: string; defaultLabel: string; color: string}> = [
+    {key: 'all', labelId: 'my_orders.status_all', defaultLabel: 'All', color: ''},
+    {key: 'pending', labelId: 'my_orders.status_pending', defaultLabel: 'Pending', color: '#F59E0B'},
+    {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: 'In Progress', color: '#2196F3'},
+    {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: 'Completed', color: '#4CAF50'},
+    {key: 'cancelled', labelId: 'my_orders.status_cancelled', defaultLabel: 'Cancelled', color: '#9E9E9E'},
 ];
 
-const statusMeta = (status: CrmOrderStatus) => {
-    return ORDER_STATUSES.find((s) => s.key === status) || ORDER_STATUSES[0];
+const statusMeta = (status: CrmOrderStatus, intl: IntlShape) => {
+    const found = ORDER_STATUS_KEYS.find((s) => s.key === status) || ORDER_STATUS_KEYS[0];
+    return {...found, label: intl.formatMessage({id: found.labelId, defaultMessage: found.defaultLabel})};
 };
 
 const formatAmount = (amount: number) => {
@@ -77,6 +79,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     searchInput: {
         marginHorizontal: 16,
+        marginTop: 16,
         marginBottom: 12,
         borderWidth: 1,
         borderColor: changeOpacity(theme.centerChannelColor, 0.16),
@@ -203,31 +206,33 @@ const MyOrdersScreen = () => {
         }, [serverUrl, scopedContactId]),
     );
 
-    const handleAdd = useCallback(() => {
-        navigation.navigate(Screens.MY_CRM_ORDER_FORM, {
-            mode: 'create',
-            contactId: scopedContactId,
-            contactName: scopedContactName,
-        });
-    }, [navigation, scopedContactId, scopedContactName]);
+    /** 右上角机器人：打开与 prod_bot 的录入对话（同 AI助手卡片机制） */
+    const openBotChat = useCallback(() => {
+        goToScreen(
+            Screens.WORKSPACE_BOT_CHAT,
+            '订单管理',
+            {botUsername: 'prod_bot', title: '订单管理', showCollabMenu: true},
+            {topBar: {visible: false}},
+        );
+    }, []);
 
     useLayoutEffect(() => {
         navigation.setOptions({
             headerRight: () => (
                 <TouchableOpacity
                     style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={handleAdd}
-                    testID='my_orders.add_button'
+                    onPress={openBotChat}
+                    testID='my_orders.bot_button'
                 >
                     <CompassIcon
-                        name='plus'
+                        name='robot-happy'
                         size={24}
                         color={theme.buttonBg}
                     />
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, handleAdd, theme]);
+    }, [navigation, openBotChat, theme]);
 
     const keyword = search.trim().toLowerCase();
     const filtered = orders.filter((o) => {
@@ -253,7 +258,7 @@ const MyOrdersScreen = () => {
     }, [navigation]);
 
     const renderItem = useCallback(({item}: {item: CrmOrder}) => {
-        const meta = statusMeta(item.status);
+        const meta = statusMeta(item.status, intl);
         return (
             <TouchableOpacity
                 style={styles.card}
@@ -280,7 +285,7 @@ const MyOrdersScreen = () => {
                         style={styles.cardContact}
                         numberOfLines={1}
                     >
-                        {`${item.contact_type === 'supplier' ? '供应商' : '客户'} · ${item.contact_name}`}
+                        {`${item.contact_type === 'supplier' ? intl.formatMessage({id: 'my_crm.type.supplier', defaultMessage: 'Supplier'}) : intl.formatMessage({id: 'my_crm.type.customer', defaultMessage: 'Customer'})} · ${item.contact_name}`}
                     </Text>
                 </TouchableOpacity>
                 <View style={styles.cardMeta}>
@@ -295,7 +300,7 @@ const MyOrdersScreen = () => {
                 </View>
             </TouchableOpacity>
         );
-    }, [styles, handlePress, openContact]);
+    }, [intl, styles, handlePress, openContact]);
 
     if (loading) {
         return (
@@ -323,14 +328,14 @@ const MyOrdersScreen = () => {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.filterRow}
             >
-                {ORDER_STATUSES.map((s) => (
+                {ORDER_STATUS_KEYS.map((s) => (
                     <TouchableOpacity
                         key={s.key}
                         style={[styles.filterChip, statusFilter === s.key && styles.filterChipActive]}
                         onPress={() => setStatusFilter(s.key)}
                         testID={`my_orders.filter.${s.key}`}
                     >
-                        <Text style={[styles.filterChipText, statusFilter === s.key && styles.filterChipTextActive]}>{s.label}</Text>
+                        <Text style={[styles.filterChipText, statusFilter === s.key && styles.filterChipTextActive]}>{intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}</Text>
                     </TouchableOpacity>
                 ))}
             </ScrollView>
@@ -344,14 +349,9 @@ const MyOrdersScreen = () => {
             />
             {filtered.length === 0 ? (
                 <View style={styles.emptyContainer}>
-                    <CompassIcon
-                        name='file-text-outline'
-                        size={48}
-                        color={changeOpacity(theme.centerChannelColor, 0.24)}
-                    />
                     <Text style={styles.emptyText}>
                         {orders.length === 0 ?
-                            intl.formatMessage({id: 'my_orders.empty', defaultMessage: '暂无订单，点右上角 + 新建'}) :
+                            intl.formatMessage({id: 'my_orders.empty', defaultMessage: '暂无订单，请点击右上角机器人添加订单'}) :
                             intl.formatMessage({id: 'my_orders.no_match', defaultMessage: '没有匹配的订单'})}
                     </Text>
                 </View>

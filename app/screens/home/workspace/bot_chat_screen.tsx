@@ -56,6 +56,9 @@ type BotChatProps = {
     /** 是否显示日程抽屉（左上角三横线，仅 sche_bot 用） */
     showSchedulesDrawer?: boolean;
 
+    /** 是否显示右上角下拉菜单（产品管理/打样管理/订单管理，prod_bot 用） */
+    showCollabMenu?: boolean;
+
     /** 建群所在团队（供应商会话传供应商 teamId，每个供应商独立群组；默认当前团队） */
     teamId?: string;
 };
@@ -110,6 +113,37 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         marginLeft: 'auto',
     },
 
+    // ---- 右上角下拉菜单（产品管理/打样管理/订单管理） ----
+    collabMenuOverlay: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: 'rgba(0, 0, 0, 0.2)',
+        zIndex: 30,
+    },
+    collabMenu: {
+        position: 'absolute',
+        top: 52,
+        right: 8,
+        minWidth: 160,
+        borderRadius: 10,
+        backgroundColor: theme.centerChannelBg,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: changeOpacity(theme.centerChannelColor, 0.12),
+        paddingVertical: 4,
+        elevation: 4,
+    },
+    collabMenuItem: {
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+    },
+    collabMenuItemText: {
+        ...typography('Body', 200, 'Regular'),
+        color: theme.centerChannelColor,
+    },
+
     // ---- 抽屉（只覆盖消息区：header 之下、输入框之上） ----
     drawer: {
         position: 'absolute',
@@ -161,7 +195,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
 }));
 
-const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotChatProps) => {
+const BotChatScreen = ({botUsername, title, showSchedulesDrawer, showCollabMenu, teamId}: BotChatProps) => {
     const theme = useTheme();
     const intl = useIntl();
     const serverUrl = useServerUrl();
@@ -239,6 +273,7 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
 
     // ---- 抽屉：所有日程安排 ----
     const [drawerOpen, setDrawerOpen] = useState(false);
+    const [collabMenuVisible, setCollabMenuVisible] = useState(false);
     const [schedules, setSchedules] = useState<Schedule[]>([]);
     const drawerAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
     const overlayAnim = useRef(new Animated.Value(0)).current;
@@ -314,6 +349,59 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
     }, [drawerOpen, closeDrawer, loadSchedules, openDrawer]);
 
     // ---- 自绘 Header：返回键 + 标题（sche_bot 右上角加三横线日程抽屉） ----
+    // ---- 右上角下拉菜单：产品管理 / 打样管理 / 订单管理（prod_bot 用） ----
+    const collabMenuItems = [
+        {
+            screen: Screens.MY_CRM_PRODUCTS,
+            label: intl.formatMessage({id: 'home.grid.product_mgmt', defaultMessage: '产品管理'}),
+        },
+        {
+            screen: Screens.MY_CRM_SAMPLES,
+            label: intl.formatMessage({id: 'home.grid.sample_mgmt', defaultMessage: '打样管理'}),
+        },
+        {
+            screen: Screens.MY_CRM_ORDERS,
+            label: intl.formatMessage({id: 'home.grid.order_mgmt', defaultMessage: '订单管理'}),
+        },
+    ];
+
+    const openCollabList = useCallback((screen: string, menuTitle: string) => {
+        setCollabMenuVisible(false);
+        goToScreen(
+            Screens.MY_COLLAB_STACK,
+            menuTitle,
+            {initialRoute: screen},
+            {topBar: {visible: false}},
+        );
+    }, []);
+
+    const renderCollabMenu = () => {
+        if (!collabMenuVisible) {
+            return null;
+        }
+        return (
+            <TouchableWithoutFeedback onPress={() => setCollabMenuVisible(false)}>
+                <View style={style.collabMenuOverlay}>
+                    <TouchableWithoutFeedback>
+                        <View style={style.collabMenu}>
+                            {collabMenuItems.map((item) => (
+                                <TouchableOpacity
+                                    key={item.screen}
+                                    style={style.collabMenuItem}
+                                    onPress={() => openCollabList(item.screen, item.label)}
+                                >
+                                    <Text style={style.collabMenuItemText}>
+                                        {item.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    </TouchableWithoutFeedback>
+                </View>
+            </TouchableWithoutFeedback>
+        );
+    };
+
     const renderHeader = () => (
         <View style={style.header}>
             <TouchableOpacity
@@ -332,7 +420,18 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
             >
                 {pageTitle}
             </Text>
-            {showSchedulesDrawer && (
+            {showCollabMenu ? (
+                <TouchableOpacity
+                    style={style.headerMenuBtn}
+                    onPress={() => setCollabMenuVisible((v) => !v)}
+                >
+                    <CompassIcon
+                        name='menu-down'
+                        size={24}
+                        color={theme.centerChannelColor}
+                    />
+                </TouchableOpacity>
+            ) : showSchedulesDrawer && (
                 <TouchableOpacity
                     style={style.headerMenuBtn}
                     onPress={toggleDrawer}
@@ -401,6 +500,7 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, teamId}: BotCha
             style={[style.container, {backgroundColor: theme.centerChannelBg}]}
         >
             {renderHeader()}
+            {renderCollabMenu()}
 
             <View style={style.contentArea}>
                 <ExtraKeyboardProvider>

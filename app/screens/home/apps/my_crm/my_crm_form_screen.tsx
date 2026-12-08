@@ -31,17 +31,21 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         padding: 16,
     },
     fieldGroup: {
+        flexDirection: 'row',
+        alignItems: 'center',
         marginBottom: 20,
     },
     label: {
+        width: 76,
         ...typography('Body', 100, 'SemiBold'),
         color: theme.centerChannelColor,
-        marginBottom: 8,
+        marginRight: 12,
     },
     required: {
         color: theme.errorTextColor,
     },
     input: {
+        flex: 1,
         borderWidth: 1,
         borderColor: changeOpacity(theme.centerChannelColor, 0.16),
         borderRadius: 8,
@@ -54,19 +58,16 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         minHeight: 100,
         textAlignVertical: 'top',
     },
-    submitButton: {
-        backgroundColor: theme.buttonBg,
-        borderRadius: 10,
-        paddingVertical: 14,
-        alignItems: 'center',
-        marginTop: 8,
+    headerSaveButton: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
     },
-    submitButtonDisabled: {
-        opacity: 0.5,
-    },
-    submitButtonText: {
-        color: theme.buttonColor,
+    headerSaveText: {
+        color: theme.buttonBg,
         ...typography('Body', 200, 'SemiBold'),
+    },
+    headerSaveTextDisabled: {
+        opacity: 0.5,
     },
 }));
 
@@ -91,14 +92,6 @@ const MyCrmContactFormScreen = () => {
     const typeLabel = type === 'supplier' ?
         intl.formatMessage({id: 'my_crm.type.supplier', defaultMessage: '供应商'}) :
         intl.formatMessage({id: 'my_crm.type.customer', defaultMessage: '客户'});
-
-    useLayoutEffect(() => {
-        navigation.setOptions({
-            title: isEdit ?
-                intl.formatMessage({id: 'my_crm.edit_title', defaultMessage: '编辑{type}'}, {type: typeLabel}) :
-                intl.formatMessage({id: 'my_crm.create_title', defaultMessage: '添加{type}'}, {type: typeLabel}),
-        });
-    }, [navigation, intl, isEdit, typeLabel]);
 
     const isValid = name.trim().length > 0;
 
@@ -128,6 +121,28 @@ const MyCrmContactFormScreen = () => {
             result.error || intl.formatMessage({id: 'my_crm.save_failed', defaultMessage: '保存失败'}),
         );
     }, [address, contact, contactName, intl, isEdit, isValid, name, navigation, phone, remark, serverUrl, submitting, type]);
+
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            title: isEdit ?
+                intl.formatMessage({id: 'my_crm.edit_title', defaultMessage: '编辑{type}'}, {type: typeLabel}) :
+                intl.formatMessage({id: 'my_crm.create_title', defaultMessage: '添加{type}'}, {type: typeLabel}),
+            headerRight: () => (
+                <TouchableOpacity
+                    onPress={handleSubmit}
+                    disabled={!isValid || submitting}
+                    style={styles.headerSaveButton}
+                    testID='my_crm.form.submit'
+                >
+                    <Text
+                        style={[styles.headerSaveText, (!isValid || submitting) && styles.headerSaveTextDisabled]}
+                    >
+                        {submitting ? '...' : intl.formatMessage({id: 'my_crm.save', defaultMessage: '保存'})}
+                    </Text>
+                </TouchableOpacity>
+            ),
+        });
+    }, [navigation, intl, isEdit, typeLabel, handleSubmit, isValid, styles, submitting]);
 
     return (
         <SafeAreaView
@@ -220,16 +235,6 @@ const MyCrmContactFormScreen = () => {
                     />
                 </View>
 
-                <TouchableOpacity
-                    style={[styles.submitButton, (!isValid || submitting) && styles.submitButtonDisabled]}
-                    onPress={handleSubmit}
-                    disabled={!isValid || submitting}
-                    testID='my_crm.form.submit'
-                >
-                    <Text style={styles.submitButtonText}>
-                        {submitting ? '...' : intl.formatMessage({id: 'my_crm.save', defaultMessage: '保存'})}
-                    </Text>
-                </TouchableOpacity>
             </ScrollView>
         </SafeAreaView>
     );

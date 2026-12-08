@@ -179,31 +179,38 @@ const MY_LEDGER_CARD: CommonCard = {
     stack: {name: Screens.MY_CRM_LEDGER},
 };
 
-// 个人产品管理（prod_bot 对话自动入库 + 手动维护，动态字段，同存 my-crm 插件）
+// prod_bot 聊天入口推屏定义：产品/打样/订单管理共用（右上角下拉菜单互跳列表）
+const PROD_BOT_CHAT_RNN = {
+    name: Screens.WORKSPACE_BOT_CHAT,
+    passProps: {botUsername: 'prod_bot', showCollabMenu: true},
+    options: BOT_CHAT_TOPBAR_HIDDEN,
+};
+
+// 个人产品管理（prod_bot 对话录入自动入库；列表页从聊天页右上角菜单进入）
 const MY_PRODUCTS_CARD: CommonCard = {
     key: 'product_mgmt',
     icon: 'text-box-outline',
     labelId: 'home.grid.product_mgmt',
     defaultLabel: '产品管理',
-    stack: {name: Screens.MY_CRM_PRODUCTS},
+    rnn: {...PROD_BOT_CHAT_RNN, title: '产品管理'},
 };
 
-// 个人打样管理（挂在客户下，同存 my-crm 插件；阶段推进 + 一键转订单）
+// 个人打样管理（prod_bot 对话录入；列表页从聊天页右上角菜单进入）
 const MY_SAMPLES_CARD: CommonCard = {
     key: 'sample_mgmt',
     icon: 'flask-outline',
     labelId: 'home.grid.sample_mgmt',
     defaultLabel: '打样管理',
-    stack: {name: Screens.MY_CRM_SAMPLES},
+    rnn: {...PROD_BOT_CHAT_RNN, title: '打样管理'},
 };
 
-// 个人订单管理（挂在客户/供应商下，与联系人同存 my-crm 插件，互相关联）
+// 个人订单管理（prod_bot 对话录入；列表页从聊天页右上角菜单进入）
 const MY_ORDERS_CARD: CommonCard = {
     key: 'order_mgmt',
     icon: 'file-text-outline',
     labelId: 'home.grid.order_mgmt',
     defaultLabel: '订单管理',
-    stack: {name: Screens.MY_CRM_ORDERS},
+    rnn: {...PROD_BOT_CHAT_RNN, title: '订单管理'},
 };
 
 // 个人文档管理（云盘私有空间 + 类型目录，文件上传/删除/预览复用云盘页）

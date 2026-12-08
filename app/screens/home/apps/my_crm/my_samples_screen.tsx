@@ -4,12 +4,13 @@
 // 个人打样单列表（挂在客户下，与联系人/订单同存 my-crm 插件）
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
-import {useIntl} from 'react-intl';
+import {useIntl, type IntlShape} from 'react-intl';
 import {ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
+import {goToScreen} from '@screens/navigation';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
@@ -24,19 +25,20 @@ type Params = {
 };
 
 /** 打样阶段：标签 + 颜色 */
-const SAMPLE_STATUSES: Array<{key: CrmSampleStatus | 'all'; label: string; color: string}> = [
-    {key: 'all', label: '全部', color: ''},
-    {key: 'pending', label: '待报价', color: '#F59E0B'},
-    {key: 'quoted', label: '已报价', color: '#03A9F4'},
-    {key: 'sampling', label: '打样中', color: '#2196F3'},
-    {key: 'shipped', label: '已寄样', color: '#9C27B0'},
-    {key: 'confirmed', label: '客户确认', color: '#4CAF50'},
-    {key: 'rework', label: '需重打', color: '#F44336'},
-    {key: 'cancelled', label: '已取消', color: '#9E9E9E'},
+const SAMPLE_STATUS_KEYS: Array<{key: CrmSampleStatus | 'all'; labelId: string; defaultLabel: string; color: string}> = [
+    {key: 'all', labelId: 'my_samples.status_all', defaultLabel: 'All', color: ''},
+    {key: 'pending', labelId: 'my_samples.status_pending', defaultLabel: 'Pending', color: '#F59E0B'},
+    {key: 'quoted', labelId: 'my_samples.status_quoted', defaultLabel: 'Quoted', color: '#03A9F4'},
+    {key: 'sampling', labelId: 'my_samples.status_sampling', defaultLabel: 'Sampling', color: '#2196F3'},
+    {key: 'shipped', labelId: 'my_samples.status_shipped', defaultLabel: 'Shipped', color: '#9C27B0'},
+    {key: 'confirmed', labelId: 'my_samples.status_confirmed', defaultLabel: 'Confirmed', color: '#4CAF50'},
+    {key: 'rework', labelId: 'my_samples.status_rework', defaultLabel: 'Rework', color: '#F44336'},
+    {key: 'cancelled', labelId: 'my_samples.status_cancelled', defaultLabel: 'Cancelled', color: '#9E9E9E'},
 ];
 
-const statusMeta = (status: CrmSampleStatus) => {
-    return SAMPLE_STATUSES.find((s) => s.key === status) || SAMPLE_STATUSES[0];
+const statusMeta = (status: CrmSampleStatus, intl: IntlShape) => {
+    const found = SAMPLE_STATUS_KEYS.find((s) => s.key === status) || SAMPLE_STATUS_KEYS[0];
+    return {...found, label: intl.formatMessage({id: found.labelId, defaultMessage: found.defaultLabel})};
 };
 
 const formatAmount = (amount: number) => {
@@ -94,6 +96,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     searchInput: {
         marginHorizontal: 16,
+        marginTop: 16,
         marginBottom: 12,
         borderWidth: 1,
         borderColor: changeOpacity(theme.centerChannelColor, 0.16),
@@ -223,31 +226,33 @@ const MySamplesScreen = () => {
         }, [serverUrl, scopedContactId]),
     );
 
-    const handleAdd = useCallback(() => {
-        navigation.navigate(Screens.MY_CRM_SAMPLE_FORM, {
-            mode: 'create',
-            contactId: scopedContactId,
-            contactName: scopedContactName,
-        });
-    }, [navigation, scopedContactId, scopedContactName]);
+    /** 右上角机器人：打开与 prod_bot 的录入对话（同 AI助手卡片机制） */
+    const openBotChat = useCallback(() => {
+        goToScreen(
+            Screens.WORKSPACE_BOT_CHAT,
+            '打样管理',
+            {botUsername: 'prod_bot', title: '打样管理', showCollabMenu: true},
+            {topBar: {visible: false}},
+        );
+    }, []);
 
     useLayoutEffect(() => {
         navigation.setOptions({
             headerRight: () => (
                 <TouchableOpacity
                     style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={handleAdd}
-                    testID='my_samples.add_button'
+                    onPress={openBotChat}
+                    testID='my_samples.bot_button'
                 >
                     <CompassIcon
-                        name='plus'
+                        name='robot-happy'
                         size={24}
                         color={theme.buttonBg}
                     />
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, handleAdd, theme]);
+    }, [navigation, openBotChat, theme]);
 
     const keyword = search.trim().toLowerCase();
     const filtered = samples.filter((s) => {
@@ -266,7 +271,7 @@ const MySamplesScreen = () => {
     }, [navigation]);
 
     const renderItem = useCallback(({item}: {item: CrmSample}) => {
-        const meta = statusMeta(item.status);
+        const meta = statusMeta(item.status, intl);
         const urgency = dateUrgency(item.expected_date);
         return (
             <TouchableOpacity
@@ -297,7 +302,7 @@ const MySamplesScreen = () => {
                         style={styles.cardContact}
                         numberOfLines={1}
                     >
-                        {`客户 · ${item.contact_name}`}
+                        {`${intl.formatMessage({id: 'my_crm.type.customer', defaultMessage: 'Customer'})} · ${item.contact_name}`}
                     </Text>
                 </TouchableOpacity>
                 <View style={styles.cardMeta}>
@@ -310,13 +315,13 @@ const MySamplesScreen = () => {
                     <View style={{flex: 1}}/>
                     {Boolean(item.expected_date) && (
                         <Text style={[styles.dateText, urgency !== 'none' && styles.dateTextUrgent]}>
-                            {`交样 ${item.expected_date}`}
+                            {`${intl.formatMessage({id: 'my_samples.due_date', defaultMessage: 'Due'})} ${item.expected_date}`}
                         </Text>
                     )}
                 </View>
             </TouchableOpacity>
         );
-    }, [styles, handlePress, navigation]);
+    }, [styles, handlePress, intl, navigation]);
 
     if (loading) {
         return (
@@ -344,14 +349,14 @@ const MySamplesScreen = () => {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.filterRow}
             >
-                {SAMPLE_STATUSES.map((s) => (
+                {SAMPLE_STATUS_KEYS.map((s) => (
                     <TouchableOpacity
                         key={s.key}
                         style={[styles.filterChip, statusFilter === s.key && styles.filterChipActive]}
                         onPress={() => setStatusFilter(s.key)}
                         testID={`my_samples.filter.${s.key}`}
                     >
-                        <Text style={[styles.filterChipText, statusFilter === s.key && styles.filterChipTextActive]}>{s.label}</Text>
+                        <Text style={[styles.filterChipText, statusFilter === s.key && styles.filterChipTextActive]}>{intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}</Text>
                     </TouchableOpacity>
                 ))}
             </ScrollView>
@@ -365,14 +370,9 @@ const MySamplesScreen = () => {
             />
             {filtered.length === 0 ? (
                 <View style={styles.emptyContainer}>
-                    <CompassIcon
-                        name='flask-outline'
-                        size={48}
-                        color={changeOpacity(theme.centerChannelColor, 0.24)}
-                    />
                     <Text style={styles.emptyText}>
                         {samples.length === 0 ?
-                            intl.formatMessage({id: 'my_samples.empty', defaultMessage: '暂无打样，点右上角 + 新建'}) :
+                            intl.formatMessage({id: 'my_samples.empty', defaultMessage: '暂无打样，请点击右上角机器人添加打样'}) :
                             intl.formatMessage({id: 'my_samples.no_match', defaultMessage: '没有匹配的打样单'})}
                     </Text>
                 </View>

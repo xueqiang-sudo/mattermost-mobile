@@ -84,6 +84,7 @@ export type CrmSample = {
 
 export type CrmSampleFormData = {
     contact_id: string;
+    contact_name?: string;
     title: string;
     status: CrmSampleStatus;
     quantity: number;
@@ -173,6 +174,10 @@ type CustomerDoc = {
     customer_name?: string;
     supplier_name?: string;
     disabled?: number | boolean;
+    mm_contact_name?: string;
+    mm_phone?: string;
+    mm_address?: string;
+    mm_remark?: string;
     modified?: string;
     creation?: string;
 };
@@ -183,6 +188,10 @@ function toCrmContact(doc: CustomerDoc, type: CrmContactType): CrmContact {
         owner_user_id: '',
         type,
         name: doc.customer_name || doc.supplier_name || doc.name,
+        contact_name: doc.mm_contact_name || '',
+        phone: doc.mm_phone || '',
+        address: doc.mm_address || '',
+        remark: doc.mm_remark || '',
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
     };
@@ -203,7 +212,14 @@ export async function createCrmContact(serverUrl: string, formData: CrmContactFo
         const teamId = await getTeamId(serverUrl);
         const entity = contactEntity(formData.type);
         const nameField = formData.type === 'supplier' ? 'supplier_name' : 'customer_name';
-        const data = await apiFetch<{data?: CustomerDoc}>(serverUrl, `${COLLAB_BASE}/${entity}`, {method: 'post', body: {team_id: teamId, [nameField]: formData.name.trim()}});
+        const data = await apiFetch<{data?: CustomerDoc}>(serverUrl, `${COLLAB_BASE}/${entity}`, {method: 'post', body: {
+            team_id: teamId,
+            [nameField]: formData.name.trim(),
+            mm_contact_name: formData.contact_name?.trim() || '',
+            mm_phone: formData.phone?.trim() || '',
+            mm_address: formData.address?.trim() || '',
+            mm_remark: formData.remark?.trim() || '',
+        }});
         if (data?.data) {
             return {ok: true, data: toCrmContact(data.data, formData.type)};
         }
@@ -218,7 +234,14 @@ export async function updateCrmContact(serverUrl: string, contactId: string, for
         const teamId = await getTeamId(serverUrl);
         const entity = contactEntity(formData.type);
         const nameField = formData.type === 'supplier' ? 'supplier_name' : 'customer_name';
-        const data = await apiFetch<{data?: CustomerDoc}>(serverUrl, `${COLLAB_BASE}/${entity}/${encodeURIComponent(contactId)}`, {method: 'put', body: {team_id: teamId, [nameField]: formData.name.trim()}});
+        const data = await apiFetch<{data?: CustomerDoc}>(serverUrl, `${COLLAB_BASE}/${entity}/${encodeURIComponent(contactId)}`, {method: 'put', body: {
+            team_id: teamId,
+            [nameField]: formData.name.trim(),
+            mm_contact_name: formData.contact_name?.trim() || '',
+            mm_phone: formData.phone?.trim() || '',
+            mm_address: formData.address?.trim() || '',
+            mm_remark: formData.remark?.trim() || '',
+        }});
         if (data?.data) {
             return {ok: true, data: toCrmContact(data.data, formData.type)};
         }
@@ -397,6 +420,10 @@ type ProjectDoc = {
     priority?: string;
     expected_start_date?: string;
     expected_end_date?: string;
+    mm_customer?: string;
+    mm_qty?: number;
+    mm_amount?: number;
+    mm_remark?: string;
     modified?: string;
     creation?: string;
 };
@@ -413,22 +440,45 @@ function toCrmSample(doc: ProjectDoc): CrmSample {
         id: doc.name,
         owner_user_id: '',
         contact_id: '',
-        contact_name: '',
+        contact_name: doc.mm_customer || '',
         title: doc.project_name || doc.name,
         status: SAMPLE_STATUS_MAP[doc.status || ''] || 'pending',
-        quantity: 0,
-        amount: 0,
+        quantity: doc.mm_qty || 0,
+        amount: doc.mm_amount || 0,
         expected_date: doc.expected_end_date || undefined,
+        remark: doc.mm_remark || '',
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
     };
+}
+
+// fromCrmSampleStatus 打样状态（mobile 枚举）→ Project status。
+function fromCrmSampleStatus(status: CrmSampleStatus): string {
+    switch (status) {
+        case 'confirmed':
+            return 'Completed';
+        case 'cancelled':
+            return 'Cancelled';
+        case 'quoted':
+        case 'sampling':
+        case 'shipped':
+        case 'rework':
+            return 'In Progress';
+        default:
+            return 'Open';
+    }
 }
 
 function sampleBody(teamId: string, formData: CrmSampleFormData) {
     return {
         team_id: teamId,
         project_name: formData.title.trim(),
+        status: fromCrmSampleStatus(formData.status),
         expected_end_date: formData.expected_date || '',
+        mm_customer: formData.contact_name?.trim() || '',
+        mm_qty: formData.quantity || 0,
+        mm_amount: formData.amount || 0,
+        mm_remark: formData.remark?.trim() || '',
     };
 }
 

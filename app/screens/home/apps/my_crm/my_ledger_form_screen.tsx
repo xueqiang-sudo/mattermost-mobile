@@ -28,7 +28,14 @@ type Params = {
 };
 
 /** 常用分类快捷 chips */
-const QUICK_CATEGORIES = ['货款', '运费', '打样费', '样品费', '工资', '杂费'];
+const QUICK_CATEGORY_IDS = [
+    {id: 'my_ledger.cat_payment', defaultMessage: 'Payment'},
+    {id: 'my_ledger.cat_shipping', defaultMessage: 'Shipping'},
+    {id: 'my_ledger.cat_sampling', defaultMessage: 'Sampling Fee'},
+    {id: 'my_ledger.cat_sample', defaultMessage: 'Sample Fee'},
+    {id: 'my_ledger.cat_salary', defaultMessage: 'Salary'},
+    {id: 'my_ledger.cat_misc', defaultMessage: 'Misc'},
+];
 
 const todayStr = () => {
     const d = new Date();
@@ -308,14 +315,14 @@ const MyLedgerFormScreen = () => {
                         {intl.formatMessage({id: 'my_ledger.field.category', defaultMessage: '分类'})}
                     </Text>
                     <View style={styles.categoryRow}>
-                        {QUICK_CATEGORIES.map((cat) => (
+                        {QUICK_CATEGORY_IDS.map((cat) => (
                             <TouchableOpacity
-                                key={cat}
-                                style={[styles.categoryChip, category === cat && styles.categoryChipActive]}
-                                onPress={() => setCategory(category === cat ? '' : cat)}
-                                testID={`my_ledger.form.category.${cat}`}
+                                key={cat.defaultMessage}
+                                style={[styles.categoryChip, category === cat.defaultMessage && styles.categoryChipActive]}
+                                onPress={() => setCategory(category === cat.defaultMessage ? '' : cat.defaultMessage)}
+                                testID={`my_ledger.form.category.${cat.defaultMessage}`}
                             >
-                                <Text style={[styles.categoryChipText, category === cat && styles.categoryChipTextActive]}>{cat}</Text>
+                                <Text style={[styles.categoryChipText, category === cat.defaultMessage && styles.categoryChipTextActive]}>{intl.formatMessage(cat)}</Text>
                             </TouchableOpacity>
                         ))}
                     </View>

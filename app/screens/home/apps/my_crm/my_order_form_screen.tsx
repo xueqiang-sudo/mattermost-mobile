@@ -38,11 +38,11 @@ type Params = {
     };
 };
 
-const ORDER_STATUSES: Array<{key: CrmOrderStatus; label: string; color: string}> = [
-    {key: 'pending', label: '待确认', color: '#F59E0B'},
-    {key: 'in_progress', label: '进行中', color: '#2196F3'},
-    {key: 'completed', label: '已完成', color: '#4CAF50'},
-    {key: 'cancelled', label: '已取消', color: '#9E9E9E'},
+const ORDER_STATUS_KEYS: Array<{key: CrmOrderStatus; labelId: string; defaultLabel: string; color: string}> = [
+    {key: 'pending', labelId: 'my_orders.status_pending', defaultLabel: 'Pending', color: '#F59E0B'},
+    {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: 'In Progress', color: '#2196F3'},
+    {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: 'Completed', color: '#4CAF50'},
+    {key: 'cancelled', labelId: 'my_orders.status_cancelled', defaultLabel: 'Cancelled', color: '#9E9E9E'},
 ];
 
 const todayStr = () => {
@@ -327,10 +327,10 @@ const MyOrderFormScreen = () => {
                 style={styles.pickerItemSub}
                 numberOfLines={1}
             >
-                {`${item.type === 'supplier' ? '供应商' : '客户'}${item.contact_name ? ` · ${item.contact_name}` : ''}`}
+                {`${item.type === 'supplier' ? intl.formatMessage({id: 'my_crm.type.supplier', defaultMessage: 'Supplier'}) : intl.formatMessage({id: 'my_crm.type.customer', defaultMessage: 'Customer'})}${item.contact_name ? ` · ${item.contact_name}` : ''}`}
             </Text>
         </TouchableOpacity>
-    ), [styles]);
+    ), [intl, styles]);
 
     return (
         <SafeAreaView
@@ -357,7 +357,7 @@ const MyOrderFormScreen = () => {
                             numberOfLines={1}
                         >
                             {selectedContact ?
-                                `${selectedContact.type === 'supplier' ? '供应商' : '客户'} · ${selectedContact.name}` :
+                                `${selectedContact.type === 'supplier' ? intl.formatMessage({id: 'my_crm.type.supplier', defaultMessage: 'Supplier'}) : intl.formatMessage({id: 'my_crm.type.customer', defaultMessage: 'Customer'})} · ${selectedContact.name}` :
                                 (presetContactName || intl.formatMessage({id: 'my_orders.pick_contact', defaultMessage: '选择客户/供应商…'}))}
                         </Text>
                     </TouchableOpacity>
@@ -464,14 +464,14 @@ const MyOrderFormScreen = () => {
                         {intl.formatMessage({id: 'my_orders.field.status', defaultMessage: '状态'})}
                     </Text>
                     <View style={styles.statusRow}>
-                        {ORDER_STATUSES.map((s) => (
+                        {ORDER_STATUS_KEYS.map((s) => (
                             <TouchableOpacity
                                 key={s.key}
                                 style={[styles.statusChip, status === s.key && styles.statusChipActive]}
                                 onPress={() => setStatus(s.key)}
                                 testID={`my_orders.form.status.${s.key}`}
                             >
-                                <Text style={[styles.statusChipText, status === s.key && styles.statusChipTextActive]}>{s.label}</Text>
+                                <Text style={[styles.statusChipText, status === s.key && styles.statusChipTextActive]}>{intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}</Text>
                             </TouchableOpacity>
                         ))}
                     </View>

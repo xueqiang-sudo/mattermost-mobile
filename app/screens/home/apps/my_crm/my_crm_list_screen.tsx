@@ -36,6 +36,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     searchInput: {
         marginHorizontal: 16,
+        marginTop: 16,
         marginBottom: 12,
         borderWidth: 1,
         borderColor: changeOpacity(theme.centerChannelColor, 0.16),
@@ -57,27 +58,15 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: changeOpacity(theme.centerChannelColor, 0.08),
     },
-    cardHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 6,
-    },
-    cardIcon: {
-        marginRight: 8,
-    },
     cardName: {
         ...typography('Heading', 200, 'SemiBold'),
         color: theme.centerChannelColor,
-        flex: 1,
+        marginBottom: 4,
     },
-    cardContact: {
+    cardField: {
         ...typography('Body', 100, 'Regular'),
         color: changeOpacity(theme.centerChannelColor, 0.72),
-    },
-    cardRemark: {
-        ...typography('Body', 75, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.56),
-        marginTop: 4,
+        marginTop: 2,
     },
     emptyContainer: {
         flex: 1,
@@ -89,7 +78,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 200, 'Regular'),
         color: changeOpacity(theme.centerChannelColor, 0.56),
         textAlign: 'center',
-        marginTop: 12,
     },
 }));
 
@@ -98,6 +86,13 @@ const typeLabel = (intl: IntlShape, type: CrmContactType) => {
         return intl.formatMessage({id: 'my_crm.type.supplier', defaultMessage: '供应商'});
     }
     return intl.formatMessage({id: 'my_crm.type.customer', defaultMessage: '客户'});
+};
+
+const screenTitle = (intl: IntlShape, type: CrmContactType) => {
+    if (type === 'supplier') {
+        return intl.formatMessage({id: 'my_crm.title.supplier', defaultMessage: '供应商管理'});
+    }
+    return intl.formatMessage({id: 'my_crm.title.customer', defaultMessage: '客户管理'});
 };
 
 const MyCrmListScreen = () => {
@@ -115,7 +110,7 @@ const MyCrmListScreen = () => {
     const [search, setSearch] = useState('');
 
     useLayoutEffect(() => {
-        navigation.setOptions({title: typeLabel(intl, type)});
+        navigation.setOptions({title: screenTitle(intl, type)});
     }, [navigation, intl, type]);
 
     // 每次进入页面都刷新（编辑/新增返回后立即反映）
@@ -169,13 +164,17 @@ const MyCrmListScreen = () => {
 
     const keyword = search.trim().toLowerCase();
     const filtered = keyword ? contacts.filter((c) => {
-        const hay = `${c.name} ${c.contact_name || ''} ${c.phone || ''} ${c.remark || ''}`.toLowerCase();
+        const hay = `${c.name} ${c.contact_name || ''} ${c.phone || ''} ${c.address || ''} ${c.remark || ''}`.toLowerCase();
         return hay.includes(keyword);
     }) : contacts;
 
     const handlePress = useCallback((contact: CrmContact) => {
-        navigation.navigate(Screens.MY_CRM_CONTACT_DETAIL, {contactId: contact.id, type});
+        navigation.navigate(Screens.MY_CRM_CONTACT_FORM, {mode: 'edit', type, contact});
     }, [navigation, type]);
+
+    const nameLabel = type === 'supplier' ?
+        intl.formatMessage({id: 'my_crm.field.supplier_name', defaultMessage: '供应商名称'}) :
+        intl.formatMessage({id: 'my_crm.field.customer_name', defaultMessage: '客户名称'});
 
     const renderItem = useCallback(({item}: {item: CrmContact}) => (
         <TouchableOpacity
@@ -184,38 +183,34 @@ const MyCrmListScreen = () => {
             activeOpacity={0.7}
             testID={`my_crm.contact.${item.id}`}
         >
-            <View style={styles.cardHeader}>
-                <CompassIcon
-                    style={styles.cardIcon}
-                    name={type === 'supplier' ? 'truck-outline' : 'account-tie-outline'}
-                    size={22}
-                    color={theme.buttonBg}
-                />
-                <Text
-                    style={styles.cardName}
-                    numberOfLines={1}
-                >
-                    {item.name}
+            <Text
+                style={styles.cardName}
+                numberOfLines={1}
+            >
+                {nameLabel}：{item.name}
+            </Text>
+            {item.contact_name ? (
+                <Text style={styles.cardField} numberOfLines={1}>
+                    {intl.formatMessage({id: 'my_crm.field.contact', defaultMessage: '联系人'})}：{item.contact_name}
                 </Text>
-            </View>
-            {(item.contact_name || item.phone) && (
-                <Text
-                    style={styles.cardContact}
-                    numberOfLines={1}
-                >
-                    {[item.contact_name, item.phone].filter(Boolean).join(' · ')}
+            ) : null}
+            {item.phone ? (
+                <Text style={styles.cardField} numberOfLines={1}>
+                    {intl.formatMessage({id: 'my_crm.field.phone', defaultMessage: '电话'})}：{item.phone}
                 </Text>
-            )}
+            ) : null}
+            {item.address ? (
+                <Text style={styles.cardField} numberOfLines={1}>
+                    {intl.formatMessage({id: 'my_crm.field.address', defaultMessage: '地址'})}：{item.address}
+                </Text>
+            ) : null}
             {item.remark ? (
-                <Text
-                    style={styles.cardRemark}
-                    numberOfLines={1}
-                >
-                    {item.remark}
+                <Text style={styles.cardField} numberOfLines={1}>
+                    {intl.formatMessage({id: 'my_crm.field.remark', defaultMessage: '备注'})}：{item.remark}
                 </Text>
             ) : null}
         </TouchableOpacity>
-    ), [styles, handlePress, theme, type]);
+    ), [styles, handlePress, intl, nameLabel]);
 
     if (loading) {
         return (
@@ -248,11 +243,6 @@ const MyCrmListScreen = () => {
             />
             {filtered.length === 0 ? (
                 <View style={styles.emptyContainer}>
-                    <CompassIcon
-                        name={type === 'supplier' ? 'truck-outline' : 'account-tie-outline'}
-                        size={48}
-                        color={changeOpacity(theme.centerChannelColor, 0.24)}
-                    />
                     <Text style={styles.emptyText}>
                         {contacts.length === 0 ?
                             intl.formatMessage({

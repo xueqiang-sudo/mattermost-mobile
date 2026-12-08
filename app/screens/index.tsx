@@ -99,6 +99,9 @@ Navigation.setLazyComponentRegistrator((screenName) => {
         case Screens.MY_SUPPLIERS:
             screen = withServerDatabase(require('@screens/home/apps/my_suppliers_wrapper').default);
             break;
+        case Screens.MY_COLLAB_STACK:
+            screen = withServerDatabase(require('@screens/home/apps/my_crm/my_collab_wrapper').default);
+            break;
         case Screens.ACCOUNT_MODAL:
             screen = withServerDatabase(require('@screens/account_modal').default);
             break;

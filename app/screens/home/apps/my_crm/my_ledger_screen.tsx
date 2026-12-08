@@ -23,7 +23,7 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 /** 与 finance_bot 的记账对话（RNN 推屏，同 AI助手卡片机制） */
 const FINANCE_BOT_CHAT = {
     name: Screens.WORKSPACE_BOT_CHAT,
-    title: 'AI 记账',
+    title: 'AI Ledger',
     passProps: {botUsername: 'finance_bot', title: 'AI 记账'},
     options: {topBar: {visible: false}},
 };
@@ -339,7 +339,7 @@ const MyLedgerScreen = () => {
                     style={styles.cardTitle}
                     numberOfLines={1}
                 >
-                    {item.category || (item.direction === 'income' ? '收入' : '支出')}
+                    {item.category || intl.formatMessage(item.direction === 'income' ? {id: 'my_ledger.income', defaultMessage: 'Income'} : {id: 'my_ledger.expense', defaultMessage: 'Expense'})}
                 </Text>
                 {(item.counterparty || item.entry_date) && (
                     <Text
