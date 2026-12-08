@@ -26,10 +26,8 @@ import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
 import {
-    addCrmNote,
     deleteCrmContact,
     fetchCrmContacts,
-    fetchCrmNotes,
     type CrmContact,
     type CrmContactType,
     type CrmNote,
@@ -165,7 +163,6 @@ const MyCrmContactDetailScreen = () => {
     const [notes, setNotes] = useState<CrmNote[]>([]);
     const [loading, setLoading] = useState(true);
     const [noteText, setNoteText] = useState('');
-    const [savingNote, setSavingNote] = useState(false);
 
     useLayoutEffect(() => {
         navigation.setOptions({title: contact?.name || ''});
@@ -179,7 +176,7 @@ const MyCrmContactDetailScreen = () => {
                     // 个人数据量级小：拉全量后按 id 定位
                     const all = await fetchCrmContacts(serverUrl);
                     const found = all.find((c) => c.id === contactId) || null;
-                    const noteList = found ? await fetchCrmNotes(serverUrl, contactId, found.type) : [];
+                    const noteList: CrmNote[] = [];
                     if (mounted) {
                         setContact(found);
                         setNotes(noteList);
@@ -262,24 +259,10 @@ const MyCrmContactDetailScreen = () => {
         }
     }, [contact?.phone]);
 
-    const handleAddNote = useCallback(async () => {
-        const text = noteText.trim();
-        if (!text || savingNote || !contact) {
-            return;
-        }
-        setSavingNote(true);
-        const result = await addCrmNote(serverUrl, contactId, text, contact.type);
-        if (result.ok && result.data) {
-            setNotes((prev) => [result.data!, ...prev]);
-            setNoteText('');
-        } else {
-            Alert.alert(
-                intl.formatMessage({id: 'error', defaultMessage: '错误'}),
-                result.error || intl.formatMessage({id: 'my_crm.note_failed', defaultMessage: '保存失败'}),
-            );
-        }
-        setSavingNote(false);
-    }, [contact, contactId, intl, noteText, savingNote, serverUrl]);
+    const handleAddNote = useCallback(() => {
+        // 一期不做跟进记录
+        Alert.alert(intl.formatMessage({id: 'my_crm.notes_coming', defaultMessage: '跟进记录即将上线'}));
+    }, [intl]);
 
     if (loading) {
         return (
@@ -414,7 +397,7 @@ const MyCrmContactDetailScreen = () => {
                     <TouchableOpacity
                         style={styles.noteSendBtn}
                         onPress={handleAddNote}
-                        disabled={!noteText.trim() || savingNote}
+                        disabled={!noteText.trim()}
                         testID='my_crm.note_send'
                     >
                         <CompassIcon

@@ -24,10 +24,8 @@ import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
 import {
-    addCrmSampleNote,
     deleteCrmSample,
     fetchCrmSamples,
-    fetchCrmSampleNotes,
     updateCrmSample,
     type CrmSample,
     type CrmSampleNote,
@@ -211,7 +209,6 @@ const MySampleDetailScreen = () => {
     const [notes, setNotes] = useState<CrmSampleNote[]>([]);
     const [loading, setLoading] = useState(true);
     const [noteText, setNoteText] = useState('');
-    const [savingNote, setSavingNote] = useState(false);
     const [advancing, setAdvancing] = useState(false);
 
     useLayoutEffect(() => {
@@ -222,7 +219,7 @@ const MySampleDetailScreen = () => {
         try {
             const all = await fetchCrmSamples(serverUrl);
             const found = all.find((s) => s.id === sampleId) || null;
-            const noteList = found ? await fetchCrmSampleNotes(serverUrl, sampleId) : [];
+            const noteList: CrmSampleNote[] = [];
             setSample(found);
             setNotes(noteList);
         } catch {
@@ -337,23 +334,8 @@ const MySampleDetailScreen = () => {
     }, [navigation, sample]);
 
     const handleAddNote = useCallback(async () => {
-        const text = noteText.trim();
-        if (!text || savingNote || !sample) {
-            return;
-        }
-        setSavingNote(true);
-        const result = await addCrmSampleNote(serverUrl, sampleId, text);
-        if (result.ok && result.data) {
-            setNotes((prev) => [result.data!, ...prev]);
-            setNoteText('');
-        } else {
-            Alert.alert(
-                intl.formatMessage({id: 'error', defaultMessage: '错误'}),
-                result.error || intl.formatMessage({id: 'my_samples.note_failed', defaultMessage: '保存失败'}),
-            );
-        }
-        setSavingNote(false);
-    }, [intl, noteText, sample, sampleId, savingNote, serverUrl]);
+        Alert.alert(intl.formatMessage({id: 'my_crm.notes_coming', defaultMessage: '跟进记录即将上线'}));
+    }, [intl]);
 
     if (loading) {
         return (
@@ -525,7 +507,7 @@ const MySampleDetailScreen = () => {
                     <TouchableOpacity
                         style={styles.noteSendBtn}
                         onPress={handleAddNote}
-                        disabled={!noteText.trim() || savingNote}
+                        disabled={!noteText.trim()}
                         testID='my_samples.note_send'
                     >
                         <CompassIcon

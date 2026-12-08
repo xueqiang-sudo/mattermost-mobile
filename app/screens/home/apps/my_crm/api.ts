@@ -1,9 +1,9 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 个人 CRM API — 数据源：frappe-sync 插件的 collab 代理（轻量团队共享 ERP 实例）。
-// 客户/供应商/产品/订单/打样 存 collab site 的 Frappe（erpnext），按 mm_team 隔离；
-// 移动端只带 Mattermost 会话 + 当前团队，凭据与归属过滤都在服务端。
+// 个人 CRM API — 数据源：frappe-sync 的 collab 代理（轻量团队共享 ERP 实例）。
+// 数据存 collab site 的标准 doctype（Customer/Supplier/Item/Sales Order/
+// Project/Payment Entry），通过 MM Ownership 映射表做团队隔离，标准表零改动。
 
 import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
@@ -22,14 +22,6 @@ export type CrmContact = {
     remark?: string;
     created_at: number;
     updated_at: number;
-};
-
-export type CrmNote = {
-    id: string;
-    contact_id: string;
-    text: string;
-    created_by: string;
-    created_at: number;
 };
 
 export type CrmContactFormData = {
@@ -90,14 +82,6 @@ export type CrmSample = {
     updated_at: number;
 };
 
-export type CrmSampleNote = {
-    id: string;
-    sample_id: string;
-    text: string;
-    created_by: string;
-    created_at: number;
-};
-
 export type CrmSampleFormData = {
     contact_id: string;
     title: string;
@@ -108,27 +92,14 @@ export type CrmSampleFormData = {
     remark?: string;
 };
 
-export type CrmProductAttribute = {
-    label: string;
-    value: string;
-};
-
-export type CrmPriceRecord = {
-    price: number;
-    at: number;
-};
-
 export type CrmProduct = {
     id: string;
     owner_user_id: string;
     name: string;
     category?: string;
     price: number;
-    price_history?: CrmPriceRecord[];
-    attributes?: CrmProductAttribute[];
-    source_contact_id?: string;
+    attributes?: Array<{label: string; value: string}>;
     remark?: string;
-    raw_text?: string;
     from_bot?: boolean;
     created_at: number;
     updated_at: number;
@@ -138,8 +109,7 @@ export type CrmProductFormData = {
     name: string;
     category?: string;
     price: number;
-    attributes?: CrmProductAttribute[];
-    source_contact_id?: string;
+    attributes?: Array<{label: string; value: string}>;
     remark?: string;
 };
 
@@ -153,7 +123,6 @@ export type CrmLedgerEntry = {
     category?: string;
     counterparty?: string;
     remark?: string;
-    raw_text?: string;
     from_bot?: boolean;
     created_at: number;
     updated_at: number;
@@ -180,18 +149,15 @@ async function apiFetch<T>(serverUrl: string, path: string, options: {method: st
     }) as T;
 }
 
-/** 当前 Mattermost 团队（collab 隔离粒度，服务端校验成员身份） */
 async function getTeamId(serverUrl: string): Promise<string> {
     const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
     return getCurrentTeamId(database);
 }
 
-/** entity 名（customers/suppliers/...） */
 function contactEntity(type: CrmContactType): string {
     return type === 'supplier' ? 'suppliers' : 'customers';
 }
 
-/** Frappe modified/creation（"YYYY-MM-DD HH:MM:SS"）→ 毫秒时间戳 */
 function frappeTime(value: unknown): number {
     if (typeof value !== 'string' || !value) {
         return 0;
@@ -200,56 +166,25 @@ function frappeTime(value: unknown): number {
     return Number.isFinite(ms) ? ms : 0;
 }
 
-function parseJsonArray<T>(jsonText: string | undefined): T[] {
-    if (!jsonText) {
-        return [];
-    }
-    try {
-        const arr = JSON.parse(jsonText);
-        return Array.isArray(arr) ? arr : [];
-    } catch {
-        return [];
-    }
-}
+// ── 联系人（Customer/Supplier 标准 doctype） ──
 
-// ── 联系人（客户/供应商） ──
-
-type ContactDoc = {
+type CustomerDoc = {
     name: string;
     customer_name?: string;
     supplier_name?: string;
-    mm_contact_name?: string;
-    mm_phone?: string;
-    mm_address?: string;
-    mm_remark?: string;
-    mm_team?: string;
+    disabled?: number | boolean;
     modified?: string;
     creation?: string;
 };
 
-function toCrmContact(doc: ContactDoc, type: CrmContactType): CrmContact {
+function toCrmContact(doc: CustomerDoc, type: CrmContactType): CrmContact {
     return {
         id: doc.name,
-        owner_user_id: doc.mm_team || '',
+        owner_user_id: '',
         type,
         name: doc.customer_name || doc.supplier_name || doc.name,
-        contact_name: doc.mm_contact_name || undefined,
-        phone: doc.mm_phone || undefined,
-        address: doc.mm_address || undefined,
-        remark: doc.mm_remark || undefined,
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
-    };
-}
-
-function contactBody(teamId: string, type: CrmContactType, formData: CrmContactFormData) {
-    return {
-        team_id: teamId,
-        [type === 'supplier' ? 'supplier_name' : 'customer_name']: formData.name.trim(),
-        mm_contact_name: formData.contact_name?.trim() || '',
-        mm_phone: formData.phone?.trim() || '',
-        mm_address: formData.address?.trim() || '',
-        mm_remark: formData.remark?.trim() || '',
     };
 }
 
@@ -257,7 +192,7 @@ export async function fetchCrmContacts(serverUrl: string, type?: CrmContactType)
     const teamId = await getTeamId(serverUrl);
     const entities = type ? [contactEntity(type)] : ['customers', 'suppliers'];
     const results = await Promise.all(entities.map(async (entity) => {
-        const data = await apiFetch<{data?: ContactDoc[]}>(serverUrl, `${COLLAB_BASE}/${entity}?team_id=${teamId}`, {method: 'get'});
+        const data = await apiFetch<{data?: CustomerDoc[]}>(serverUrl, `${COLLAB_BASE}/${entity}?team_id=${teamId}`, {method: 'get'});
         return (data?.data || []).map((doc) => toCrmContact(doc, entity === 'suppliers' ? 'supplier' : 'customer'));
     }));
     return results.flat().sort((a, b) => b.updated_at - a.updated_at);
@@ -266,7 +201,9 @@ export async function fetchCrmContacts(serverUrl: string, type?: CrmContactType)
 export async function createCrmContact(serverUrl: string, formData: CrmContactFormData): Promise<CrmResult<CrmContact>> {
     try {
         const teamId = await getTeamId(serverUrl);
-        const data = await apiFetch<{data?: ContactDoc}>(serverUrl, `${COLLAB_BASE}/${contactEntity(formData.type)}`, {method: 'post', body: contactBody(teamId, formData.type, formData)});
+        const entity = contactEntity(formData.type);
+        const nameField = formData.type === 'supplier' ? 'supplier_name' : 'customer_name';
+        const data = await apiFetch<{data?: CustomerDoc}>(serverUrl, `${COLLAB_BASE}/${entity}`, {method: 'post', body: {team_id: teamId, [nameField]: formData.name.trim()}});
         if (data?.data) {
             return {ok: true, data: toCrmContact(data.data, formData.type)};
         }
@@ -279,7 +216,9 @@ export async function createCrmContact(serverUrl: string, formData: CrmContactFo
 export async function updateCrmContact(serverUrl: string, contactId: string, formData: CrmContactFormData): Promise<CrmResult<CrmContact>> {
     try {
         const teamId = await getTeamId(serverUrl);
-        const data = await apiFetch<{data?: ContactDoc}>(serverUrl, `${COLLAB_BASE}/${contactEntity(formData.type)}/${encodeURIComponent(contactId)}`, {method: 'put', body: contactBody(teamId, formData.type, formData)});
+        const entity = contactEntity(formData.type);
+        const nameField = formData.type === 'supplier' ? 'supplier_name' : 'customer_name';
+        const data = await apiFetch<{data?: CustomerDoc}>(serverUrl, `${COLLAB_BASE}/${entity}/${encodeURIComponent(contactId)}`, {method: 'put', body: {team_id: teamId, [nameField]: formData.name.trim()}});
         if (data?.data) {
             return {ok: true, data: toCrmContact(data.data, formData.type)};
         }
@@ -302,109 +241,118 @@ export async function deleteCrmContact(serverUrl: string, type: CrmContactType, 
     }
 }
 
-// ── 联系人跟进记录 ──
+// ── 联系人跟进记录（一期不做，返回空） ──
 
-type NoteDoc = {
-    name: string;
+export type CrmNote = {
+    id: string;
+    contact_id: string;
     text: string;
-    created_by?: string;
-    creation?: string;
+    created_by: string;
+    created_at: number;
 };
 
-function toCrmNote(doc: NoteDoc, contactId: string): CrmNote {
-    return {
-        id: doc.name,
-        contact_id: contactId,
-        text: doc.text,
-        created_by: doc.created_by || '',
-        created_at: frappeTime(doc.creation),
-    };
+export async function fetchCrmNotes(): Promise<CrmNote[]> {
+    return [];
 }
 
-export async function fetchCrmNotes(serverUrl: string, contactId: string, type: CrmContactType = 'customer'): Promise<CrmNote[]> {
-    const teamId = await getTeamId(serverUrl);
-    const data = await apiFetch<{data?: NoteDoc[]}>(serverUrl, `${COLLAB_BASE}/${contactEntity(type)}/${encodeURIComponent(contactId)}/notes?team_id=${teamId}`, {method: 'get'});
-    return (data?.data || []).map((doc) => toCrmNote(doc, contactId)).sort((a, b) => b.created_at - a.created_at);
+export async function addCrmNote(): Promise<CrmResult<CrmNote>> {
+    return {ok: false, error: '一期不支持跟进记录'};
 }
 
-export async function addCrmNote(serverUrl: string, contactId: string, text: string, type: CrmContactType = 'customer'): Promise<CrmResult<CrmNote>> {
-    try {
-        const teamId = await getTeamId(serverUrl);
-        const data = await apiFetch<{data?: NoteDoc}>(serverUrl, `${COLLAB_BASE}/${contactEntity(type)}/${encodeURIComponent(contactId)}/notes?team_id=${teamId}`, {method: 'post', body: {text}});
-        if (data?.data) {
-            return {ok: true, data: toCrmNote(data.data, contactId)};
-        }
-        return {ok: false};
-    } catch (e) {
-        return {ok: false, error: e instanceof Error ? e.message : String(e)};
-    }
-}
+// ── 订单（Sales Order 标准 doctype） ──
 
-// ── 订单 ──
-
-type OrderDoc = {
+type SalesOrderDoc = {
     name: string;
-    title: string;
-    contact_type?: string;
-    contact_name?: string;
-    contact_link?: string;
-    order_no?: string;
-    quantity?: number;
-    unit_price?: number;
-    amount?: number;
+    customer?: string;
+    customer_name?: string;
+    transaction_date?: string;
     status?: string;
-    order_date?: string;
-    remark?: string;
-    mm_team?: string;
+    total?: number;
+    items?: Array<{
+        item_name?: string;
+        description?: string;
+        qty?: number;
+        rate?: number;
+        amount?: number;
+    }>;
     modified?: string;
     creation?: string;
 };
 
-function toCrmOrder(doc: OrderDoc): CrmOrder {
+function toCrmOrder(doc: SalesOrderDoc): CrmOrder {
+    const first = doc.items?.[0];
     return {
         id: doc.name,
-        owner_user_id: doc.mm_team || '',
-        contact_id: doc.contact_link || '',
-        contact_name: doc.contact_name || '',
-        contact_type: doc.contact_type === 'supplier' ? 'supplier' : 'customer',
-        order_no: doc.order_no || undefined,
-        title: doc.title,
-        quantity: doc.quantity || 0,
-        unit_price: doc.unit_price || 0,
-        amount: doc.amount || 0,
-        status: (doc.status || 'pending') as CrmOrderStatus,
-        order_date: doc.order_date || '',
-        remark: doc.remark || undefined,
+        owner_user_id: '',
+        contact_id: doc.customer || '',
+        contact_name: doc.customer_name || doc.customer || '',
+        contact_type: 'customer',
+        order_no: doc.name,
+        title: first?.item_name || first?.description || doc.name,
+        quantity: first?.qty || 0,
+        unit_price: first?.rate || 0,
+        amount: doc.total || first?.amount || 0,
+        status: mapSoStatus(doc.status),
+        order_date: doc.transaction_date || '',
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
     };
 }
 
+function mapSoStatus(status?: string): CrmOrderStatus {
+    switch (status) {
+        case 'To Deliver':
+        case 'To Bill':
+        case 'To Deliver and Bill':
+            return 'in_progress';
+        case 'Completed':
+            return 'completed';
+        case 'Cancelled':
+            return 'cancelled';
+        default:
+            return 'pending';
+    }
+}
+
+function fromCrmOrderStatus(status: CrmOrderStatus): string {
+    switch (status) {
+        case 'in_progress':
+            return 'To Deliver and Bill';
+        case 'completed':
+            return 'Completed';
+        case 'cancelled':
+            return 'Cancelled';
+        default:
+            return 'Draft';
+    }
+}
+
 function orderBody(teamId: string, formData: CrmOrderFormData) {
     return {
         team_id: teamId,
-        title: formData.title.trim(),
-        contact_link: formData.contact_id,
-        order_no: formData.order_no?.trim() || '',
-        quantity: formData.quantity || 0,
-        unit_price: formData.unit_price || 0,
-        amount: formData.amount || 0,
-        status: formData.status,
-        order_date: formData.order_date || '',
-        remark: formData.remark?.trim() || '',
+        customer: formData.contact_id,
+        transaction_date: formData.order_date,
+        status: fromCrmOrderStatus(formData.status),
+        items: [{
+            item_name: formData.title,
+            description: formData.remark || '',
+            qty: formData.quantity || 0,
+            rate: formData.unit_price || 0,
+            amount: formData.amount || 0,
+        }],
     };
 }
 
 export async function fetchCrmOrders(serverUrl: string): Promise<CrmOrder[]> {
     const teamId = await getTeamId(serverUrl);
-    const data = await apiFetch<{data?: OrderDoc[]}>(serverUrl, `${COLLAB_BASE}/orders?team_id=${teamId}`, {method: 'get'});
+    const data = await apiFetch<{data?: SalesOrderDoc[]}>(serverUrl, `${COLLAB_BASE}/orders?team_id=${teamId}`, {method: 'get'});
     return (data?.data || []).map(toCrmOrder).sort((a, b) => b.updated_at - a.updated_at);
 }
 
 export async function createCrmOrder(serverUrl: string, formData: CrmOrderFormData): Promise<CrmResult<CrmOrder>> {
     try {
         const teamId = await getTeamId(serverUrl);
-        const data = await apiFetch<{data?: OrderDoc}>(serverUrl, `${COLLAB_BASE}/orders`, {method: 'post', body: orderBody(teamId, formData)});
+        const data = await apiFetch<{data?: SalesOrderDoc}>(serverUrl, `${COLLAB_BASE}/orders`, {method: 'post', body: orderBody(teamId, formData)});
         if (data?.data) {
             return {ok: true, data: toCrmOrder(data.data)};
         }
@@ -417,7 +365,7 @@ export async function createCrmOrder(serverUrl: string, formData: CrmOrderFormDa
 export async function updateCrmOrder(serverUrl: string, orderId: string, formData: CrmOrderFormData): Promise<CrmResult<CrmOrder>> {
     try {
         const teamId = await getTeamId(serverUrl);
-        const data = await apiFetch<{data?: OrderDoc}>(serverUrl, `${COLLAB_BASE}/orders/${encodeURIComponent(orderId)}`, {method: 'put', body: orderBody(teamId, formData)});
+        const data = await apiFetch<{data?: SalesOrderDoc}>(serverUrl, `${COLLAB_BASE}/orders/${encodeURIComponent(orderId)}`, {method: 'put', body: orderBody(teamId, formData)});
         if (data?.data) {
             return {ok: true, data: toCrmOrder(data.data)};
         }
@@ -440,78 +388,60 @@ export async function deleteCrmOrder(serverUrl: string, orderId: string): Promis
     }
 }
 
-// ── 打样 ──
+// ── 打样（Project 标准 doctype） ──
 
-type SampleDoc = {
+type ProjectDoc = {
     name: string;
-    title: string;
-    contact_name?: string;
-    contact_link?: string;
+    project_name?: string;
     status?: string;
-    quantity?: number;
-    amount?: number;
-    expected_date?: string;
-    remark?: string;
-    notes_json?: string;
-    mm_team?: string;
+    priority?: string;
+    expected_start_date?: string;
+    expected_end_date?: string;
     modified?: string;
     creation?: string;
 };
 
-function parseSampleNotes(jsonText: string | undefined, sampleId: string): CrmSampleNote[] {
-    return parseJsonArray<{id: string; text: string; created_by?: string; created_at?: number}>(jsonText).map((n) => ({
-        id: n.id,
-        sample_id: sampleId,
-        text: n.text,
-        created_by: n.created_by || '',
-        created_at: n.created_at || 0,
-    }));
-}
+const SAMPLE_STATUS_MAP: Record<string, CrmSampleStatus> = {
+    'Open': 'pending',
+    'In Progress': 'sampling',
+    'Completed': 'confirmed',
+    'Cancelled': 'cancelled',
+};
 
-function toCrmSample(doc: SampleDoc): CrmSample {
+function toCrmSample(doc: ProjectDoc): CrmSample {
     return {
         id: doc.name,
-        owner_user_id: doc.mm_team || '',
-        contact_id: doc.contact_link || '',
-        contact_name: doc.contact_name || '',
-        title: doc.title,
-        status: (doc.status || 'pending') as CrmSampleStatus,
-        quantity: doc.quantity || 0,
-        amount: doc.amount || 0,
-        expected_date: doc.expected_date || undefined,
-        remark: doc.remark || undefined,
+        owner_user_id: '',
+        contact_id: '',
+        contact_name: '',
+        title: doc.project_name || doc.name,
+        status: SAMPLE_STATUS_MAP[doc.status || ''] || 'pending',
+        quantity: 0,
+        amount: 0,
+        expected_date: doc.expected_end_date || undefined,
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
     };
 }
 
-function sampleBody(teamId: string, formData: CrmSampleFormData, notesJson?: string) {
-    const body: Record<string, unknown> = {
+function sampleBody(teamId: string, formData: CrmSampleFormData) {
+    return {
         team_id: teamId,
-        title: formData.title.trim(),
-        contact_link: formData.contact_id,
-        status: formData.status,
-        quantity: formData.quantity || 0,
-        amount: formData.amount || 0,
-        expected_date: formData.expected_date || '',
-        remark: formData.remark?.trim() || '',
+        project_name: formData.title.trim(),
+        expected_end_date: formData.expected_date || '',
     };
-    if (notesJson !== undefined) {
-        body.notes_json = notesJson;
-    }
-    return body;
 }
 
 export async function fetchCrmSamples(serverUrl: string): Promise<CrmSample[]> {
     const teamId = await getTeamId(serverUrl);
-    const data = await apiFetch<{data?: SampleDoc[]}>(serverUrl, `${COLLAB_BASE}/samples?team_id=${teamId}`, {method: 'get'});
+    const data = await apiFetch<{data?: ProjectDoc[]}>(serverUrl, `${COLLAB_BASE}/samples?team_id=${teamId}`, {method: 'get'});
     return (data?.data || []).map(toCrmSample).sort((a, b) => b.updated_at - a.updated_at);
 }
 
 export async function createCrmSample(serverUrl: string, formData: CrmSampleFormData): Promise<CrmResult<CrmSample>> {
     try {
         const teamId = await getTeamId(serverUrl);
-        const data = await apiFetch<{data?: SampleDoc}>(serverUrl, `${COLLAB_BASE}/samples`, {method: 'post', body: sampleBody(teamId, formData)});
+        const data = await apiFetch<{data?: ProjectDoc}>(serverUrl, `${COLLAB_BASE}/samples`, {method: 'post', body: sampleBody(teamId, formData)});
         if (data?.data) {
             return {ok: true, data: toCrmSample(data.data)};
         }
@@ -521,11 +451,10 @@ export async function createCrmSample(serverUrl: string, formData: CrmSampleForm
     }
 }
 
-export async function updateCrmSample(serverUrl: string, sampleId: string, formData: CrmSampleFormData, notes?: CrmSampleNote[]): Promise<CrmResult<CrmSample>> {
+export async function updateCrmSample(serverUrl: string, sampleId: string, formData: CrmSampleFormData): Promise<CrmResult<CrmSample>> {
     try {
         const teamId = await getTeamId(serverUrl);
-        const notesJson = notes === undefined ? undefined : JSON.stringify(notes.map(({id, text, created_by, created_at}) => ({id, text, created_by, created_at})));
-        const data = await apiFetch<{data?: SampleDoc}>(serverUrl, `${COLLAB_BASE}/samples/${encodeURIComponent(sampleId)}`, {method: 'put', body: sampleBody(teamId, formData, notesJson)});
+        const data = await apiFetch<{data?: ProjectDoc}>(serverUrl, `${COLLAB_BASE}/samples/${encodeURIComponent(sampleId)}`, {method: 'put', body: sampleBody(teamId, formData)});
         if (data?.data) {
             return {ok: true, data: toCrmSample(data.data)};
         }
@@ -548,110 +477,86 @@ export async function deleteCrmSample(serverUrl: string, sampleId: string): Prom
     }
 }
 
-export async function fetchCrmSampleNotes(serverUrl: string, sampleId: string): Promise<CrmSampleNote[]> {
-    const teamId = await getTeamId(serverUrl);
-    const data = await apiFetch<{data?: SampleDoc[]}>(serverUrl, `${COLLAB_BASE}/samples?team_id=${teamId}`, {method: 'get'});
-    const doc = (data?.data || []).find((d) => d.name === sampleId);
-    return parseSampleNotes(doc?.notes_json, sampleId).sort((a, b) => b.created_at - a.created_at);
+// 打样跟进记录（一期不做）
+export type CrmSampleNote = {id: string; sample_id: string; text: string; created_by: string; created_at: number};
+
+export async function fetchCrmSampleNotes(): Promise<CrmSampleNote[]> {
+    return [];
 }
 
-export async function addCrmSampleNote(serverUrl: string, sampleId: string, text: string): Promise<CrmResult<CrmSampleNote>> {
-    try {
-        const teamId = await getTeamId(serverUrl);
-        const data = await apiFetch<{data?: SampleDoc[]}>(serverUrl, `${COLLAB_BASE}/samples?team_id=${teamId}`, {method: 'get'});
-        const doc = (data?.data || []).find((d) => d.name === sampleId);
-        if (!doc) {
-            return {ok: false, error: 'sample not found'};
-        }
-        const notes = parseSampleNotes(doc.notes_json, sampleId);
-        const note: CrmSampleNote = {
-            id: `note-${Date.now()}`,
-            sample_id: sampleId,
-            text,
-            created_by: '',
-            created_at: Date.now(),
-        };
-        notes.push(note);
-        const formData: CrmSampleFormData = {
-            contact_id: doc.contact_link || '',
-            title: doc.title,
-            status: (doc.status || 'pending') as CrmSampleStatus,
-            quantity: doc.quantity || 0,
-            amount: doc.amount || 0,
-            expected_date: doc.expected_date || '',
-            remark: doc.remark || '',
-        };
-        const result = await updateCrmSample(serverUrl, sampleId, formData, notes);
-        if (result.ok) {
-            return {ok: true, data: note};
-        }
-        return {ok: false, error: result.error};
-    } catch (e) {
-        return {ok: false, error: e instanceof Error ? e.message : String(e)};
-    }
+export async function addCrmSampleNote(): Promise<CrmResult<CrmSampleNote>> {
+    return {ok: false, error: '一期不支持跟进记录'};
 }
 
-// ── 产品 ──
+// ── 产品（Item 标准 doctype） ──
 
-type ProductDoc = {
+type ItemDoc = {
     name: string;
-    category?: string;
-    price?: number;
-    price_history_json?: string;
-    attributes_json?: string;
-    source_contact?: string;
-    remark?: string;
-    raw_text?: string;
-    from_bot?: number | boolean;
-    mm_team?: string;
+    item_name?: string;
+    item_group?: string;
+    standard_rate?: number;
+    description?: string;
+    disabled?: number | boolean;
     modified?: string;
     creation?: string;
 };
 
-function toCrmProduct(doc: ProductDoc): CrmProduct {
+function parseDescription(desc?: string): Array<{label: string; value: string}> {
+    if (!desc) {
+        return [];
+    }
+    const attrs: Array<{label: string; value: string}> = [];
+    for (const line of desc.split('\n')) {
+        const idx = line.indexOf(': ');
+        if (idx > 0 && !line.startsWith('原文:')) {
+            attrs.push({label: line.slice(0, idx).trim(), value: line.slice(idx + 2).trim()});
+        }
+    }
+    return attrs;
+}
+
+function toCrmProduct(doc: ItemDoc): CrmProduct {
     return {
         id: doc.name,
-        owner_user_id: doc.mm_team || '',
-        name: doc.name,
-        category: doc.category || undefined,
-        price: doc.price || 0,
-        price_history: parseJsonArray<CrmPriceRecord>(doc.price_history_json),
-        attributes: parseJsonArray<CrmProductAttribute>(doc.attributes_json),
-        source_contact_id: doc.source_contact || undefined,
-        remark: doc.remark || undefined,
-        raw_text: doc.raw_text || undefined,
-        from_bot: Boolean(doc.from_bot),
+        owner_user_id: '',
+        name: doc.item_name || doc.name,
+        category: doc.item_group || undefined,
+        price: doc.standard_rate || 0,
+        attributes: parseDescription(doc.description),
+        remark: doc.description || undefined,
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
     };
 }
 
-function productBody(teamId: string, formData: CrmProductFormData, priceHistory?: CrmPriceRecord[]) {
-    const body: Record<string, unknown> = {
-        team_id: teamId,
-        name: formData.name.trim(),
-        category: formData.category?.trim() || '',
-        price: formData.price || 0,
-        attributes_json: JSON.stringify(formData.attributes || []),
-        source_contact: formData.source_contact_id || '',
-        remark: formData.remark?.trim() || '',
-    };
-    if (priceHistory !== undefined) {
-        body.price_history_json = JSON.stringify(priceHistory);
+function attrsToDescription(attrs?: Array<{label: string; value: string}>): string {
+    if (!attrs || attrs.length === 0) {
+        return '';
     }
-    return body;
+    return attrs.map((a) => `${a.label}: ${a.value}`).join('\n');
+}
+
+function productBody(teamId: string, formData: CrmProductFormData) {
+    return {
+        team_id: teamId,
+        item_code: formData.name.trim(),
+        item_name: formData.name.trim(),
+        item_group: formData.category?.trim() || 'All Item Groups',
+        standard_rate: formData.price || 0,
+        description: attrsToDescription(formData.attributes) || formData.remark || '',
+    };
 }
 
 export async function fetchCrmProducts(serverUrl: string): Promise<CrmProduct[]> {
     const teamId = await getTeamId(serverUrl);
-    const data = await apiFetch<{data?: ProductDoc[]}>(serverUrl, `${COLLAB_BASE}/products?team_id=${teamId}`, {method: 'get'});
+    const data = await apiFetch<{data?: ItemDoc[]}>(serverUrl, `${COLLAB_BASE}/products?team_id=${teamId}`, {method: 'get'});
     return (data?.data || []).map(toCrmProduct).sort((a, b) => b.updated_at - a.updated_at);
 }
 
 export async function createCrmProduct(serverUrl: string, formData: CrmProductFormData): Promise<CrmResult<CrmProduct>> {
     try {
         const teamId = await getTeamId(serverUrl);
-        const data = await apiFetch<{data?: ProductDoc}>(serverUrl, `${COLLAB_BASE}/products`, {method: 'post', body: productBody(teamId, formData)});
+        const data = await apiFetch<{data?: ItemDoc}>(serverUrl, `${COLLAB_BASE}/products`, {method: 'post', body: productBody(teamId, formData)});
         if (data?.data) {
             return {ok: true, data: toCrmProduct(data.data)};
         }
@@ -661,10 +566,10 @@ export async function createCrmProduct(serverUrl: string, formData: CrmProductFo
     }
 }
 
-export async function updateCrmProduct(serverUrl: string, productId: string, formData: CrmProductFormData, priceHistory?: CrmPriceRecord[]): Promise<CrmResult<CrmProduct>> {
+export async function updateCrmProduct(serverUrl: string, productId: string, formData: CrmProductFormData): Promise<CrmResult<CrmProduct>> {
     try {
         const teamId = await getTeamId(serverUrl);
-        const data = await apiFetch<{data?: ProductDoc}>(serverUrl, `${COLLAB_BASE}/products/${encodeURIComponent(productId)}`, {method: 'put', body: productBody(teamId, formData, priceHistory)});
+        const data = await apiFetch<{data?: ItemDoc}>(serverUrl, `${COLLAB_BASE}/products/${encodeURIComponent(productId)}`, {method: 'put', body: productBody(teamId, formData)});
         if (data?.data) {
             return {ok: true, data: toCrmProduct(data.data)};
         }
@@ -687,34 +592,31 @@ export async function deleteCrmProduct(serverUrl: string, productId: string): Pr
     }
 }
 
-// ── 流水账 ──
+// ── 流水账（Payment Entry 标准 doctype） ──
 
-type LedgerDoc = {
+type PaymentEntryDoc = {
     name: string;
-    entry_date?: string;
-    direction?: string;
-    amount?: number;
-    category?: string;
-    counterparty?: string;
-    remark?: string;
-    raw_text?: string;
-    from_bot?: number | boolean;
-    mm_team?: string;
+    payment_type?: string; // Receive / Pay
+    posting_date?: string;
+    paid_amount?: number;
+    received_amount?: number;
+    party?: string;
+    party_type?: string;
+    mode_of_payment?: string;
+    remarks?: string;
     modified?: string;
     creation?: string;
 };
 
-function toCrmLedgerEntry(doc: LedgerDoc): CrmLedgerEntry {
+function toCrmLedgerEntry(doc: PaymentEntryDoc): CrmLedgerEntry {
     return {
         id: doc.name,
-        entry_date: doc.entry_date || '',
-        direction: doc.direction === 'income' ? 'income' : 'expense',
-        amount: doc.amount || 0,
-        category: doc.category || undefined,
-        counterparty: doc.counterparty || undefined,
-        remark: doc.remark || undefined,
-        raw_text: doc.raw_text || undefined,
-        from_bot: Boolean(doc.from_bot),
+        entry_date: doc.posting_date || '',
+        direction: doc.payment_type === 'Receive' ? 'income' : 'expense',
+        amount: doc.paid_amount || doc.received_amount || 0,
+        category: doc.mode_of_payment || undefined,
+        counterparty: doc.party || undefined,
+        remark: doc.remarks || undefined,
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
     };
@@ -723,25 +625,27 @@ function toCrmLedgerEntry(doc: LedgerDoc): CrmLedgerEntry {
 function ledgerBody(teamId: string, formData: CrmLedgerFormData) {
     return {
         team_id: teamId,
-        entry_date: formData.entry_date,
-        direction: formData.direction,
-        amount: formData.amount,
-        category: formData.category?.trim() || '',
-        counterparty: formData.counterparty?.trim() || '',
-        remark: formData.remark?.trim() || '',
+        payment_type: formData.direction === 'income' ? 'Receive' : 'Pay',
+        posting_date: formData.entry_date,
+        paid_amount: formData.amount,
+        received_amount: formData.amount,
+        party: formData.counterparty?.trim() || '',
+        party_type: formData.counterparty ? 'Customer' : '',
+        mode_of_payment: formData.category?.trim() || '',
+        remarks: formData.remark?.trim() || '',
     };
 }
 
 export async function fetchCrmLedger(serverUrl: string): Promise<CrmLedgerEntry[]> {
     const teamId = await getTeamId(serverUrl);
-    const data = await apiFetch<{data?: LedgerDoc[]}>(serverUrl, `${COLLAB_BASE}/ledger?team_id=${teamId}`, {method: 'get'});
+    const data = await apiFetch<{data?: PaymentEntryDoc[]}>(serverUrl, `${COLLAB_BASE}/ledger?team_id=${teamId}`, {method: 'get'});
     return (data?.data || []).map(toCrmLedgerEntry);
 }
 
 export async function createCrmLedgerEntry(serverUrl: string, formData: CrmLedgerFormData): Promise<CrmResult<CrmLedgerEntry>> {
     try {
         const teamId = await getTeamId(serverUrl);
-        const data = await apiFetch<{data?: LedgerDoc}>(serverUrl, `${COLLAB_BASE}/ledger`, {method: 'post', body: ledgerBody(teamId, formData)});
+        const data = await apiFetch<{data?: PaymentEntryDoc}>(serverUrl, `${COLLAB_BASE}/ledger`, {method: 'post', body: ledgerBody(teamId, formData)});
         if (data?.data) {
             return {ok: true, data: toCrmLedgerEntry(data.data)};
         }
@@ -754,7 +658,7 @@ export async function createCrmLedgerEntry(serverUrl: string, formData: CrmLedge
 export async function updateCrmLedgerEntry(serverUrl: string, entryId: string, formData: CrmLedgerFormData): Promise<CrmResult<CrmLedgerEntry>> {
     try {
         const teamId = await getTeamId(serverUrl);
-        const data = await apiFetch<{data?: LedgerDoc}>(serverUrl, `${COLLAB_BASE}/ledger/${encodeURIComponent(entryId)}`, {method: 'put', body: ledgerBody(teamId, formData)});
+        const data = await apiFetch<{data?: PaymentEntryDoc}>(serverUrl, `${COLLAB_BASE}/ledger/${encodeURIComponent(entryId)}`, {method: 'put', body: ledgerBody(teamId, formData)});
         if (data?.data) {
             return {ok: true, data: toCrmLedgerEntry(data.data)};
         }

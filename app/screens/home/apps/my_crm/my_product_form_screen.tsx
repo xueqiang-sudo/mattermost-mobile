@@ -5,7 +5,7 @@
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {Alert, ScrollView, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
@@ -17,9 +17,7 @@ import {typography} from '@utils/typography';
 import {
     createCrmProduct,
     deleteCrmProduct,
-    fetchCrmContacts,
     updateCrmProduct,
-    type CrmContact,
     type CrmProduct,
     type CrmProductAttribute,
 } from './api';
@@ -28,11 +26,6 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 
 type Params = {
     MyCrmProductForm: {mode: 'create' | 'edit'; product?: CrmProduct};
-};
-
-const formatNoteTime = (ts: number): string => {
-    const d = new Date(ts);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -154,47 +147,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         color: theme.errorTextColor,
         ...typography('Body', 200, 'SemiBold'),
     },
-    pickerOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        justifyContent: 'center',
-        paddingHorizontal: 24,
-    },
-    pickerCard: {
-        backgroundColor: theme.centerChannelBg,
-        borderRadius: 12,
-        padding: 16,
-        maxHeight: '70%',
-    },
-    pickerTitle: {
-        ...typography('Heading', 300, 'SemiBold'),
-        color: theme.centerChannelColor,
-        marginBottom: 12,
-    },
-    pickerSearch: {
-        borderWidth: 1,
-        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
-        borderRadius: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        color: theme.centerChannelColor,
-        marginBottom: 10,
-        ...typography('Body', 100, 'Regular'),
-    },
-    pickerItem: {
-        paddingVertical: 12,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.08),
-    },
-    pickerItemName: {
-        ...typography('Body', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
-    },
-    pickerItemSub: {
-        ...typography('Body', 75, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.56),
-        marginTop: 2,
-    },
 }));
 
 const MyProductFormScreen = () => {
@@ -216,12 +168,6 @@ const MyProductFormScreen = () => {
         (product?.attributes || []).map((a) => ({label: a.label, value: a.value})),
     );
 
-    // 来源联系人
-    const [contacts, setContacts] = useState<CrmContact[]>([]);
-    const [selectedSource, setSelectedSource] = useState<CrmContact | null>(null);
-    const [pickerVisible, setPickerVisible] = useState(false);
-    const [pickerSearch, setPickerSearch] = useState('');
-
     const [submitting, setSubmitting] = useState(false);
 
     useLayoutEffect(() => {
@@ -233,20 +179,6 @@ const MyProductFormScreen = () => {
     }, [navigation, intl, isEdit]);
 
     // 加载联系人（来源关联：客户或供应商均可）
-    useLayoutEffect(() => {
-        const load = async () => {
-            try {
-                const all = await fetchCrmContacts(serverUrl);
-                setContacts(all);
-                if (product?.source_contact_id) {
-                    setSelectedSource(all.find((c) => c.id === product.source_contact_id) || null);
-                }
-            } catch {
-                setContacts([]);
-            }
-        };
-        load();
-    }, [serverUrl, product?.source_contact_id]);
 
     const isValid = name.trim().length > 0;
 
@@ -280,7 +212,6 @@ const MyProductFormScreen = () => {
             attributes: attributes.
                 map((a) => ({label: a.label.trim(), value: a.value.trim()} as CrmProductAttribute)).
                 filter((a) => a.label && a.value),
-            source_contact_id: selectedSource?.id || '',
             remark: remark.trim(),
         };
         const result = isEdit && product ?
@@ -295,7 +226,7 @@ const MyProductFormScreen = () => {
             intl.formatMessage({id: 'error', defaultMessage: '错误'}),
             result.error || intl.formatMessage({id: 'my_products.save_failed', defaultMessage: '保存失败'}),
         );
-    }, [attributes, category, intl, isEdit, isValid, name, navigation, price, product, remark, selectedSource, serverUrl, submitting]);
+    }, [attributes, category, intl, isEdit, isValid, name, navigation, price, product, remark, serverUrl, submitting]);
 
     const handleDelete = useCallback(() => {
         if (!product) {
@@ -324,36 +255,6 @@ const MyProductFormScreen = () => {
             ],
         );
     }, [intl, navigation, product, serverUrl]);
-
-    const keyword = pickerSearch.trim().toLowerCase();
-    const pickerList = keyword ? contacts.filter((c) => {
-        const hay = `${c.name} ${c.contact_name || ''}`.toLowerCase();
-        return hay.includes(keyword);
-    }) : contacts;
-
-    const renderPickerItem = useCallback((item: CrmContact) => (
-        <TouchableOpacity
-            style={styles.pickerItem}
-            onPress={() => {
-                setSelectedSource(item);
-                setPickerVisible(false);
-                setPickerSearch('');
-            }}
-        >
-            <Text
-                style={styles.pickerItemName}
-                numberOfLines={1}
-            >
-                {item.name}
-            </Text>
-            <Text
-                style={styles.pickerItemSub}
-                numberOfLines={1}
-            >
-                {`${item.type === 'supplier' ? '供应商' : '客户'}${item.contact_name ? ` · ${item.contact_name}` : ''}`}
-            </Text>
-        </TouchableOpacity>
-    ), [styles]);
 
     return (
         <SafeAreaView
@@ -411,26 +312,6 @@ const MyProductFormScreen = () => {
                             testID='my_products.form.price'
                         />
                     </View>
-                </View>
-
-                <View style={styles.fieldGroup}>
-                    <Text style={styles.label}>
-                        {intl.formatMessage({id: 'my_products.field.source', defaultMessage: '来源（客户/供应商）'})}
-                    </Text>
-                    <TouchableOpacity
-                        style={styles.input}
-                        onPress={() => setPickerVisible(true)}
-                        testID='my_products.form.source'
-                    >
-                        <Text
-                            style={[styles.input, {borderWidth: 0, paddingVertical: 0}]}
-                            numberOfLines={1}
-                        >
-                            {selectedSource ?
-                                `${selectedSource.type === 'supplier' ? '供应商' : '客户'} · ${selectedSource.name}` :
-                                intl.formatMessage({id: 'my_products.pick_source', defaultMessage: '选择来源…（可选）'})}
-                        </Text>
-                    </TouchableOpacity>
                 </View>
 
                 <View style={styles.fieldGroup}>
@@ -505,32 +386,6 @@ const MyProductFormScreen = () => {
                     />
                 </View>
 
-                {Boolean(product?.price_history?.length) && (
-                    <View style={styles.fieldGroup}>
-                        <Text style={styles.label}>
-                            {intl.formatMessage({id: 'my_products.price_history', defaultMessage: '价格历史（旧→新）'})}
-                        </Text>
-                        {product!.price_history!.map((h, idx) => (
-                            <View
-                                key={`history-${idx}`}
-                                style={styles.historyItem}
-                            >
-                                <Text style={styles.historyPrice}>{'¥'}{h.price.toLocaleString('zh-CN', {maximumFractionDigits: 2})}</Text>
-                                <Text style={styles.historyTime}>{formatNoteTime(h.at)}</Text>
-                            </View>
-                        ))}
-                    </View>
-                )}
-
-                {Boolean(product?.raw_text) && (
-                    <View style={styles.fieldGroup}>
-                        <Text style={styles.label}>
-                            {intl.formatMessage({id: 'my_products.raw', defaultMessage: '整理原文（AI 入库来源）'})}
-                        </Text>
-                        <Text style={styles.rawText}>{product!.raw_text}</Text>
-                    </View>
-                )}
-
                 <TouchableOpacity
                     style={[styles.submitButton, (!isValid || submitting) && styles.submitButtonDisabled]}
                     onPress={handleSubmit}
@@ -555,42 +410,6 @@ const MyProductFormScreen = () => {
                 )}
             </ScrollView>
 
-            {/* 来源联系人选择弹层 */}
-            <Modal
-                visible={pickerVisible}
-                transparent={true}
-                animationType='fade'
-                onRequestClose={() => setPickerVisible(false)}
-            >
-                <View style={styles.pickerOverlay}>
-                    <View style={styles.pickerCard}>
-                        <Text style={styles.pickerTitle}>
-                            {intl.formatMessage({id: 'my_products.pick_source_title', defaultMessage: '选择来源（客户/供应商）'})}
-                        </Text>
-                        <TextInput
-                            style={styles.pickerSearch}
-                            value={pickerSearch}
-                            onChangeText={setPickerSearch}
-                            placeholder={intl.formatMessage({id: 'my_products.pick_search', defaultMessage: '搜索名称/联系人'})}
-                            placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                            testID='my_products.picker.search'
-                        />
-                        <ScrollView showsVerticalScrollIndicator={false}>
-                            {pickerList.length === 0 ? (
-                                <Text
-                                    style={[styles.pickerItemSub, {paddingVertical: 16, textAlign: 'center'}]}
-                                >
-                                    {contacts.length === 0 ?
-                                        intl.formatMessage({id: 'my_products.pick_empty', defaultMessage: '还没有客户/供应商，先去首页添加'}) :
-                                        intl.formatMessage({id: 'my_products.pick_no_match', defaultMessage: '没有匹配的联系人'})}
-                                </Text>
-                            ) : (
-                                pickerList.map(renderPickerItem)
-                            )}
-                        </ScrollView>
-                    </View>
-                </View>
-            </Modal>
         </SafeAreaView>
     );
 };

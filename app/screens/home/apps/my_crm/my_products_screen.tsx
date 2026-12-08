@@ -336,11 +336,7 @@ const MyProductsScreen = () => {
                 {Boolean(item.price) && (
                     <Text style={styles.priceText}>{'¥'}{formatPrice(item.price)}</Text>
                 )}
-                {(item.price_history?.length || 0) > 0 && (
-                    <Text style={styles.priceHistoryText}>
-                        {`报价 ${item.price_history!.length + 1} 次`}
-                    </Text>
-                )}
+
             </View>
         </TouchableOpacity>
     ), [styles, handlePress, renderAttrRow]);
