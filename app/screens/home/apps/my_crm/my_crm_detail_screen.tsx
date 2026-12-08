@@ -179,7 +179,7 @@ const MyCrmContactDetailScreen = () => {
                     // 个人数据量级小：拉全量后按 id 定位
                     const all = await fetchCrmContacts(serverUrl);
                     const found = all.find((c) => c.id === contactId) || null;
-                    const noteList = found ? await fetchCrmNotes(serverUrl, contactId) : [];
+                    const noteList = found ? await fetchCrmNotes(serverUrl, contactId, found.type) : [];
                     if (mounted) {
                         setContact(found);
                         setNotes(noteList);
@@ -239,7 +239,7 @@ const MyCrmContactDetailScreen = () => {
                     text: intl.formatMessage({id: 'my_crm.delete', defaultMessage: '删除'}),
                     style: 'destructive',
                     onPress: async () => {
-                        const result = await deleteCrmContact(serverUrl, contactId);
+                        const result = await deleteCrmContact(serverUrl, contact.type, contactId);
                         if (result.ok) {
                             navigation.goBack();
                         } else {
@@ -268,7 +268,7 @@ const MyCrmContactDetailScreen = () => {
             return;
         }
         setSavingNote(true);
-        const result = await addCrmNote(serverUrl, contactId, text);
+        const result = await addCrmNote(serverUrl, contactId, text, contact.type);
         if (result.ok && result.data) {
             setNotes((prev) => [result.data!, ...prev]);
             setNoteText('');

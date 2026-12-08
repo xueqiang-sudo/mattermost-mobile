@@ -201,7 +201,8 @@ const MySamplesScreen = () => {
             let mounted = true;
             const load = async () => {
                 try {
-                    const data = await fetchCrmSamples(serverUrl, {contact_id: scopedContactId});
+                    const all = await fetchCrmSamples(serverUrl);
+                    const data = scopedContactId ? all.filter((s) => s.contact_id === scopedContactId) : all;
                     if (mounted) {
                         setSamples(data);
                     }

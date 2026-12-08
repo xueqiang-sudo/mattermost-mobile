@@ -181,7 +181,8 @@ const MyOrdersScreen = () => {
             let mounted = true;
             const load = async () => {
                 try {
-                    const data = await fetchCrmOrders(serverUrl, {contact_id: scopedContactId});
+                    const all = await fetchCrmOrders(serverUrl);
+                    const data = scopedContactId ? all.filter((o) => o.contact_id === scopedContactId) : all;
                     if (mounted) {
                         setOrders(data);
                     }

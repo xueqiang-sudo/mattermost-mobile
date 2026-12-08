@@ -43,6 +43,8 @@ import MesScreen from '../apps/mes/mes_screen';
 import MyCrmContactDetailScreen from '../apps/my_crm/my_crm_detail_screen';
 import MyCrmContactFormScreen from '../apps/my_crm/my_crm_form_screen';
 import MyCrmListScreen from '../apps/my_crm/my_crm_list_screen';
+import MyLedgerFormScreen from '../apps/my_crm/my_ledger_form_screen';
+import MyLedgerScreen from '../apps/my_crm/my_ledger_screen';
 import MyOrderFormScreen from '../apps/my_crm/my_order_form_screen';
 import MyOrdersScreen from '../apps/my_crm/my_orders_screen';
 import MyProductFormScreen from '../apps/my_crm/my_product_form_screen';
@@ -140,6 +142,18 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
                 name={Screens.MY_CRM_PRODUCT_FORM}
                 component={MyProductFormScreen}
                 options={{title: '添加产品'}}
+            />
+
+            {/* ── 个人流水账（collab Frappe 存储，finance_bot 对话自动记账 + 手动） ── */}
+            <Stack.Screen
+                name={Screens.MY_CRM_LEDGER}
+                component={MyLedgerScreen}
+                options={{title: '流水账'}}
+            />
+            <Stack.Screen
+                name={Screens.MY_CRM_LEDGER_FORM}
+                component={MyLedgerFormScreen}
+                options={{title: '记一笔'}}
             />
 
             {/* ── 个人文档管理（云盘私有空间 + 类型目录，复用云盘页） ── */}

@@ -149,7 +149,6 @@ const WORK_BRIEF_CARD: CommonCard = {
 
 // 非 ERP 团队占位卡片（功能后续接入；文档管理已实现，见 MY_DOCS_CARD）
 const NON_ERP_PLACEHOLDER_CARDS: CommonCard[] = [
-    {key: 'ledger', icon: 'book-outline', labelId: 'home.grid.ledger', defaultLabel: '流水账'},
 ];
 
 // 个人客户/供应商管理（独立 my-crm 插件，数据个人私有存服务器 KV）：
@@ -170,6 +169,15 @@ const MY_CRM_CARDS: CommonCard[] = [
         stack: {name: Screens.MY_CRM_CONTACTS, params: {type: 'supplier'}},
     },
 ];
+
+// 个人流水账（collab Frappe 存储；finance_bot 对话自动记账 + 手动记账 + 月度汇总）
+const MY_LEDGER_CARD: CommonCard = {
+    key: 'ledger',
+    icon: 'book-outline',
+    labelId: 'home.grid.ledger',
+    defaultLabel: '流水账',
+    stack: {name: Screens.MY_CRM_LEDGER},
+};
 
 // 个人产品管理（prod_bot 对话自动入库 + 手动维护，动态字段，同存 my-crm 插件）
 const MY_PRODUCTS_CARD: CommonCard = {
@@ -1030,7 +1038,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     if (isErpClient) {
         items.push(SUPPLIER_CARD);
     }
-    items.push(...(isErpTeam ? visibleErpCards : [...MY_CRM_CARDS, MY_PRODUCTS_CARD, MY_SAMPLES_CARD, MY_ORDERS_CARD, MY_DOCS_CARD, ...NON_ERP_PLACEHOLDER_CARDS]));
+    items.push(...(isErpTeam ? visibleErpCards : [...MY_CRM_CARDS, MY_PRODUCTS_CARD, MY_SAMPLES_CARD, MY_ORDERS_CARD, MY_LEDGER_CARD, MY_DOCS_CARD, ...NON_ERP_PLACEHOLDER_CARDS]));
 
     // 两行放不下（> numColumns * 2）时折叠：前两行 + 末格「更多」；展开后全部显示 + 末尾「收起」
     const needsCollapse = items.length > numColumns * 2;

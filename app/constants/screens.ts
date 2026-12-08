@@ -138,6 +138,8 @@ export const MY_CRM_SAMPLE_DETAIL = 'MyCrmSampleDetail';
 export const MY_CRM_SAMPLE_FORM = 'MyCrmSampleForm';
 export const MY_CRM_PRODUCTS = 'MyCrmProducts';
 export const MY_CRM_PRODUCT_FORM = 'MyCrmProductForm';
+export const MY_CRM_LEDGER = 'MyLedger';
+export const MY_CRM_LEDGER_FORM = 'MyLedgerForm';
 
 /** 个人文档管理（云盘私有空间，非 ERP 用户；类型目录） */
 export const MY_DOCS = 'MyDocs';
@@ -373,6 +375,8 @@ export default {
     MY_CRM_SAMPLE_FORM,
     MY_CRM_PRODUCTS,
     MY_CRM_PRODUCT_FORM,
+    MY_CRM_LEDGER,
+    MY_CRM_LEDGER_FORM,
     MY_DOCS,
     MY_DOCS_FOLDER,
     WORKSPACE_ORDERS,
