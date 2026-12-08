@@ -349,7 +349,7 @@ const MeScreen = ({currentUser}: Props) => {
                                 testID='me.suppliers'
                             >
                                 <CompassIcon
-                                    name='office-building'
+                                    name='account-multiple-outline'
                                     size={24}
                                     color={theme.centerChannelColor}
                                     style={styles.menuIcon}

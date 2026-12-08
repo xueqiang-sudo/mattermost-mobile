@@ -380,7 +380,7 @@ const KBAddScreen = ({teamId, onDocAdded}: Props) => {
                     onPress={() => setAddType('file')}
                 >
                     <CompassIcon
-                        name='file-document-outline'
+                        name='file-text-outline'
                         size={20}
                         color={addType === 'file' ? theme.buttonBg : theme.centerChannelColor}
                     />
@@ -486,7 +486,7 @@ const KBAddScreen = ({teamId, onDocAdded}: Props) => {
                             {file ? (
                                 <View style={style.fileInfo}>
                                     <CompassIcon
-                                        name='file-document-outline'
+                                        name='file-text-outline'
                                         size={24}
                                         color={theme.linkColor}
                                     />
@@ -507,7 +507,7 @@ const KBAddScreen = ({teamId, onDocAdded}: Props) => {
                             ) : (
                                 <View style={style.filePlaceholder}>
                                     <CompassIcon
-                                        name='file-upload-outline'
+                                        name='upload-outline'
                                         size={32}
                                         color={changeOpacity(theme.centerChannelColor, 0.44)}
                                     />

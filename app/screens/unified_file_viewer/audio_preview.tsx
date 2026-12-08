@@ -137,7 +137,7 @@ const AudioPreview = ({uri, filename, onClose}: AudioPreviewProps) => {
                 {/* Audio icon */}
                 <View style={styles.iconContainer}>
                     <CompassIcon
-                        name='music-note'
+                        name='headphones'
                         size={80}
                         color='#fff'
                     />

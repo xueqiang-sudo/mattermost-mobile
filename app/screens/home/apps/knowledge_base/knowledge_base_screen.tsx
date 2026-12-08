@@ -1512,7 +1512,7 @@ const KnowledgeBaseScreen = () => {
         if (loading) return null;
         return (
             <View style={style.emptyContainer}>
-                <CompassIcon name='book-open-outline' size={48} color={changeOpacity(theme.centerChannelColor, 0.24)}/>
+                <CompassIcon name='book-outline' size={48} color={changeOpacity(theme.centerChannelColor, 0.24)}/>
                 <Text style={style.emptyText}>
                     {searchResults !== null
                         ? intl.formatMessage({id: 'workbench.kb.no_search_results', defaultMessage: 'No matching documents found.'})

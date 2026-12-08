@@ -541,7 +541,7 @@ export default function GroupFilesTab({channelId}: GroupFilesTabProps) {
                 {renderSearchBar()}
                 <View style={styles.emptyContainer}>
                     <CompassIcon
-                        name='file-document-outline'
+                        name='file-text-outline'
                         size={56}
                         color={changeOpacity('#000', 0.25)}
                     />

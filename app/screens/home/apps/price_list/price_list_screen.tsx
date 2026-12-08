@@ -344,7 +344,7 @@ const PriceListScreen = () => {
         <View style={style.fileCard}>
             <View style={style.fileHeader}>
                 <CompassIcon
-                    name='file-document-outline'
+                    name='file-text-outline'
                     size={24}
                     color={theme.buttonBg}
                     style={style.fileIcon}
@@ -394,7 +394,7 @@ const PriceListScreen = () => {
         return (
             <View style={style.emptyContainer}>
                 <CompassIcon
-                    name='file-document-outline'
+                    name='file-text-outline'
                     size={64}
                     color={changeOpacity(theme.centerChannelColor, 0.2)}
                     style={style.emptyIcon}

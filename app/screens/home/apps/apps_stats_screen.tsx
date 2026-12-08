@@ -75,7 +75,7 @@ const AppsStatsScreen = () => {
         },
         {
             key: 'debug_log',
-            icon: 'bug-outline',
+            icon: 'console',
             color: '#607D8B',
             title: intl.formatMessage({id: 'apps.debug_log', defaultMessage: '调试日志'}),
             desc: intl.formatMessage({id: 'apps.debug_log_desc', defaultMessage: '查看和导出调试信息'}),

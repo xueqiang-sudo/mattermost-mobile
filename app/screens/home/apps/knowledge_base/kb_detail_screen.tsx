@@ -491,7 +491,7 @@ const KBDetailScreen = ({componentId, docId, docTitle, onDocUpdated}: Props) => 
                                             onPress={handleDownload}
                                             style={style.downloadButton}
                                         >
-                                            <CompassIcon name='file-download-outline' size={24} color={theme.buttonBg}/>
+                                            <CompassIcon name='download-outline' size={24} color={theme.buttonBg}/>
                                             <Text style={style.downloadText}>
                                                 {intl.formatMessage({
                                                     id: 'workbench.kb.download_file',
@@ -518,7 +518,7 @@ const KBDetailScreen = ({componentId, docId, docTitle, onDocUpdated}: Props) => 
                                     onPress={handleDelete}
                                     style={style.deleteButton}
                                 >
-                                    <CompassIcon name='delete-outline' size={20} color={theme.errorTextColor}/>
+                                    <CompassIcon name='trash-can-outline' size={20} color={theme.errorTextColor}/>
                                     <Text style={style.deleteButtonText}>
                                         {intl.formatMessage({
                                             id: 'workbench.kb.delete',

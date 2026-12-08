@@ -26,7 +26,7 @@ const InviteMembers = ({channelId}: Props) => {
         <OptionItem
             action={goToInviteMembers}
             label={title}
-            icon='person-add-outline'
+            icon='account-plus-outline'
             type={Platform.select({ios: 'arrow', default: 'default'})}
             testID='channel_info.options.invite_members.option'
         />

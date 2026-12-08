@@ -63,11 +63,11 @@ export const APPS: AppDef[] = [
     {key: 'schedules', labelId: 'workspace.card.schedules', defaultLabel: '日程安排', iconName: 'calendar-outline', erpOnly: false, noPermission: true},
     {key: 'conversations', labelId: 'workbench.tab.conversations', defaultLabel: '会话查询', iconName: 'forum-outline', erpOnly: false, noPermission: false},
     {key: 'promotion', labelId: 'sidebar.tab.promotion', defaultLabel: '邀请统计', iconName: 'share-variant-outline', erpOnly: false, noPermission: true},
-    {key: 'my_suppliers', labelId: 'apps.my_suppliers', defaultLabel: '我的供应商', iconName: 'truck-delivery-outline', erpOnly: false, noPermission: true},
+    {key: 'my_suppliers', labelId: 'apps.my_suppliers', defaultLabel: '我的供应商', iconName: 'account-multiple-outline', erpOnly: false, noPermission: true},
     // ERP-only apps
     {key: 'mes', labelId: 'sidebar.tab.mes', defaultLabel: '生产管理', iconName: 'monitor', erpOnly: true, noPermission: false},
     // Debug
-    {key: 'debug', labelId: 'workbench.tab.debug', defaultLabel: '调试日志', iconName: 'bug-outline', erpOnly: false, noPermission: true},
+    {key: 'debug', labelId: 'workbench.tab.debug', defaultLabel: '调试日志', iconName: 'console', erpOnly: false, noPermission: true},
 ];
 
 // ---- MES Types ----

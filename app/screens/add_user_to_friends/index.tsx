@@ -418,7 +418,7 @@ const AddUserToFriends = ({componentId, closeButtonId, uid, forcedEmployeeContac
                     <>
                         <View style={styles.emptyStateIcon}>
                             <CompassIcon
-                                name='qrcode-scan'
+                                name='camera-outline'
                                 size={64}
                                 color={changeOpacity(theme.centerChannelColor, 0.4)}
                             />

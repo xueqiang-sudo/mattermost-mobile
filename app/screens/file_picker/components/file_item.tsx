@@ -104,7 +104,7 @@ export default function FileItem({file, isSelected, canSelect, onPress}: Props) 
                 ) : (
                     <View style={styles.placeholder}>
                         <CompassIcon
-                            name='file-document-outline'
+                            name='file-text-outline'
                             size={40}
                             color={changeOpacity('#000', 0.4)}
                         />

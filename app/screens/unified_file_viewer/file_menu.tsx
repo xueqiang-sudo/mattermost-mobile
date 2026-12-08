@@ -69,7 +69,7 @@ const FileMenu = ({fileInfo, onAction, onClose}: FileMenuProps) => {
 
     const menuItems = [
         {
-            icon: 'share-variant',
+            icon: 'share-variant-outline',
             label: intl.formatMessage({
                 id: 'file_viewer.menu.forward',
                 defaultMessage: 'Forward',
@@ -77,7 +77,7 @@ const FileMenu = ({fileInfo, onAction, onClose}: FileMenuProps) => {
             action: 'forward' as MenuAction,
         },
         {
-            icon: 'download',
+            icon: 'download-outline',
             label: intl.formatMessage({
                 id: 'file_viewer.menu.save',
                 defaultMessage: 'Save',

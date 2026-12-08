@@ -346,7 +346,7 @@ const FileActionDialog = ({
                 <View style={styles.content}>
                     <View style={styles.fileIconContainer}>
                         <CompassIcon
-                            name='file-document-outline'
+                            name='file-text-outline'
                             size={40}
                             color={theme.centerChannelColor}
                         />

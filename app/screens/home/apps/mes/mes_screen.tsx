@@ -762,7 +762,7 @@ const PlanForm = ({initial, lines, isEdit, onSave, onCancel, style}: PlanFormPro
                             <Text style={form.start_time ? style.selectText : style.selectPlaceholder}>
                                 {form.start_time ? formatDate(form.start_time) : intl.formatMessage({id: 'mes.select_start_time', defaultMessage: '选择开始时间'})}
                             </Text>
-                            <CompassIcon name='calendar' size={20} color={changeOpacity(theme.centerChannelColor, 0.56)}/>
+                            <CompassIcon name='calendar-outline' size={20} color={changeOpacity(theme.centerChannelColor, 0.56)}/>
                         </TouchableOpacity>
                         {showStartDatePicker && (
                             <DateTimePicker
@@ -792,7 +792,7 @@ const PlanForm = ({initial, lines, isEdit, onSave, onCancel, style}: PlanFormPro
                             <Text style={form.planned_end_time ? style.selectText : style.selectPlaceholder}>
                                 {form.planned_end_time ? formatDate(form.planned_end_time) : intl.formatMessage({id: 'mes.select_end_time', defaultMessage: '选择结束时间'})}
                             </Text>
-                            <CompassIcon name='calendar' size={20} color={changeOpacity(theme.centerChannelColor, 0.56)}/>
+                            <CompassIcon name='calendar-outline' size={20} color={changeOpacity(theme.centerChannelColor, 0.56)}/>
                         </TouchableOpacity>
                         {showEndDatePicker && (
                             <DateTimePicker

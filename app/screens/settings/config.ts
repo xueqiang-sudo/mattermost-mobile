@@ -165,13 +165,13 @@ export const SettingOptionConfig: Record<string, SettingConfigDetails> = {
     role_management: {
         defaultMessage: messages.role_management.defaultMessage,
         i18nId: messages.role_management.id,
-        icon: 'shield-account-outline',
+        icon: 'shield-outline',
         testID: messages.role_management.id,
     },
     debug: {
         defaultMessage: messages.debug.defaultMessage,
         i18nId: messages.debug.id,
-        icon: 'bug-outline',
+        icon: 'console',
         testID: messages.debug.id,
     },
 };

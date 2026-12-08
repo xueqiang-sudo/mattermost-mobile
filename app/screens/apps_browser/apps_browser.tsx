@@ -142,7 +142,7 @@ const AppsBrowserScreen = ({componentId, channelId, teamId}: Props) => {
             activeOpacity={0.7}
         >
             <View style={styles.iconContainer}>
-                <CompassIcon name='application' size={24} color={theme.centerChannelColor}/>
+                <CompassIcon name='apps' size={24} color={theme.centerChannelColor}/>
             </View>
             <View style={styles.cardContent}>
                 <Text style={styles.cardTitle}>{item.display_name}</Text>
@@ -186,7 +186,7 @@ const AppsBrowserScreen = ({componentId, channelId, teamId}: Props) => {
 
             {apps.length === 0 ? (
                 <View style={styles.emptyState}>
-                    <CompassIcon name='application-outline' size={48} color={changeOpacity(theme.centerChannelColor, 0.32)}/>
+                    <CompassIcon name='view-grid-plus-outline' size={48} color={changeOpacity(theme.centerChannelColor, 0.32)}/>
                     <Text style={styles.emptyText}>
                         {intl.formatMessage({id: 'apps_browser.empty', defaultMessage: 'No apps available for this channel'})}
                     </Text>

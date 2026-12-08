@@ -467,7 +467,7 @@ const MySampleDetailScreen = () => {
                         testID='my_samples.advance_button'
                     >
                         <CompassIcon
-                            name='arrow-right-circle-outline'
+                            name='arrow-right-bold-outline'
                             size={20}
                             color={theme.buttonBg}
                         />

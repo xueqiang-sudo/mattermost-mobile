@@ -141,7 +141,7 @@ const GmAvatarGrid = ({users, expectedCount = users.length, size, isOnCenterBg, 
         return (
             <View style={[containerStyle, styles.placeholder, style, {width: size, height: size}]}>
                 <CompassIcon
-                    name='account-group-outline'
+                    name='account-multiple-outline'
                     size={size * 0.5}
                     style={[styles.placeholderIcon, {left: 0}]}
                 />

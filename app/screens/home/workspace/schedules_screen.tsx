@@ -430,7 +430,7 @@ const SchedulesScreen = () => {
             >
                 {/* 提示卡片 - 始终显示 */}
                 <TouchableOpacity style={styles.hintCard} onPress={handleAIAssistant} activeOpacity={0.7}>
-                    <CompassIcon name='lightbulb-on-outline' size={18} color={theme.buttonBg} style={styles.hintIcon}/>
+                    <CompassIcon name='lightbulb-outline' size={18} color={theme.buttonBg} style={styles.hintIcon}/>
                     <Text style={styles.hintText}>
                         {intl.formatMessage({
                             id: 'schedules.hint',

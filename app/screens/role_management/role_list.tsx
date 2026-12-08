@@ -200,7 +200,7 @@ const RoleListScreen = ({componentId}: Props) => {
 
             {roles.length === 0 ? (
                 <View style={styles.emptyState}>
-                    <CompassIcon name='shield-account' size={48} color={changeOpacity(theme.centerChannelColor, 0.32)}/>
+                    <CompassIcon name='lock-outline' size={48} color={changeOpacity(theme.centerChannelColor, 0.32)}/>
                     <Text style={styles.emptyText}>
                         {intl.formatMessage({id: 'role_management.empty', defaultMessage: 'No roles available'})}
                     </Text>

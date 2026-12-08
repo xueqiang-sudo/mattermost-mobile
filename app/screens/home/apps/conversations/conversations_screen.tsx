@@ -1125,7 +1125,7 @@ const ConversationsScreen = () => {
                         </Text>
                     </View>
                     <View style={style.statItem}>
-                        <CompassIcon name='message-outline' size={14} color={changeOpacity(theme.centerChannelColor, 0.64)}/>
+                        <CompassIcon name='message-text-outline' size={14} color={changeOpacity(theme.centerChannelColor, 0.64)}/>
                         <Text style={style.statText}>
                             {intl.formatMessage(
                                 {id: 'workbench.conversations.stats_messages', defaultMessage: '{count} messages'},
