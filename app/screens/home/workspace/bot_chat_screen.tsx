@@ -49,6 +49,10 @@ type AiSkill = {
     defaultLabel: string;
     templateId?: string;
     defaultTemplate?: string;
+
+    /** 必填字段提示（选中胶囊时显示在输入框上方，与 OpenSquilla 必填规则同步） */
+    requiredId?: string;
+    defaultRequired?: string;
 };
 
 const AI_SKILLS: AiSkill[] = [
@@ -58,6 +62,8 @@ const AI_SKILLS: AiSkill[] = [
         defaultLabel: '日程',
         templateId: 'ai_skill.template_schedule',
         defaultTemplate: '提醒：',
+        requiredId: 'ai_skill.required_schedule',
+        defaultRequired: '日程必填：时间、提醒事项',
     },
     {
         id: 'product',
@@ -65,6 +71,8 @@ const AI_SKILLS: AiSkill[] = [
         defaultLabel: '产品',
         templateId: 'ai_skill.template_product',
         defaultTemplate: '新产品：名称、类别、单价、属性…',
+        requiredId: 'ai_skill.required_product',
+        defaultRequired: '产品必填：名称',
     },
     {
         id: 'sample',
@@ -72,6 +80,8 @@ const AI_SKILLS: AiSkill[] = [
         defaultLabel: '打样',
         templateId: 'ai_skill.template_sample',
         defaultTemplate: '新建打样：品名、数量、交期、客户…',
+        requiredId: 'ai_skill.required_sample',
+        defaultRequired: '打样必填：品名、客户',
     },
     {
         id: 'order',
@@ -79,6 +89,8 @@ const AI_SKILLS: AiSkill[] = [
         defaultLabel: '订单',
         templateId: 'ai_skill.template_order',
         defaultTemplate: '新订单：品名、数量、单价、客户…',
+        requiredId: 'ai_skill.required_order',
+        defaultRequired: '订单必填：品名、客户、数量、单价',
     },
     {
         id: 'ledger',
@@ -86,6 +98,8 @@ const AI_SKILLS: AiSkill[] = [
         defaultLabel: '记账',
         templateId: 'ai_skill.template_ledger',
         defaultTemplate: '记一笔：',
+        requiredId: 'ai_skill.required_ledger',
+        defaultRequired: '记账必填：金额',
     },
     {
         id: 'customer',
@@ -93,6 +107,8 @@ const AI_SKILLS: AiSkill[] = [
         defaultLabel: '客户',
         templateId: 'ai_skill.template_customer',
         defaultTemplate: '新客户：名称、联系人、电话…',
+        requiredId: 'ai_skill.required_customer',
+        defaultRequired: '客户必填：名称（联系人、电话建议填）',
     },
     {
         id: 'supplier',
@@ -100,6 +116,8 @@ const AI_SKILLS: AiSkill[] = [
         defaultLabel: '供应商',
         templateId: 'ai_skill.template_supplier',
         defaultTemplate: '新供应商：名称、联系人、电话…',
+        requiredId: 'ai_skill.required_supplier',
+        defaultRequired: '供应商必填：名称（联系人、电话建议填）',
     },
 ];
 
@@ -221,6 +239,15 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     skillChipTextActive: {
         color: theme.buttonColor,
+    },
+
+    // 必填字段提示行（选中技能时显示，与 OpenSquilla 必填规则同步）
+    skillRequiredHint: {
+        ...typography('Body', 50, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.4),
+        paddingHorizontal: 16,
+        paddingVertical: 3,
+        backgroundColor: theme.centerChannelBg,
     },
 }));
 
@@ -472,6 +499,22 @@ const BotChatScreen = ({botUsername, title, showCollabMenu, initialSkill, teamId
         </ScrollView>
     );
 
+    /** 必填字段提示：选中技能时在输入框上方显示一行（发送前就知道缺什么不行） */
+    const renderRequiredHint = () => {
+        if (!selectedSkill) {
+            return null;
+        }
+        const skill = AI_SKILLS.find((sk) => sk.id === selectedSkill);
+        if (!skill?.requiredId) {
+            return null;
+        }
+        return (
+            <Text style={style.skillRequiredHint}>
+                {intl.formatMessage({id: skill.requiredId, defaultMessage: skill.defaultRequired || ''})}
+            </Text>
+        );
+    };
+
     // ---- 渲染 ----
     if (initError) {
         return (
@@ -522,6 +565,7 @@ const BotChatScreen = ({botUsername, title, showCollabMenu, initialSkill, teamId
                             />
                         </View>
                         {renderSkillBar()}
+                        {renderRequiredHint()}
                         <PostDraft
                             channelId={channelId}
                             isChannelScreen={true}
