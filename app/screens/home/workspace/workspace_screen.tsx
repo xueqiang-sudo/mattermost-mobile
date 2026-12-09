@@ -95,12 +95,11 @@ type CommonCard = {
 
 const BOT_CHAT_TOPBAR_HIDDEN = {topBar: {visible: false}};
 
-// 日程安排：RNN 推送到与 sche_bot 的两人群组聊天页（右上角抽屉看所有日程）。
+// 日程安排：直达日程列表页（列表页右上角机器人进 AI 助手聊天，带日程技能）。
 // 首页卡片与滚动区「更多 >」共用同一推屏定义。
-const SCHEDULE_CHAT_RNN = {
-    name: Screens.WORKSPACE_BOT_CHAT,
+const SCHEDULES_RNN = {
+    name: Screens.WORKSPACE_SCHEDULES,
     title: '日程安排',
-    passProps: {botUsername: 'sche_bot', title: '日程安排', showSchedulesDrawer: true},
     options: BOT_CHAT_TOPBAR_HIDDEN,
 };
 
@@ -111,20 +110,20 @@ const COMMON_CARDS: CommonCard[] = [
         icon: 'robot-happy',
         labelId: 'home.grid.ai',
         defaultLabel: 'AI助手',
-        rnn: {name: Screens.WORKSPACE_BOT_CHAT, title: 'AI助手', passProps: {botUsername: 'huaxian_bot', title: 'AI助手'}, options: BOT_CHAT_TOPBAR_HIDDEN},
+        rnn: {name: Screens.WORKSPACE_BOT_CHAT, title: 'AI助手', passProps: {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true}, options: BOT_CHAT_TOPBAR_HIDDEN},
     },
 
     // 智能笔记：RNN 推送笔记聊天页（隐藏 RNN topBar，用页面自带 header：
     // 返回键 + 三横线笔记抽屉 + 右上角主题列表）
     {key: 'notebook', icon: 'notebook-outline', labelId: 'home.grid.notebook', defaultLabel: '智能笔记', rnn: {name: Screens.WORKSPACE_NOTEBOOK, title: '智能笔记', options: BOT_CHAT_TOPBAR_HIDDEN}},
 
-    // 日程安排：RNN 推送到与 sche_bot 的两人群组聊天页（右上角抽屉看所有日程）
+    // 日程安排：直达日程列表页（列表页右上角机器人进 AI 助手）
     {
         key: 'schedules',
         icon: 'calendar-outline',
         labelId: 'home.grid.schedules',
         defaultLabel: '日程安排',
-        rnn: SCHEDULE_CHAT_RNN,
+        rnn: SCHEDULES_RNN,
     },
 ];
 
@@ -170,52 +169,40 @@ const MY_CRM_CARDS: CommonCard[] = [
     },
 ];
 
-// 个人流水账（finance_bot 对话自动记账；列表+统计从聊天页右上角按钮进入）
+// 个人流水账（首页直达列表页；finance 技能对话记账在列表页右上角机器人）
 const MY_LEDGER_CARD: CommonCard = {
     key: 'ledger',
     icon: 'book-outline',
     labelId: 'home.grid.ledger',
     defaultLabel: '流水账',
-    rnn: {
-        name: Screens.WORKSPACE_BOT_CHAT,
-        title: '流水账',
-        passProps: {botUsername: 'finance_bot', title: '流水账', showLedgerButton: true},
-        options: BOT_CHAT_TOPBAR_HIDDEN,
-    },
+    stack: {name: Screens.MY_CRM_LEDGER},
 };
 
-// prod_bot 聊天入口推屏定义：产品/打样/订单管理共用（右上角下拉菜单互跳列表）
-const PROD_BOT_CHAT_RNN = {
-    name: Screens.WORKSPACE_BOT_CHAT,
-    passProps: {botUsername: 'prod_bot', showCollabMenu: true},
-    options: BOT_CHAT_TOPBAR_HIDDEN,
-};
-
-// 个人产品管理（prod_bot 对话录入自动入库；列表页从聊天页右上角菜单进入）
+// 个人产品管理（首页直达列表页；prod_bot 对话录入自动入库，列表页右上角机器人进聊天）
 const MY_PRODUCTS_CARD: CommonCard = {
     key: 'product_mgmt',
     icon: 'text-box-outline',
     labelId: 'home.grid.product_mgmt',
     defaultLabel: '产品管理',
-    rnn: {...PROD_BOT_CHAT_RNN, title: '产品管理'},
+    stack: {name: Screens.MY_CRM_PRODUCTS},
 };
 
-// 个人打样管理（prod_bot 对话录入；列表页从聊天页右上角菜单进入）
+// 个人打样管理（首页直达列表页；prod_bot 对话录入，列表页右上角机器人进聊天）
 const MY_SAMPLES_CARD: CommonCard = {
     key: 'sample_mgmt',
     icon: 'flask-outline',
     labelId: 'home.grid.sample_mgmt',
     defaultLabel: '打样管理',
-    rnn: {...PROD_BOT_CHAT_RNN, title: '打样管理'},
+    stack: {name: Screens.MY_CRM_SAMPLES},
 };
 
-// 个人订单管理（prod_bot 对话录入；列表页从聊天页右上角菜单进入）
+// 个人订单管理（首页直达列表页；prod_bot 对话录入，列表页右上角机器人进聊天）
 const MY_ORDERS_CARD: CommonCard = {
     key: 'order_mgmt',
     icon: 'file-text-outline',
     labelId: 'home.grid.order_mgmt',
     defaultLabel: '订单管理',
-    rnn: {...PROD_BOT_CHAT_RNN, title: '订单管理'},
+    stack: {name: Screens.MY_CRM_ORDERS},
 };
 
 // 个人文档管理（云盘私有空间 + 类型目录，文件上传/删除/预览复用云盘页）
@@ -935,9 +922,9 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         </View>
     );
 
-    // 滚动区「日程安排」更多/条目点击 → 与首页日程卡片一致，进入 sche_bot 聊天页
+    // 滚动区「日程安排」更多/条目点击 → 与首页日程卡片一致，直达日程列表页
     const openScheduleChat = useCallback(() => {
-        goToScreen(SCHEDULE_CHAT_RNN.name, SCHEDULE_CHAT_RNN.title, SCHEDULE_CHAT_RNN.passProps, SCHEDULE_CHAT_RNN.options as Options);
+        goToScreen(SCHEDULES_RNN.name, SCHEDULES_RNN.title, SCHEDULES_RNN.passProps || {}, SCHEDULES_RNN.options as Options);
     }, []);
 
     // ---- 渲染：常驻卡片（AI助手/智能笔记/日程安排 + 供应商(ERP客户) + 非 ERP 占位） ----

@@ -5,7 +5,7 @@
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl, type IntlShape} from 'react-intl';
-import {ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
@@ -24,18 +24,35 @@ type Params = {
     MyCrmOrders: {contactId?: string; contactName?: string} | undefined;
 };
 
-/** 状态定义：标签 + 颜色 */
-const ORDER_STATUS_KEYS: Array<{key: CrmOrderStatus | 'all'; labelId: string; defaultLabel: string; color: string}> = [
-    {key: 'all', labelId: 'my_orders.status_all', defaultLabel: 'All', color: ''},
-    {key: 'pending', labelId: 'my_orders.status_pending', defaultLabel: 'Pending', color: '#F59E0B'},
-    {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: 'In Progress', color: '#2196F3'},
-    {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: 'Completed', color: '#4CAF50'},
-    {key: 'cancelled', labelId: 'my_orders.status_cancelled', defaultLabel: 'Cancelled', color: '#9E9E9E'},
+/** 细状态定义：卡片徽章标签（大 Tab 只分全部/待处理/已完成，同 ERP 销售订单页） */
+const ORDER_STATUS_KEYS: Array<{key: CrmOrderStatus; labelId: string; defaultLabel: string}> = [
+    {key: 'pending', labelId: 'my_orders.status_pending', defaultLabel: 'Pending'},
+    {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: 'In Progress'},
+    {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: 'Completed'},
+    {key: 'cancelled', labelId: 'my_orders.status_cancelled', defaultLabel: 'Cancelled'},
+];
+
+/** 大 Tab（同 ERP 销售订单页：全部 / 待处理 / 已完成；待处理含待处理+进行中细状态） */
+const ORDER_TABS: Array<{key: 'all' | 'pending' | 'completed'; labelId: string; defaultLabel: string; statuses: CrmOrderStatus[] | null}> = [
+    {key: 'all', labelId: 'my_orders.status_all', defaultLabel: 'All', statuses: null},
+    {key: 'pending', labelId: 'my_orders.status_pending', defaultLabel: 'Pending', statuses: ['pending', 'in_progress']},
+    {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: 'Completed', statuses: ['completed']},
 ];
 
 const statusMeta = (status: CrmOrderStatus, intl: IntlShape) => {
     const found = ORDER_STATUS_KEYS.find((s) => s.key === status) || ORDER_STATUS_KEYS[0];
-    return {...found, label: intl.formatMessage({id: found.labelId, defaultMessage: found.defaultLabel})};
+    return {label: intl.formatMessage({id: found.labelId, defaultMessage: found.defaultLabel})};
+};
+
+/** 徽章颜色按 ERP 语义映射 theme 色（待处理/进行中→主题蓝、已完成→绿、已取消→灰） */
+const statusColor = (status: CrmOrderStatus, theme: Theme) => {
+    if (status === 'completed') {
+        return theme.onlineIndicator;
+    }
+    if (status === 'cancelled') {
+        return theme.centerChannelColor;
+    }
+    return theme.buttonBg;
 };
 
 const formatAmount = (amount: number) => {
@@ -55,42 +72,36 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         alignItems: 'center',
         justifyContent: 'center',
     },
-    // 状态 Tab 条（对齐 ERP 生产制造页：下划线指示 + 各状态数量）
-    statusTabBar: {
+
+    // 状态 Tab 条（对齐 ERP 销售订单/项目页：圆角胶囊，激活主题色实底+白字，无数量）
+    tabs: {
         flexDirection: 'row',
-        backgroundColor: theme.centerChannelBg,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.1),
+        paddingHorizontal: 12,
+        paddingTop: 8,
+        gap: 8,
     },
-    statusTab: {
-        flexDirection: 'row',
-        alignItems: 'center',
+    tab: {
         paddingHorizontal: 14,
-        paddingVertical: 10,
-        borderBottomWidth: 2,
-        borderBottomColor: 'transparent',
+        paddingVertical: 6,
+        borderRadius: 16,
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
     },
-    statusTabActive: {
-        borderBottomColor: theme.buttonBg,
+    tabActive: {
+        backgroundColor: theme.buttonBg,
     },
-    statusTabText: {
+    tabText: {
         ...typography('Body', 75, 'SemiBold'),
-        color: changeOpacity(theme.centerChannelColor, 0.56),
+        color: changeOpacity(theme.centerChannelColor, 0.64),
     },
-    statusTabTextActive: {
-        color: theme.buttonBg,
+    tabTextActive: {
+        color: theme.buttonColor,
     },
-    statusTabCount: {
-        ...typography('Body', 50),
-        color: changeOpacity(theme.centerChannelColor, 0.4),
-        marginLeft: 3,
+    searchContainer: {
+        paddingHorizontal: 16,
+        paddingVertical: 8,
     },
     searchInput: {
-        marginHorizontal: 16,
-        marginTop: 16,
-        marginBottom: 12,
-        borderWidth: 1,
-        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
         borderRadius: 8,
         paddingHorizontal: 12,
         paddingVertical: 8,
@@ -98,21 +109,22 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 100, 'Regular'),
     },
     listContent: {
-        paddingHorizontal: 16,
-        paddingBottom: 24,
+        paddingBottom: 20,
     },
     card: {
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.04),
-        borderRadius: 12,
-        padding: 16,
-        marginBottom: 12,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: changeOpacity(theme.centerChannelColor, 0.08),
+        marginHorizontal: 16,
+        marginBottom: 8,
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.03),
+        borderRadius: 10,
+        padding: 14,
+        borderWidth: 1,
+        borderColor: changeOpacity(theme.centerChannelColor, 0.06),
     },
     cardHeader: {
         flexDirection: 'row',
+        justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 6,
+        marginBottom: 4,
     },
     cardTitle: {
         ...typography('Body', 200, 'SemiBold'),
@@ -126,35 +138,31 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     statusText: {
         ...typography('Body', 50, 'SemiBold'),
-        color: '#FFFFFF',
     },
-    cardContact: {
-        ...typography('Body', 100, 'Regular'),
-        color: theme.buttonBg,
-        marginBottom: 4,
-    },
-    cardMeta: {
+
+    // 「label 左、value 右」行（同 ERP 列表卡片）
+    cardRow: {
         flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
+        justifyContent: 'space-between',
+        marginTop: 2,
     },
-    metaText: {
-        ...typography('Body', 100, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.72),
-    },
-    amountText: {
-        ...typography('Body', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
-    },
-    dateText: {
+    cardLabel: {
         ...typography('Body', 75, 'Regular'),
         color: changeOpacity(theme.centerChannelColor, 0.48),
+    },
+    cardValue: {
+        ...typography('Body', 75, 'SemiBold'),
+        color: theme.centerChannelColor,
+    },
+
+    // 客户行可点击跳联系人详情，value 用主题蓝提示可点
+    cardContactValue: {
+        color: theme.buttonBg,
     },
     emptyContainer: {
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
-        paddingTop: 80,
     },
     emptyText: {
         ...typography('Body', 200, 'Regular'),
@@ -177,7 +185,8 @@ const MyOrdersScreen = () => {
 
     const [orders, setOrders] = useState<CrmOrder[]>([]);
     const [loading, setLoading] = useState(true);
-    const [statusFilter, setStatusFilter] = useState<CrmOrderStatus | 'all'>('all');
+    const [refreshing, setRefreshing] = useState(false);
+    const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed'>('all');
     const [search, setSearch] = useState('');
 
     useLayoutEffect(() => {
@@ -187,39 +196,37 @@ const MyOrdersScreen = () => {
         navigation.setOptions({title});
     }, [navigation, intl, scopedContactName]);
 
+    const loadOrders = useCallback(async () => {
+        try {
+            const all = await fetchCrmOrders(serverUrl);
+            const data = scopedContactId ? all.filter((o) => o.contact_id === scopedContactId) : all;
+            setOrders(data);
+        } catch {
+            setOrders([]);
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, [serverUrl, scopedContactId]);
+
     useFocusEffect(
         useCallback(() => {
-            let mounted = true;
-            const load = async () => {
-                try {
-                    const all = await fetchCrmOrders(serverUrl);
-                    const data = scopedContactId ? all.filter((o) => o.contact_id === scopedContactId) : all;
-                    if (mounted) {
-                        setOrders(data);
-                    }
-                } catch {
-                    if (mounted) {
-                        setOrders([]);
-                    }
-                } finally {
-                    if (mounted) {
-                        setLoading(false);
-                    }
-                }
-            };
-            load();
-            return () => {
-                mounted = false;
-            };
-        }, [serverUrl, scopedContactId]),
+            loadOrders();
+        }, [loadOrders]),
     );
 
-    /** 右上角机器人：打开与 prod_bot 的录入对话（同 AI助手卡片机制） */
+    /** 下拉刷新（同 ERP 列表页） */
+    const handleRefresh = useCallback(() => {
+        setRefreshing(true);
+        loadOrders();
+    }, [loadOrders]);
+
+    /** 右上角机器人：打开 AI 助手（huaxian_bot）并预选「订单」技能 */
     const openBotChat = useCallback(() => {
         goToScreen(
             Screens.WORKSPACE_BOT_CHAT,
-            '订单管理',
-            {botUsername: 'prod_bot', title: '订单管理', showCollabMenu: true},
+            'AI助手',
+            {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: 'order'},
             {topBar: {visible: false}},
         );
     }, []);
@@ -243,8 +250,9 @@ const MyOrdersScreen = () => {
     }, [navigation, openBotChat, theme]);
 
     const keyword = search.trim().toLowerCase();
+    const activeTab = ORDER_TABS.find((t) => t.key === statusFilter) || ORDER_TABS[0];
     const filtered = orders.filter((o) => {
-        if (statusFilter !== 'all' && o.status !== statusFilter) {
+        if (activeTab.statuses && !activeTab.statuses.includes(o.status)) {
             return false;
         }
         if (!keyword) {
@@ -267,6 +275,8 @@ const MyOrdersScreen = () => {
 
     const renderItem = useCallback(({item}: {item: CrmOrder}) => {
         const meta = statusMeta(item.status, intl);
+        const badgeColor = statusColor(item.status, theme);
+        const badgeBg = changeOpacity(badgeColor, item.status === 'cancelled' ? 0.08 : 0.12);
         return (
             <TouchableOpacity
                 style={styles.card}
@@ -281,34 +291,49 @@ const MyOrdersScreen = () => {
                     >
                         {item.title}
                     </Text>
-                    <View style={[styles.statusBadge, {backgroundColor: meta.color || '#9E9E9E'}]}>
-                        <Text style={styles.statusText}>{meta.label}</Text>
+                    <View style={[styles.statusBadge, {backgroundColor: badgeBg}]}>
+                        <Text style={[styles.statusText, {color: badgeColor}]}>{meta.label}</Text>
                     </View>
                 </View>
                 <TouchableOpacity
                     onPress={() => openContact(item)}
-                    style={styles.cardContact}
+                    style={styles.cardRow}
                 >
+                    <Text style={styles.cardLabel}>
+                        {intl.formatMessage({id: 'my_orders.field.customer', defaultMessage: 'Customer'})}
+                    </Text>
                     <Text
-                        style={styles.cardContact}
+                        style={[styles.cardValue, styles.cardContactValue]}
                         numberOfLines={1}
                     >
-                        {`${item.contact_type === 'supplier' ? intl.formatMessage({id: 'my_crm.type.supplier', defaultMessage: 'Supplier'}) : intl.formatMessage({id: 'my_crm.type.customer', defaultMessage: 'Customer'})} · ${item.contact_name}`}
+                        {item.contact_name}
                     </Text>
                 </TouchableOpacity>
-                <View style={styles.cardMeta}>
-                    {Boolean(item.amount) && (
-                        <Text style={styles.amountText}>{'¥'}{formatAmount(item.amount)}</Text>
-                    )}
-                    <Text style={styles.metaText}>
-                        {item.order_no ? `#${item.order_no}` : ''}
+                {Boolean(item.amount) && (
+                    <View style={styles.cardRow}>
+                        <Text style={styles.cardLabel}>
+                            {intl.formatMessage({id: 'erp.field.amount', defaultMessage: 'Amount'})}
+                        </Text>
+                        <Text style={styles.cardValue}>{'¥'}{formatAmount(item.amount)}</Text>
+                    </View>
+                )}
+                {Boolean(item.order_no) && (
+                    <View style={styles.cardRow}>
+                        <Text style={styles.cardLabel}>
+                            {intl.formatMessage({id: 'my_orders.field.order_no', defaultMessage: 'Order No.'})}
+                        </Text>
+                        <Text style={styles.cardValue}>{item.order_no}</Text>
+                    </View>
+                )}
+                <View style={styles.cardRow}>
+                    <Text style={styles.cardLabel}>
+                        {intl.formatMessage({id: 'my_orders.field.date', defaultMessage: 'Date'})}
                     </Text>
-                    <View style={{flex: 1}}/>
-                    <Text style={styles.dateText}>{item.order_date}</Text>
+                    <Text style={styles.cardValue}>{item.order_date}</Text>
                 </View>
             </TouchableOpacity>
         );
-    }, [intl, styles, handlePress, openContact]);
+    }, [intl, styles, theme, handlePress, openContact]);
 
     if (loading) {
         return (
@@ -331,58 +356,55 @@ const MyOrdersScreen = () => {
             style={styles.container}
             edges={['bottom', 'left', 'right']}
         >
-            {/* 状态 Tab 条（对齐 ERP 生产制造页样式，带各状态数量） */}
-            <ScrollView
-                horizontal={true}
-                showsHorizontalScrollIndicator={false}
-                style={styles.statusTabBar}
-            >
-                {ORDER_STATUS_KEYS.map((s) => {
-                    const count = s.key === 'all' ?
-                        orders.length :
-                        orders.filter((o) => o.status === s.key).length;
-                    const active = statusFilter === s.key;
+            {/* 状态 Tab 条（同 ERP 销售订单页：全部/待处理/已完成） */}
+            <View style={styles.tabs}>
+                {ORDER_TABS.map((tab) => {
+                    const active = statusFilter === tab.key;
                     return (
                         <TouchableOpacity
-                            key={s.key}
-                            style={[styles.statusTab, active && styles.statusTabActive]}
-                            onPress={() => setStatusFilter(s.key)}
-                            testID={`my_orders.filter.${s.key}`}
+                            key={tab.key}
+                            style={[styles.tab, active && styles.tabActive]}
+                            onPress={() => setStatusFilter(tab.key)}
+                            testID={`my_orders.filter.${tab.key}`}
                         >
-                            <Text style={[styles.statusTabText, active && styles.statusTabTextActive]}>
-                                {intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}
+                            <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                                {intl.formatMessage({id: tab.labelId, defaultMessage: tab.defaultLabel})}
                             </Text>
-                            <Text style={styles.statusTabCount}>{count}</Text>
                         </TouchableOpacity>
                     );
                 })}
-            </ScrollView>
-            <TextInput
-                style={styles.searchInput}
-                value={search}
-                onChangeText={setSearch}
-                placeholder={intl.formatMessage({id: 'my_orders.search_placeholder', defaultMessage: '搜索品名 / 订单号 / 联系人'})}
-                placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                testID='my_orders.search'
-            />
-            {filtered.length === 0 ? (
-                <View style={styles.emptyContainer}>
+            </View>
+            <View style={styles.searchContainer}>
+                <TextInput
+                    style={styles.searchInput}
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder={intl.formatMessage({id: 'my_orders.search_placeholder', defaultMessage: '搜索品名 / 订单号 / 联系人'})}
+                    placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.32)}
+                    testID='my_orders.search'
+                />
+            </View>
+            <FlatList
+                data={filtered}
+                renderItem={renderItem}
+                keyExtractor={(item: CrmOrder) => item.id}
+                contentContainerStyle={filtered.length === 0 ? styles.emptyContainer : styles.listContent}
+                ListEmptyComponent={
                     <Text style={styles.emptyText}>
                         {orders.length === 0 ?
                             intl.formatMessage({id: 'my_orders.empty', defaultMessage: '暂无订单，请点击右上角机器人添加订单'}) :
                             intl.formatMessage({id: 'my_orders.no_match', defaultMessage: '没有匹配的订单'})}
                     </Text>
-                </View>
-            ) : (
-                <FlatList
-                    data={filtered}
-                    renderItem={renderItem}
-                    keyExtractor={(item: CrmOrder) => item.id}
-                    contentContainerStyle={styles.listContent}
-                    showsVerticalScrollIndicator={false}
-                    testID='my_orders.list'
-                />
-            )}
+                }
+                showsVerticalScrollIndicator={false}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={handleRefresh}
+                    />
+                }
+                testID='my_orders.list'
+            />
         </SafeAreaView>
     );
 };

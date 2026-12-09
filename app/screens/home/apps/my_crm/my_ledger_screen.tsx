@@ -20,11 +20,11 @@ import {fetchCrmLedger, type CrmLedgerDirection, type CrmLedgerEntry} from './ap
 
 import type {StackNavigationProp} from '@react-navigation/stack';
 
-/** 与 finance_bot 的记账对话（RNN 推屏，同 AI助手卡片机制） */
+/** AI 助手（huaxian_bot）记账对话：进入时预选「记账」技能（RNN 推屏） */
 const FINANCE_BOT_CHAT = {
     name: Screens.WORKSPACE_BOT_CHAT,
-    title: '流水账',
-    passProps: {botUsername: 'finance_bot', title: '流水账', showLedgerButton: true},
+    title: 'AI助手',
+    passProps: {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: 'ledger'},
     options: {topBar: {visible: false}},
 };
 
@@ -225,7 +225,7 @@ const MyLedgerScreen = () => {
         }, [serverUrl]),
     );
 
-    /** 右上角机器人：打开与 finance_bot 的记账对话（同 AI助手卡片机制） */
+    /** 右上角机器人：打开 AI 助手（huaxian_bot）并预选「记账」技能 */
     const openBotChat = useCallback(() => {
         goToScreen(
             FINANCE_BOT_CHAT.name,

@@ -152,7 +152,7 @@ export const WORKSPACE_TODOS = 'WorkspaceTodos';
 export const WORKSPACE_NEWS = 'WorkspaceNews';
 export const WORKSPACE_SCHEDULES = 'WorkspaceSchedules';
 
-/** 日程安排 — 与 sche_bot 机器人的两人群组聊天页 */
+/** 统一机器人聊天页（AI 助手 huaxian_bot 等，技能胶囊按上下文路由） */
 export const WORKSPACE_BOT_CHAT = 'WorkspaceBotChat';
 
 /** 智能笔记 — RNN 推送页（无底部导航栏，复用应用Tab的笔记聊天页） */

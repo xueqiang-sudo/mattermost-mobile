@@ -16,20 +16,13 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
+import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
-import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
-import {getCurrentTeamId} from '@queries/servers/system';
+import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
-import {openDirectChannelWithBot} from '@screens/channel/ai_actions/ai_api';
-import {switchToChannelById} from '@actions/remote/channel';
-import {DeviceEventEmitter} from 'react-native';
-import {Navigation, Screens} from '@constants';
-import SlideUpPanelItem, {ITEM_HEIGHT} from '@components/slide_up_panel_item';
-import {bottomSheet} from '@screens/navigation';
-import {bottomSheetSnapPoint} from '@utils/helpers';
 
 import {formatScheduleTime, stripScheduleMentionPrefix} from './schedule_display';
 
@@ -286,81 +279,15 @@ const SchedulesScreen = () => {
         );
     }, [serverUrl, intl]);
 
-    const handleAIAssistant = useCallback(async () => {
-        try {
-            const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-            const client = NetworkManager.getClient(serverUrl);
-            const teamId = await getCurrentTeamId(database);
-            if (!teamId) {
-                return;
-            }
-
-            // Query bot users in the current team
-            const users = await client.getProfilesInTeam(teamId, 0, 200);
-            const bots = (users || []).filter((u: any) => u.is_bot && !u.delete_at);
-
-            if (bots.length === 0) {
-                Alert.alert(
-                    intl.formatMessage({id: 'ai_assistant.no_bots', defaultMessage: 'No AI assistants'}),
-                    intl.formatMessage({id: 'ai_assistant.no_bots_detail', defaultMessage: 'No AI assistants configured for this team. Please contact your administrator.'}),
-                );
-                return;
-            }
-
-            const openBotChat = async (botUserId: string) => {
-                const result = await openDirectChannelWithBot(serverUrl, botUserId, teamId);
-                if (result.data) {
-                    DeviceEventEmitter.emit(Navigation.NAVIGATE_TO_TAB, {screen: Screens.HOME_TAB_CHAT});
-                    setTimeout(() => {
-                        switchToChannelById(serverUrl, result.data!.id);
-                    }, 300);
-                } else {
-                    Alert.alert(
-                        intl.formatMessage({id: 'ai_assistant.error', defaultMessage: 'Error'}),
-                        intl.formatMessage({id: 'ai_assistant.create_channel_failed', defaultMessage: 'Failed to create bot channel. Please try again.'}),
-                    );
-                }
-            };
-
-            if (bots.length === 1) {
-                await openBotChat(bots[0].id);
-                return;
-            }
-
-            // Multiple bots: show bottom sheet for selection
-            const CLOSE_BUTTON_ID = 'close-bot-selection';
-            const snapPoint = bottomSheetSnapPoint(bots.length, ITEM_HEIGHT);
-
-            const renderContent = () => (
-                <View>
-                    {bots.map((bot: any) => (
-                        <SlideUpPanelItem
-                            key={bot.id}
-                            leftIcon='robot-happy'
-                            onPress={async () => {
-                                await openBotChat(bot.id);
-                            }}
-                            text={bot.nickname || bot.username}
-                            testID={`bot_selection.${bot.id}`}
-                        />
-                    ))}
-                </View>
-            );
-
-            bottomSheet({
-                closeButtonId: CLOSE_BUTTON_ID,
-                title: intl.formatMessage({id: 'ai_assistant.select_bot', defaultMessage: 'Select AI Assistant'}),
-                snapPoints: [1, snapPoint],
-                renderContent,
-                theme,
-            });
-        } catch (error) {
-            Alert.alert(
-                intl.formatMessage({id: 'ai_assistant.error', defaultMessage: 'Failed to load AI assistants'}),
-                intl.formatMessage({id: 'ai_assistant.error_detail', defaultMessage: 'Please try again later.'}),
-            );
-        }
-    }, [serverUrl, intl, theme]);
+    /** 右上角机器人：打开 AI 助手（huaxian_bot）并预选「日程」技能（与产品/打样/订单等列表页同款） */
+    const handleAIAssistant = useCallback(() => {
+        goToScreen(
+            Screens.WORKSPACE_BOT_CHAT,
+            'AI助手',
+            {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: 'schedule'},
+            {topBar: {visible: false}},
+        );
+    }, []);
 
     const getStatusStyle = (status: string, enabled: boolean) => {
         if (!enabled || status === 'paused' || status === 'cancelled') {

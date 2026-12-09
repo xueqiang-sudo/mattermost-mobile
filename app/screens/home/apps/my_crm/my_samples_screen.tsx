@@ -5,7 +5,7 @@
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl, type IntlShape} from 'react-intl';
-import {ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
@@ -24,21 +24,41 @@ type Params = {
     MyCrmSamples: {contactId?: string; contactName?: string} | undefined;
 };
 
-/** 打样阶段：标签 + 颜色 */
-const SAMPLE_STATUS_KEYS: Array<{key: CrmSampleStatus | 'all'; labelId: string; defaultLabel: string; color: string}> = [
-    {key: 'all', labelId: 'my_samples.status_all', defaultLabel: 'All', color: ''},
-    {key: 'pending', labelId: 'my_samples.status_pending', defaultLabel: 'Pending', color: '#F59E0B'},
-    {key: 'quoted', labelId: 'my_samples.status_quoted', defaultLabel: 'Quoted', color: '#03A9F4'},
-    {key: 'sampling', labelId: 'my_samples.status_sampling', defaultLabel: 'Sampling', color: '#2196F3'},
-    {key: 'shipped', labelId: 'my_samples.status_shipped', defaultLabel: 'Shipped', color: '#9C27B0'},
-    {key: 'confirmed', labelId: 'my_samples.status_confirmed', defaultLabel: 'Confirmed', color: '#4CAF50'},
-    {key: 'rework', labelId: 'my_samples.status_rework', defaultLabel: 'Rework', color: '#F44336'},
-    {key: 'cancelled', labelId: 'my_samples.status_cancelled', defaultLabel: 'Cancelled', color: '#9E9E9E'},
+/** 打样阶段：卡片徽章标签（大 Tab 只分全部/进行中/已完成，同 ERP 项目页） */
+const SAMPLE_STATUS_KEYS: Array<{key: CrmSampleStatus; labelId: string; defaultLabel: string}> = [
+    {key: 'pending', labelId: 'my_samples.status_pending', defaultLabel: 'Pending'},
+    {key: 'quoted', labelId: 'my_samples.status_quoted', defaultLabel: 'Quoted'},
+    {key: 'sampling', labelId: 'my_samples.status_sampling', defaultLabel: 'Sampling'},
+    {key: 'shipped', labelId: 'my_samples.status_shipped', defaultLabel: 'Shipped'},
+    {key: 'confirmed', labelId: 'my_samples.status_confirmed', defaultLabel: 'Confirmed'},
+    {key: 'rework', labelId: 'my_samples.status_rework', defaultLabel: 'Rework'},
+    {key: 'cancelled', labelId: 'my_samples.status_cancelled', defaultLabel: 'Cancelled'},
+];
+
+/** 大 Tab（同 ERP 项目页：全部 / 进行中 / 已完成；进行中含待处理~已寄出、返工，已完成=已确认） */
+const SAMPLE_TABS: Array<{key: 'all' | 'in_progress' | 'completed'; labelId: string; defaultLabel: string; statuses: CrmSampleStatus[] | null}> = [
+    {key: 'all', labelId: 'my_samples.status_all', defaultLabel: 'All', statuses: null},
+    {key: 'in_progress', labelId: 'my_samples.status_in_progress', defaultLabel: 'In Process', statuses: ['pending', 'quoted', 'sampling', 'shipped', 'rework']},
+    {key: 'completed', labelId: 'my_samples.status_completed', defaultLabel: 'Completed', statuses: ['confirmed']},
 ];
 
 const statusMeta = (status: CrmSampleStatus, intl: IntlShape) => {
     const found = SAMPLE_STATUS_KEYS.find((s) => s.key === status) || SAMPLE_STATUS_KEYS[0];
-    return {...found, label: intl.formatMessage({id: found.labelId, defaultMessage: found.defaultLabel})};
+    return {label: intl.formatMessage({id: found.labelId, defaultMessage: found.defaultLabel})};
+};
+
+/** 徽章颜色按 ERP 语义映射 theme 色（进行中各阶段→主题蓝、已确认→绿、返工→红、已取消→灰） */
+const statusColor = (status: CrmSampleStatus, theme: Theme) => {
+    if (status === 'confirmed') {
+        return theme.onlineIndicator;
+    }
+    if (status === 'rework') {
+        return theme.errorTextColor;
+    }
+    if (status === 'cancelled') {
+        return theme.centerChannelColor;
+    }
+    return theme.buttonBg;
 };
 
 const formatAmount = (amount: number) => {
@@ -72,42 +92,36 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         alignItems: 'center',
         justifyContent: 'center',
     },
-    // 状态 Tab 条（对齐 ERP 生产制造页：下划线指示 + 各状态数量）
-    statusTabBar: {
+
+    // 状态 Tab 条（对齐 ERP 销售订单/项目页：圆角胶囊，激活主题色实底+白字，无数量）
+    tabs: {
         flexDirection: 'row',
-        backgroundColor: theme.centerChannelBg,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.1),
+        paddingHorizontal: 12,
+        paddingTop: 8,
+        gap: 8,
     },
-    statusTab: {
-        flexDirection: 'row',
-        alignItems: 'center',
+    tab: {
         paddingHorizontal: 14,
-        paddingVertical: 10,
-        borderBottomWidth: 2,
-        borderBottomColor: 'transparent',
+        paddingVertical: 6,
+        borderRadius: 16,
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
     },
-    statusTabActive: {
-        borderBottomColor: theme.buttonBg,
+    tabActive: {
+        backgroundColor: theme.buttonBg,
     },
-    statusTabText: {
+    tabText: {
         ...typography('Body', 75, 'SemiBold'),
-        color: changeOpacity(theme.centerChannelColor, 0.56),
+        color: changeOpacity(theme.centerChannelColor, 0.64),
     },
-    statusTabTextActive: {
-        color: theme.buttonBg,
+    tabTextActive: {
+        color: theme.buttonColor,
     },
-    statusTabCount: {
-        ...typography('Body', 50),
-        color: changeOpacity(theme.centerChannelColor, 0.4),
-        marginLeft: 3,
+    searchContainer: {
+        paddingHorizontal: 16,
+        paddingVertical: 8,
     },
     searchInput: {
-        marginHorizontal: 16,
-        marginTop: 16,
-        marginBottom: 12,
-        borderWidth: 1,
-        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
         borderRadius: 8,
         paddingHorizontal: 12,
         paddingVertical: 8,
@@ -115,21 +129,22 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 100, 'Regular'),
     },
     listContent: {
-        paddingHorizontal: 16,
-        paddingBottom: 24,
+        paddingBottom: 20,
     },
     card: {
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.04),
-        borderRadius: 12,
-        padding: 16,
-        marginBottom: 12,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: changeOpacity(theme.centerChannelColor, 0.08),
+        marginHorizontal: 16,
+        marginBottom: 8,
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.03),
+        borderRadius: 10,
+        padding: 14,
+        borderWidth: 1,
+        borderColor: changeOpacity(theme.centerChannelColor, 0.06),
     },
     cardHeader: {
         flexDirection: 'row',
+        justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 6,
+        marginBottom: 4,
     },
     cardTitle: {
         ...typography('Body', 200, 'SemiBold'),
@@ -143,38 +158,36 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     statusText: {
         ...typography('Body', 50, 'SemiBold'),
-        color: '#FFFFFF',
     },
-    cardContact: {
-        ...typography('Body', 100, 'Regular'),
-        color: theme.buttonBg,
-        marginBottom: 4,
-    },
-    cardMeta: {
+
+    // 「label 左、value 右」行（同 ERP 列表卡片）
+    cardRow: {
         flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
+        justifyContent: 'space-between',
+        marginTop: 2,
     },
-    metaText: {
-        ...typography('Body', 100, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.72),
-    },
-    amountText: {
-        ...typography('Body', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
-    },
-    dateText: {
+    cardLabel: {
         ...typography('Body', 75, 'Regular'),
         color: changeOpacity(theme.centerChannelColor, 0.48),
     },
-    dateTextUrgent: {
-        color: '#F44336',
+    cardValue: {
+        ...typography('Body', 75, 'SemiBold'),
+        color: theme.centerChannelColor,
+    },
+
+    // 客户行可点击跳联系人详情，value 用主题蓝提示可点
+    cardContactValue: {
+        color: theme.buttonBg,
+    },
+
+    // 交期临期/过期红色（同 ERP Overdue 语义）
+    cardValueUrgent: {
+        color: theme.errorTextColor,
     },
     emptyContainer: {
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
-        paddingTop: 80,
     },
     emptyText: {
         ...typography('Body', 200, 'Regular'),
@@ -197,7 +210,8 @@ const MySamplesScreen = () => {
 
     const [samples, setSamples] = useState<CrmSample[]>([]);
     const [loading, setLoading] = useState(true);
-    const [statusFilter, setStatusFilter] = useState<CrmSampleStatus | 'all'>('all');
+    const [refreshing, setRefreshing] = useState(false);
+    const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
     const [search, setSearch] = useState('');
 
     useLayoutEffect(() => {
@@ -207,39 +221,37 @@ const MySamplesScreen = () => {
         navigation.setOptions({title});
     }, [navigation, intl, scopedContactName]);
 
+    const loadSamples = useCallback(async () => {
+        try {
+            const all = await fetchCrmSamples(serverUrl);
+            const data = scopedContactId ? all.filter((s) => s.contact_id === scopedContactId) : all;
+            setSamples(data);
+        } catch {
+            setSamples([]);
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, [serverUrl, scopedContactId]);
+
     useFocusEffect(
         useCallback(() => {
-            let mounted = true;
-            const load = async () => {
-                try {
-                    const all = await fetchCrmSamples(serverUrl);
-                    const data = scopedContactId ? all.filter((s) => s.contact_id === scopedContactId) : all;
-                    if (mounted) {
-                        setSamples(data);
-                    }
-                } catch {
-                    if (mounted) {
-                        setSamples([]);
-                    }
-                } finally {
-                    if (mounted) {
-                        setLoading(false);
-                    }
-                }
-            };
-            load();
-            return () => {
-                mounted = false;
-            };
-        }, [serverUrl, scopedContactId]),
+            loadSamples();
+        }, [loadSamples]),
     );
 
-    /** 右上角机器人：打开与 prod_bot 的录入对话（同 AI助手卡片机制） */
+    /** 下拉刷新（同 ERP 列表页） */
+    const handleRefresh = useCallback(() => {
+        setRefreshing(true);
+        loadSamples();
+    }, [loadSamples]);
+
+    /** 右上角机器人：打开 AI 助手（huaxian_bot）并预选「打样」技能 */
     const openBotChat = useCallback(() => {
         goToScreen(
             Screens.WORKSPACE_BOT_CHAT,
-            '打样管理',
-            {botUsername: 'prod_bot', title: '打样管理', showCollabMenu: true},
+            'AI助手',
+            {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: 'sample'},
             {topBar: {visible: false}},
         );
     }, []);
@@ -263,8 +275,9 @@ const MySamplesScreen = () => {
     }, [navigation, openBotChat, theme]);
 
     const keyword = search.trim().toLowerCase();
+    const activeTab = SAMPLE_TABS.find((t) => t.key === statusFilter) || SAMPLE_TABS[0];
     const filtered = samples.filter((s) => {
-        if (statusFilter !== 'all' && s.status !== statusFilter) {
+        if (activeTab.statuses && !activeTab.statuses.includes(s.status)) {
             return false;
         }
         if (!keyword) {
@@ -280,6 +293,8 @@ const MySamplesScreen = () => {
 
     const renderItem = useCallback(({item}: {item: CrmSample}) => {
         const meta = statusMeta(item.status, intl);
+        const badgeColor = statusColor(item.status, theme);
+        const badgeBg = changeOpacity(badgeColor, item.status === 'cancelled' ? 0.08 : 0.12);
         const urgency = dateUrgency(item.expected_date);
         return (
             <TouchableOpacity
@@ -295,8 +310,8 @@ const MySamplesScreen = () => {
                     >
                         {item.title}
                     </Text>
-                    <View style={[styles.statusBadge, {backgroundColor: meta.color || '#9E9E9E'}]}>
-                        <Text style={styles.statusText}>{meta.label}</Text>
+                    <View style={[styles.statusBadge, {backgroundColor: badgeBg}]}>
+                        <Text style={[styles.statusText, {color: badgeColor}]}>{meta.label}</Text>
                     </View>
                 </View>
                 <TouchableOpacity
@@ -304,32 +319,47 @@ const MySamplesScreen = () => {
                         contactId: item.contact_id,
                         type: 'customer' as never,
                     })}
-                    style={styles.cardContact}
+                    style={styles.cardRow}
                 >
+                    <Text style={styles.cardLabel}>
+                        {intl.formatMessage({id: 'my_samples.field.contact', defaultMessage: 'Customer'})}
+                    </Text>
                     <Text
-                        style={styles.cardContact}
+                        style={[styles.cardValue, styles.cardContactValue]}
                         numberOfLines={1}
                     >
-                        {`${intl.formatMessage({id: 'my_crm.type.customer', defaultMessage: 'Customer'})} · ${item.contact_name}`}
+                        {item.contact_name}
                     </Text>
                 </TouchableOpacity>
-                <View style={styles.cardMeta}>
-                    {Boolean(item.amount) && (
-                        <Text style={styles.amountText}>{'¥'}{formatAmount(item.amount)}</Text>
-                    )}
-                    {Boolean(item.quantity) && (
-                        <Text style={styles.metaText}>{'×'}{item.quantity}</Text>
-                    )}
-                    <View style={{flex: 1}}/>
-                    {Boolean(item.expected_date) && (
-                        <Text style={[styles.dateText, urgency !== 'none' && styles.dateTextUrgent]}>
-                            {`${intl.formatMessage({id: 'my_samples.due_date', defaultMessage: 'Due'})} ${item.expected_date}`}
+                {Boolean(item.amount) && (
+                    <View style={styles.cardRow}>
+                        <Text style={styles.cardLabel}>
+                            {intl.formatMessage({id: 'my_samples.field.amount', defaultMessage: 'Sample Fee'})}
                         </Text>
-                    )}
-                </View>
+                        <Text style={styles.cardValue}>{'¥'}{formatAmount(item.amount)}</Text>
+                    </View>
+                )}
+                {Boolean(item.quantity) && (
+                    <View style={styles.cardRow}>
+                        <Text style={styles.cardLabel}>
+                            {intl.formatMessage({id: 'my_samples.field.quantity', defaultMessage: 'Sample Quantity'})}
+                        </Text>
+                        <Text style={styles.cardValue}>{'×'}{item.quantity}</Text>
+                    </View>
+                )}
+                {Boolean(item.expected_date) && (
+                    <View style={styles.cardRow}>
+                        <Text style={styles.cardLabel}>
+                            {intl.formatMessage({id: 'my_samples.due_date', defaultMessage: 'Due'})}
+                        </Text>
+                        <Text style={[styles.cardValue, urgency !== 'none' && styles.cardValueUrgent]}>
+                            {item.expected_date}
+                        </Text>
+                    </View>
+                )}
             </TouchableOpacity>
         );
-    }, [styles, handlePress, intl, navigation]);
+    }, [styles, theme, handlePress, intl, navigation]);
 
     if (loading) {
         return (
@@ -352,58 +382,55 @@ const MySamplesScreen = () => {
             style={styles.container}
             edges={['bottom', 'left', 'right']}
         >
-            {/* 状态 Tab 条（对齐 ERP 生产制造页样式，带各状态数量） */}
-            <ScrollView
-                horizontal={true}
-                showsHorizontalScrollIndicator={false}
-                style={styles.statusTabBar}
-            >
-                {SAMPLE_STATUS_KEYS.map((s) => {
-                    const count = s.key === 'all' ?
-                        samples.length :
-                        samples.filter((sm) => sm.status === s.key).length;
-                    const active = statusFilter === s.key;
+            {/* 状态 Tab 条（同 ERP 项目页：全部/进行中/已完成） */}
+            <View style={styles.tabs}>
+                {SAMPLE_TABS.map((tab) => {
+                    const active = statusFilter === tab.key;
                     return (
                         <TouchableOpacity
-                            key={s.key}
-                            style={[styles.statusTab, active && styles.statusTabActive]}
-                            onPress={() => setStatusFilter(s.key)}
-                            testID={`my_samples.filter.${s.key}`}
+                            key={tab.key}
+                            style={[styles.tab, active && styles.tabActive]}
+                            onPress={() => setStatusFilter(tab.key)}
+                            testID={`my_samples.filter.${tab.key}`}
                         >
-                            <Text style={[styles.statusTabText, active && styles.statusTabTextActive]}>
-                                {intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}
+                            <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                                {intl.formatMessage({id: tab.labelId, defaultMessage: tab.defaultLabel})}
                             </Text>
-                            <Text style={styles.statusTabCount}>{count}</Text>
                         </TouchableOpacity>
                     );
                 })}
-            </ScrollView>
-            <TextInput
-                style={styles.searchInput}
-                value={search}
-                onChangeText={setSearch}
-                placeholder={intl.formatMessage({id: 'my_samples.search_placeholder', defaultMessage: '搜索品名 / 客户'})}
-                placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                testID='my_samples.search'
-            />
-            {filtered.length === 0 ? (
-                <View style={styles.emptyContainer}>
+            </View>
+            <View style={styles.searchContainer}>
+                <TextInput
+                    style={styles.searchInput}
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder={intl.formatMessage({id: 'my_samples.search_placeholder', defaultMessage: '搜索品名 / 客户'})}
+                    placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.32)}
+                    testID='my_samples.search'
+                />
+            </View>
+            <FlatList
+                data={filtered}
+                renderItem={renderItem}
+                keyExtractor={(item: CrmSample) => item.id}
+                contentContainerStyle={filtered.length === 0 ? styles.emptyContainer : styles.listContent}
+                ListEmptyComponent={
                     <Text style={styles.emptyText}>
                         {samples.length === 0 ?
                             intl.formatMessage({id: 'my_samples.empty', defaultMessage: '暂无打样，请点击右上角机器人添加打样'}) :
                             intl.formatMessage({id: 'my_samples.no_match', defaultMessage: '没有匹配的打样单'})}
                     </Text>
-                </View>
-            ) : (
-                <FlatList
-                    data={filtered}
-                    renderItem={renderItem}
-                    keyExtractor={(item: CrmSample) => item.id}
-                    contentContainerStyle={styles.listContent}
-                    showsVerticalScrollIndicator={false}
-                    testID='my_samples.list'
-                />
-            )}
+                }
+                showsVerticalScrollIndicator={false}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={handleRefresh}
+                    />
+                }
+                testID='my_samples.list'
+            />
         </SafeAreaView>
     );
 };

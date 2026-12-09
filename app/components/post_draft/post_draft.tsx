@@ -40,6 +40,9 @@ type Props = {
 
     /** 额外注入到 post.props 的字段（如智能笔记的 notebook_note_id），让乐观渲染的 pending post 立即通过列表过滤 */
     postProps?: Record<string, unknown>;
+
+    /** 技能模板预填（聊天页技能胶囊用）：对象变化时覆盖输入框内容，不受控 */
+    presetMessage?: {text: string; token: number};
 }
 
 function PostDraft({
@@ -60,6 +63,7 @@ function PostDraft({
     canShowPostPriority,
     location,
     postProps,
+    presetMessage,
 }: Props) {
     const [value, setValue] = useState(message);
     const [cursorPosition, setCursorPosition] = useState(message.length);
@@ -77,6 +81,15 @@ function PostDraft({
         setValue(message);
         setCursorPosition(message.length);
     }, [channelId, rootId]);
+
+    // 技能模板预填：token 变化才覆盖，正常输入不受影响
+    useEffect(() => {
+        if (!presetMessage) {
+            return;
+        }
+        setValue(presetMessage.text);
+        setCursorPosition(presetMessage.text.length);
+    }, [presetMessage]);
 
     useEffect(() => {
         setChannelReplyRootId('');

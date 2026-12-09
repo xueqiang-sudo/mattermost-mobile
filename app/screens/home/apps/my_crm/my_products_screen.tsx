@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 个人产品列表（动态字段；prod_bot 对话自动入库 + 手动维护）
+// 个人产品列表（动态字段；AI 助手对话自动入库 + 手动维护）
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
@@ -20,11 +20,11 @@ import {fetchCrmProducts, type CrmProduct} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
 
-/** 与 prod_bot 的产品录入对话（RNN 推屏，同 AI助手卡片机制） */
+/** AI 助手（huaxian_bot）产品录入对话：进入时预选「产品」技能（RNN 推屏） */
 const PROD_BOT_CHAT = {
     name: Screens.WORKSPACE_BOT_CHAT,
-    title: '产品管理',
-    passProps: {botUsername: 'prod_bot', title: '产品管理', showCollabMenu: true},
+    title: 'AI助手',
+    passProps: {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: 'product'},
     options: {topBar: {visible: false}},
 };
 

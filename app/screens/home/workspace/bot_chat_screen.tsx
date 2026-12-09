@@ -3,18 +3,18 @@
 
 // 机器人聊天页 — 与指定 bot 的两人群组（复用 makeBotGroupChannel）
 // RNN 推送页（无底部导航条），props 由 goToScreen 的 passProps 传入：
-//   {botUsername, title, showSchedulesDrawer, teamId}
-// 日程安排（sche_bot）：左上角返回键 + 三横线（抽屉展示所有日程安排）
-// AI助手（huaxian_bot）：仅返回键
+//   {botUsername, title, showCollabMenu, initialSkill, teamId}
+// 统一 AI 助手（huaxian_bot）：
+//   - 输入框上方技能胶囊条，选中后随消息发 props.ai_skill（OpenSquilla 按技能路由）
+//   - 录入类技能点选时预填模板，查询走「通用」由意图路由识别
+//   - 右上角下拉菜单直达各功能列表页
 // 供应商会话：同一 bot，但按供应商 teamId 建群（每个供应商独立群组）
 
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
-    Animated,
-    Dimensions,
-    FlatList,
+    ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -40,10 +40,68 @@ import {typography} from '@utils/typography';
 
 import ChannelPostList from '../../channel/channel_post_list';
 
-import {formatScheduleTime, stripScheduleMentionPrefix} from './schedule_display';
+// ---- 技能定义：id 随消息 props.ai_skill 发送（OpenSquilla 侧按 [skill:id] 路由） ----
+// 全部未选中 = 通用态（消息不带 ai_skill，OpenSquilla 按意图路由）；
+// 再点一次选中胶囊即取消回通用态。录入类技能带模板（点选时预填输入框）
+type AiSkill = {
+    id: string;
+    labelId: string;
+    defaultLabel: string;
+    templateId?: string;
+    defaultTemplate?: string;
+};
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const DRAWER_WIDTH = SCREEN_WIDTH * 0.75;
+const AI_SKILLS: AiSkill[] = [
+    {
+        id: 'schedule',
+        labelId: 'ai_skill.chip_schedule',
+        defaultLabel: '日程',
+        templateId: 'ai_skill.template_schedule',
+        defaultTemplate: '提醒：',
+    },
+    {
+        id: 'product',
+        labelId: 'ai_skill.chip_product',
+        defaultLabel: '产品',
+        templateId: 'ai_skill.template_product',
+        defaultTemplate: '新产品：名称、类别、单价、属性…',
+    },
+    {
+        id: 'sample',
+        labelId: 'ai_skill.chip_sample',
+        defaultLabel: '打样',
+        templateId: 'ai_skill.template_sample',
+        defaultTemplate: '新建打样：品名、数量、交期、客户…',
+    },
+    {
+        id: 'order',
+        labelId: 'ai_skill.chip_order',
+        defaultLabel: '订单',
+        templateId: 'ai_skill.template_order',
+        defaultTemplate: '新订单：品名、数量、单价、客户…',
+    },
+    {
+        id: 'ledger',
+        labelId: 'ai_skill.chip_ledger',
+        defaultLabel: '记账',
+        templateId: 'ai_skill.template_ledger',
+        defaultTemplate: '记一笔：',
+    },
+    {
+        id: 'customer',
+        labelId: 'ai_skill.chip_customer',
+        defaultLabel: '客户',
+        templateId: 'ai_skill.template_customer',
+        defaultTemplate: '新客户：名称、联系人、电话…',
+    },
+    {
+        id: 'supplier',
+        labelId: 'ai_skill.chip_supplier',
+        defaultLabel: '供应商',
+        templateId: 'ai_skill.template_supplier',
+        defaultTemplate: '新供应商：名称、联系人、电话…',
+    },
+];
 
 type BotChatProps = {
 
@@ -53,23 +111,14 @@ type BotChatProps = {
     /** 页面标题（默认取 bot 名） */
     title?: string;
 
-    /** 是否显示日程抽屉（左上角三横线，仅 sche_bot 用） */
-    showSchedulesDrawer?: boolean;
-
-    /** 是否显示右上角下拉菜单（产品管理/打样管理/订单管理，prod_bot 用） */
+    /** 是否显示右上角下拉菜单（各功能列表页直达，AI 助手用） */
     showCollabMenu?: boolean;
 
-    /** 是否显示右上角流水账按钮（finance_bot 用，点击进流水账列表+统计） */
-    showLedgerButton?: boolean;
+    /** 进入时预选的技能（列表页 🤖 按钮带入，如 'sample'） */
+    initialSkill?: string;
 
     /** 建群所在团队（供应商会话传供应商 teamId，每个供应商独立群组；默认当前团队） */
     teamId?: string;
-};
-
-type Schedule = {
-    id: string;
-    name: string;
-    next_run: string | null;
 };
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -84,8 +133,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     contentArea: {flex: 1},
     channelContent: {flex: 1},
-
-    // 消息区：header 之下、输入框之上，日程抽屉只覆盖此区域
     chatArea: {flex: 1},
 
     // ---- 自绘 header（RNN topBar 隐藏） ----
@@ -101,8 +148,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         padding: 8,
     },
 
-    // 【标题居中】绝对定位不受左右按钮数量影响（AI助手无右侧按钮也保持屏幕居中），
-    // 左右各预留一个按钮宽度（8*2 + 24 = 40）多一点的空间
+    // 【标题居中】绝对定位不受左右按钮数量影响，左右各预留一个按钮宽度的空间
     headerTitle: {
         ...typography('Heading', 200, 'SemiBold'),
         color: theme.centerChannelColor,
@@ -116,7 +162,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         marginLeft: 'auto',
     },
 
-    // ---- 右上角下拉菜单（产品管理/打样管理/订单管理） ----
+    // ---- 右上角下拉菜单（各功能列表页直达） ----
     collabMenuOverlay: {
         position: 'absolute',
         top: 0,
@@ -147,64 +193,65 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         color: theme.centerChannelColor,
     },
 
-    // ---- 抽屉（只覆盖消息区：header 之下、输入框之上） ----
-    drawer: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        bottom: 0,
-        width: DRAWER_WIDTH,
+    // ---- 技能胶囊条（输入框上方） ----
+    // ScrollView 默认 flexGrow:1 会撑满剩余高度，需归零只占内容高度
+    skillBar: {
+        flexDirection: 'row',
+        flexGrow: 0,
+        flexShrink: 0,
+        paddingHorizontal: 8,
+        paddingVertical: 6,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: changeOpacity(theme.centerChannelColor, 0.08),
         backgroundColor: theme.centerChannelBg,
-        zIndex: 20,
-        elevation: 20,
-        shadowColor: '#000',
-        shadowOffset: {width: 2, height: 0},
-        shadowOpacity: 0.3,
-        shadowRadius: 10,
     },
-    drawerContent: {flex: 1, paddingHorizontal: 16, paddingTop: 16},
-    drawerTitle: {
-        ...typography('Heading', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
-        marginBottom: 12,
+    skillChip: {
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+        borderRadius: 14,
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
+        marginRight: 6,
     },
-    drawerItem: {
-        paddingVertical: 12,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.08),
+    skillChipActive: {
+        backgroundColor: theme.buttonBg,
     },
-    drawerItemName: {
-        ...typography('Body', 100),
-        color: theme.centerChannelColor,
+    skillChipText: {
+        ...typography('Body', 75, 'SemiBold'),
+        color: changeOpacity(theme.centerChannelColor, 0.64),
     },
-    drawerItemTime: {
-        ...typography('Body', 75),
-        color: changeOpacity(theme.centerChannelColor, 0.5),
-        marginTop: 2,
-    },
-    drawerEmpty: {
-        ...typography('Body', 75),
-        color: changeOpacity(theme.centerChannelColor, 0.4),
-        paddingVertical: 12,
-    },
-    overlay: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0,0,0,0.4)',
-        zIndex: 15,
+    skillChipTextActive: {
+        color: theme.buttonColor,
     },
 }));
 
-const BotChatScreen = ({botUsername, title, showSchedulesDrawer, showCollabMenu, showLedgerButton, teamId}: BotChatProps) => {
+const BotChatScreen = ({botUsername, title, showCollabMenu, initialSkill, teamId}: BotChatProps) => {
     const theme = useTheme();
     const intl = useIntl();
     const serverUrl = useServerUrl();
     const style = getStyles(theme);
 
     const pageTitle = title || botUsername || '';
+
+    // ---- 技能胶囊：选中 id 随消息 props.ai_skill 发送 ----
+    const [selectedSkill, setSelectedSkill] = useState(initialSkill || '');
+    const [presetMessage, setPresetMessage] = useState<{text: string; token: number} | undefined>();
+
+    const handleChipPress = useCallback((skill: AiSkill) => {
+        // 再点一次取消，回「通用」
+        if (selectedSkill === skill.id) {
+            setSelectedSkill('');
+            return;
+        }
+
+        // 录入类技能：预填模板到输入框（PostDraft 按 token 变化覆盖）
+        if (skill.templateId) {
+            setPresetMessage({
+                text: intl.formatMessage({id: skill.templateId, defaultMessage: skill.defaultTemplate || ''}),
+                token: Date.now(),
+            });
+        }
+        setSelectedSkill(skill.id);
+    }, [intl, selectedSkill]);
 
     // ---- 频道：与 bot 的两人群组 ----
     const [channelId, setChannelId] = useState('');
@@ -274,119 +321,72 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, showCollabMenu,
         };
     }, [serverUrl]);
 
-    // ---- 抽屉：所有日程安排 ----
-    const [drawerOpen, setDrawerOpen] = useState(false);
+    // ---- 右上角下拉菜单：各功能列表页直达 ----
     const [collabMenuVisible, setCollabMenuVisible] = useState(false);
-    const [schedules, setSchedules] = useState<Schedule[]>([]);
-    const drawerAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
-    const overlayAnim = useRef(new Animated.Value(0)).current;
-    const drawerAnimatingRef = useRef(false);
 
-    // 拉取日程列表（挂载时 + 每次打开抽屉时，聊天里新创建的提醒能立刻看到）
-    const loadSchedules = useCallback(async () => {
-        try {
-            const client = NetworkManager.getClient(serverUrl);
-            const data = await client.doFetch(
-                '/plugins/com.mattermost.fact-extractor/api/schedules',
-                {method: 'get'},
-            );
-            const list = data?.result || data || [];
-            setSchedules(Array.isArray(list) ? list : []);
-        } catch {
-            setSchedules([]);
-        }
-    }, [serverUrl]);
+    type MenuItem = {
+        key: string;
+        label: string;
+        screen: string;
+        params?: Record<string, unknown>;
+    };
 
-    useEffect(() => {
-        if (showSchedulesDrawer) {
-            loadSchedules();
-        }
-    }, [loadSchedules, showSchedulesDrawer]);
-
-    // 注意：JS driver（native driver 在重渲染时可能重置 transform）
-    const openDrawer = useCallback(() => {
-        if (drawerAnimatingRef.current) {
-            return;
-        }
-        drawerAnimatingRef.current = true;
-        drawerAnim.stopAnimation();
-        overlayAnim.stopAnimation();
-        setDrawerOpen(true);
-        Animated.parallel([
-            Animated.timing(drawerAnim, {toValue: 0, duration: 250, useNativeDriver: false}),
-            Animated.timing(overlayAnim, {toValue: 1, duration: 250, useNativeDriver: false}),
-        ]).start(() => {
-            drawerAnimatingRef.current = false;
-        });
-    }, [drawerAnim, overlayAnim]);
-
-    const closeDrawer = useCallback(() => {
-        if (drawerAnimatingRef.current) {
-            return;
-        }
-        drawerAnimatingRef.current = true;
-        drawerAnim.stopAnimation();
-        overlayAnim.stopAnimation();
-        Animated.parallel([
-            Animated.timing(drawerAnim, {toValue: -DRAWER_WIDTH, duration: 200, useNativeDriver: false}),
-            Animated.timing(overlayAnim, {toValue: 0, duration: 200, useNativeDriver: false}),
-        ]).start(() => {
-            setDrawerOpen(false);
-            drawerAnimatingRef.current = false;
-        });
-    }, [drawerAnim, overlayAnim]);
-
-    const handleSchedulePress = useCallback(() => {
-        closeDrawer();
-        goToScreen(Screens.WORKSPACE_SCHEDULES, intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}));
-    }, [closeDrawer, intl]);
-
-    // 打开抽屉时重新拉取日程——聊天里刚发送的提醒（如「下午4点开会」）能立刻显示
-    const toggleDrawer = useCallback(() => {
-        if (drawerOpen) {
-            closeDrawer();
-            return;
-        }
-        loadSchedules();
-        openDrawer();
-    }, [drawerOpen, closeDrawer, loadSchedules, openDrawer]);
-
-    // ---- 自绘 Header：返回键 + 标题（sche_bot 右上角加三横线日程抽屉） ----
-    // ---- 右上角下拉菜单：产品管理 / 打样管理 / 订单管理（prod_bot 用） ----
-    const collabMenuItems = [
+    const collabMenuItems: MenuItem[] = [
         {
+            key: 'schedules',
+            label: intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'}),
+            screen: Screens.WORKSPACE_SCHEDULES,
+        },
+        {
+            key: 'products',
+            label: intl.formatMessage({id: 'my_crm.products_list', defaultMessage: '产品列表'}),
             screen: Screens.MY_CRM_PRODUCTS,
-            label: intl.formatMessage({id: 'home.grid.product_mgmt', defaultMessage: '产品管理'}),
         },
         {
+            key: 'samples',
+            label: intl.formatMessage({id: 'my_crm.samples_list', defaultMessage: '打样列表'}),
             screen: Screens.MY_CRM_SAMPLES,
-            label: intl.formatMessage({id: 'home.grid.sample_mgmt', defaultMessage: '打样管理'}),
         },
         {
+            key: 'orders',
+            label: intl.formatMessage({id: 'my_crm.orders_list', defaultMessage: '订单列表'}),
             screen: Screens.MY_CRM_ORDERS,
-            label: intl.formatMessage({id: 'home.grid.order_mgmt', defaultMessage: '订单管理'}),
+        },
+        {
+            key: 'ledger',
+            label: intl.formatMessage({id: 'my_crm.ledger', defaultMessage: '流水账'}),
+            screen: Screens.MY_CRM_LEDGER,
+        },
+        {
+            key: 'customers',
+            label: intl.formatMessage({id: 'my_crm.title.customer', defaultMessage: '客户管理'}),
+            screen: Screens.MY_CRM_CONTACTS,
+            params: {type: 'customer'},
+        },
+        {
+            key: 'suppliers',
+            label: intl.formatMessage({id: 'my_crm.title.supplier', defaultMessage: '供应商管理'}),
+            screen: Screens.MY_CRM_CONTACTS,
+            params: {type: 'supplier'},
         },
     ];
 
-    const openCollabList = useCallback((screen: string, menuTitle: string) => {
+    const openMenuItem = useCallback((item: MenuItem) => {
         setCollabMenuVisible(false);
+        if (item.screen === Screens.WORKSPACE_SCHEDULES) {
+            // 日程页是独立 RNN 推屏
+            goToScreen(item.screen, item.label);
+            return;
+        }
+
+        // my-crm 各列表页走统一 wrapper（根路由带返回键回本聊天页）
         goToScreen(
             Screens.MY_COLLAB_STACK,
-            menuTitle,
-            {initialRoute: screen},
+            item.label,
+            {initialRoute: item.screen, initialParams: item.params},
             {topBar: {visible: false}},
         );
     }, []);
-
-    // ---- 右上角流水账按钮（finance_bot 用）：直达流水账列表+统计 ----
-    const openLedgerList = useCallback(() => {
-        goToScreen(
-            Screens.MY_COLLAB_STACK,
-            intl.formatMessage({id: 'my_crm.ledger', defaultMessage: '流水账'}),
-            {initialRoute: Screens.MY_CRM_LEDGER},
-            {topBar: {visible: false}},
-        );
-    }, [intl]);
 
     const renderCollabMenu = () => {
         if (!collabMenuVisible) {
@@ -399,9 +399,9 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, showCollabMenu,
                         <View style={style.collabMenu}>
                             {collabMenuItems.map((item) => (
                                 <TouchableOpacity
-                                    key={item.screen}
+                                    key={item.key}
                                     style={style.collabMenuItem}
-                                    onPress={() => openCollabList(item.screen, item.label)}
+                                    onPress={() => openMenuItem(item)}
                                 >
                                     <Text style={style.collabMenuItemText}>
                                         {item.label}
@@ -433,7 +433,7 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, showCollabMenu,
             >
                 {pageTitle}
             </Text>
-            {showCollabMenu ? (
+            {showCollabMenu && (
                 <TouchableOpacity
                     style={style.headerMenuBtn}
                     onPress={() => setCollabMenuVisible((v) => !v)}
@@ -444,46 +444,32 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, showCollabMenu,
                         color={theme.centerChannelColor}
                     />
                 </TouchableOpacity>
-            ) : showLedgerButton ? (
-                <TouchableOpacity
-                    style={style.headerMenuBtn}
-                    onPress={openLedgerList}
-                >
-                    <CompassIcon
-                        name='currency-usd'
-                        size={24}
-                        color={theme.centerChannelColor}
-                    />
-                </TouchableOpacity>
-            ) : showSchedulesDrawer && (
-                <TouchableOpacity
-                    style={style.headerMenuBtn}
-                    onPress={toggleDrawer}
-                >
-                    <CompassIcon
-                        name='menu'
-                        size={24}
-                        color={theme.centerChannelColor}
-                    />
-                </TouchableOpacity>
             )}
         </View>
     );
 
-    const renderSchedule = ({item}: {item: Schedule}) => (
-        <TouchableOpacity
-            style={style.drawerItem}
-            onPress={() => handleSchedulePress()}
+    const renderSkillBar = () => (
+        <ScrollView
+            horizontal={true}
+            showsHorizontalScrollIndicator={false}
+            style={style.skillBar}
         >
-            <Text style={style.drawerItemName}>
-                {stripScheduleMentionPrefix(item.name)}
-            </Text>
-            {item.next_run ? (
-                <Text style={style.drawerItemTime}>
-                    {formatScheduleTime(item.next_run)}
-                </Text>
-            ) : null}
-        </TouchableOpacity>
+            {AI_SKILLS.map((skill) => {
+                const active = selectedSkill === skill.id;
+                return (
+                    <TouchableOpacity
+                        key={skill.id}
+                        style={[style.skillChip, active && style.skillChipActive]}
+                        onPress={() => handleChipPress(skill)}
+                        testID={`bot_chat.skill.${skill.id || 'general'}`}
+                    >
+                        <Text style={[style.skillChipText, active && style.skillChipTextActive]}>
+                            {intl.formatMessage({id: skill.labelId, defaultMessage: skill.defaultLabel})}
+                        </Text>
+                    </TouchableOpacity>
+                );
+            })}
+        </ScrollView>
     );
 
     // ---- 渲染 ----
@@ -529,44 +515,20 @@ const BotChatScreen = ({botUsername, title, showSchedulesDrawer, showCollabMenu,
             <View style={style.contentArea}>
                 <ExtraKeyboardProvider>
                     <View style={style.channelContent}>
-                        {/* 消息区（header 之下、输入框之上）：日程抽屉只覆盖这个区域 */}
                         <View style={style.chatArea}>
                             <ChannelPostList
                                 channelId={channelId}
                                 nativeID={channelId}
                             />
-
-                            {showSchedulesDrawer && drawerOpen && (
-                                <TouchableWithoutFeedback onPress={closeDrawer}>
-                                    <Animated.View style={[style.overlay, {opacity: overlayAnim}]}/>
-                                </TouchableWithoutFeedback>
-                            )}
-
-                            {showSchedulesDrawer && (
-                                <Animated.View style={[style.drawer, {transform: [{translateX: drawerAnim}]}]}>
-                                    <View style={style.drawerContent}>
-                                        <Text style={style.drawerTitle}>
-                                            {intl.formatMessage({id: 'ai_agent.schedules', defaultMessage: '日程安排'})}
-                                        </Text>
-                                        <FlatList
-                                            data={schedules}
-                                            keyExtractor={(item) => item.id}
-                                            renderItem={renderSchedule}
-                                            ListEmptyComponent={
-                                                <Text style={style.drawerEmpty}>
-                                                    {intl.formatMessage({id: 'home.empty.schedules', defaultMessage: '暂无日程安排'})}
-                                                </Text>
-                                            }
-                                        />
-                                    </View>
-                                </Animated.View>
-                            )}
                         </View>
+                        {renderSkillBar()}
                         <PostDraft
                             channelId={channelId}
                             isChannelScreen={true}
                             canShowPostPriority={false}
                             location={Screens.CHANNEL}
+                            postProps={selectedSkill ? {ai_skill: selectedSkill} : undefined}
+                            presetMessage={presetMessage}
                         />
                     </View>
                 </ExtraKeyboardProvider>

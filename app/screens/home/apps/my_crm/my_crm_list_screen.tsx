@@ -13,6 +13,7 @@ import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
+import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -109,9 +110,34 @@ const MyCrmListScreen = () => {
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
 
+    /** 右上角机器人：打开 AI 助手（huaxian_bot）并预选「客户/供应商」技能（与其他列表页同款） */
+    const openBotChat = useCallback(() => {
+        goToScreen(
+            Screens.WORKSPACE_BOT_CHAT,
+            'AI助手',
+            {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: type},
+            {topBar: {visible: false}},
+        );
+    }, [type]);
+
     useLayoutEffect(() => {
-        navigation.setOptions({title: screenTitle(intl, type)});
-    }, [navigation, intl, type]);
+        navigation.setOptions({
+            title: screenTitle(intl, type),
+            headerRight: () => (
+                <TouchableOpacity
+                    style={{paddingHorizontal: 12, paddingVertical: 6}}
+                    onPress={openBotChat}
+                    testID='my_crm_contacts.bot_button'
+                >
+                    <CompassIcon
+                        name='robot-happy'
+                        size={24}
+                        color={theme.buttonBg}
+                    />
+                </TouchableOpacity>
+            ),
+        });
+    }, [navigation, intl, type, openBotChat, theme]);
 
     // 每次进入页面都刷新（编辑/新增返回后立即反映）
     useFocusEffect(

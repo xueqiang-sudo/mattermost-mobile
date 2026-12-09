@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// Wrapper: prod_bot 聊天页下拉菜单进入的客户/产品/打样/订单/流水账页面
+// Wrapper: AI 助手聊天页下拉菜单进入的客户/产品/打样/订单/流水账页面
 // （RNN 独立推栈，本地 NavigationContainer + 嵌套 Stack，
 // 屏幕集合与 workspace_stack 的 my_crm 注册保持一致）
 //
@@ -37,9 +37,12 @@ const Stack = createStackNavigator();
 type Props = {
     /** 初始路由（菜单项传入，如 Screens.MY_CRM_PRODUCTS） */
     initialRoute?: string;
+
+    /** 初始路由参数（如联系人页的 {type: 'customer' | 'supplier'}） */
+    initialParams?: Record<string, unknown>;
 };
 
-export default function MyCollabWrapper({initialRoute}: Props) {
+export default function MyCollabWrapper({initialRoute, initialParams}: Props) {
     const theme = useTheme();
     const headerBg = getChatListBackdropColor(theme);
 
@@ -90,7 +93,12 @@ export default function MyCollabWrapper({initialRoute}: Props) {
                     headerBackTitleVisible: false,
                 }}
             >
-                <Stack.Screen name={Screens.MY_CRM_CONTACTS} component={MyCrmListScreen} options={withRootBack('客户管理')}/>
+                <Stack.Screen
+                    name={Screens.MY_CRM_CONTACTS}
+                    component={MyCrmListScreen}
+                    initialParams={initialRoute === Screens.MY_CRM_CONTACTS ? initialParams : undefined}
+                    options={withRootBack('客户管理')}
+                />
                 <Stack.Screen name={Screens.MY_CRM_CONTACT_DETAIL} component={MyCrmContactDetailScreen} options={{title: '详情'}}/>
                 <Stack.Screen name={Screens.MY_CRM_CONTACT_FORM} component={MyCrmContactFormScreen} options={{title: '添加'}}/>
                 <Stack.Screen name={Screens.MY_CRM_PRODUCTS} component={MyProductsScreen} options={withRootBack('产品管理')}/>
