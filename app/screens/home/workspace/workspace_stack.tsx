@@ -72,6 +72,7 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             screenOptions={{
                 headerStyle: {backgroundColor: headerBg},
                 headerTintColor: theme.centerChannelColor,
+                headerTitleAlign: 'center',
                 headerTitleStyle: {fontWeight: '600', fontSize: 17, color: theme.centerChannelColor},
                 headerBackTitleVisible: false,
             }}

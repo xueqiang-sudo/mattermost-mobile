@@ -391,7 +391,7 @@ type DriveScreenParams = {
     /** 面包屑里显示的当前文件夹名 */
     initialBreadcrumbName?: string;
 
-    /** 个人文档模式：scope 固定 private、写权限不依赖 dashboard、隐藏公有/私有切换 */
+    /** 个人文档模式：scope 缺省 private（公有/私有切换保留显示）、写权限不依赖 dashboard */
     personalMode?: boolean;
 
     /** 页面标题（默认「企业云盘」） */
@@ -414,7 +414,7 @@ const CloudDriveScreen = () => {
         }
     }, [navigation, routeTitle]);
 
-    // Core state（个人文档模式：初始定位到指定目录、固定私有 scope）
+    // Core state（个人文档模式：初始定位到指定目录、缺省私有 scope）
     const [teamId, setTeamId] = useState('');
     const [parentId, setParentId] = useState(personalMode ? (route.params?.initialParentId || '') : '');
     const [scope, setScope] = useState<Scope>(personalMode ? 'private' : 'public');
@@ -1372,9 +1372,9 @@ const CloudDriveScreen = () => {
             {/* Breadcrumb */}
             {renderBreadcrumbs()}
 
-            {/* Toolbar: scope toggle + new folder（个人文档模式隐藏公有/私有切换） */}
+            {/* Toolbar: scope toggle + new folder（个人文档模式缺省私有，可切公有） */}
             <View style={style.toolbar}>
-                <View style={[style.scopeToggle, personalMode && {display: 'none'}]}>
+                <View style={style.scopeToggle}>
                     <TouchableOpacity
                         style={[style.scopeBtn, scope === 'public' && style.scopeBtnActive]}
                         onPress={() => onScopeChange('public')}

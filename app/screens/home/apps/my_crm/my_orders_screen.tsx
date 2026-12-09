@@ -16,6 +16,7 @@ import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
+import {AiEmptyState, AiHintCard} from './ai_assistant_guide';
 import {fetchCrmOrders, type CrmOrder, type CrmOrderStatus} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -384,17 +385,30 @@ const MyOrdersScreen = () => {
                     testID='my_orders.search'
                 />
             </View>
+            <AiHintCard
+                messageId='my_orders.hint'
+                defaultMessage='点击右上角 🤖 机器人发消息即可录入订单，如「新订单：棉布210g 100米 单价12.5 客户王五」，AI 确认后自动入库。'
+                onPress={openBotChat}
+            />
+
             <FlatList
                 data={filtered}
                 renderItem={renderItem}
                 keyExtractor={(item: CrmOrder) => item.id}
                 contentContainerStyle={filtered.length === 0 ? styles.emptyContainer : styles.listContent}
                 ListEmptyComponent={
-                    <Text style={styles.emptyText}>
-                        {orders.length === 0 ?
-                            intl.formatMessage({id: 'my_orders.empty', defaultMessage: '暂无订单，请点击右上角机器人添加订单'}) :
-                            intl.formatMessage({id: 'my_orders.no_match', defaultMessage: '没有匹配的订单'})}
-                    </Text>
+                    orders.length === 0 ? (
+                        <AiEmptyState
+                            messageId='my_orders.empty'
+                            defaultMessage='暂无订单，请点击右上角机器人添加订单'
+                            onPress={openBotChat}
+                            testID='orders.empty'
+                        />
+                    ) : (
+                        <Text style={styles.emptyText}>
+                            {intl.formatMessage({id: 'my_orders.no_match', defaultMessage: '没有匹配的订单'})}
+                        </Text>
+                    )
                 }
                 showsVerticalScrollIndicator={false}
                 refreshControl={

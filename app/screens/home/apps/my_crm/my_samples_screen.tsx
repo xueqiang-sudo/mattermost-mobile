@@ -16,6 +16,7 @@ import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
+import {AiEmptyState, AiHintCard} from './ai_assistant_guide';
 import {fetchCrmSamples, type CrmSample, type CrmSampleStatus} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -410,17 +411,30 @@ const MySamplesScreen = () => {
                     testID='my_samples.search'
                 />
             </View>
+            <AiHintCard
+                messageId='my_samples.hint'
+                defaultMessage='点击右上角 🤖 机器人发消息即可新建打样，如「新建打样：白色棉布 100米，交期12月20，客户王五」，AI 确认后自动录入。'
+                onPress={openBotChat}
+            />
+
             <FlatList
                 data={filtered}
                 renderItem={renderItem}
                 keyExtractor={(item: CrmSample) => item.id}
                 contentContainerStyle={filtered.length === 0 ? styles.emptyContainer : styles.listContent}
                 ListEmptyComponent={
-                    <Text style={styles.emptyText}>
-                        {samples.length === 0 ?
-                            intl.formatMessage({id: 'my_samples.empty', defaultMessage: '暂无打样，请点击右上角机器人添加打样'}) :
-                            intl.formatMessage({id: 'my_samples.no_match', defaultMessage: '没有匹配的打样单'})}
-                    </Text>
+                    samples.length === 0 ? (
+                        <AiEmptyState
+                            messageId='my_samples.empty'
+                            defaultMessage='暂无打样，请点击右上角机器人添加打样'
+                            onPress={openBotChat}
+                            testID='samples.empty'
+                        />
+                    ) : (
+                        <Text style={styles.emptyText}>
+                            {intl.formatMessage({id: 'my_samples.no_match', defaultMessage: '没有匹配的打样单'})}
+                        </Text>
+                    )
                 }
                 showsVerticalScrollIndicator={false}
                 refreshControl={

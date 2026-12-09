@@ -1,11 +1,12 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 个人流水账列表（月度汇总 + 收支过滤 + AI 记账入口 + 手动记账）
+// 个人流水账列表：提示卡 + 收支筛选胶囊（订单管理同款）+ 年/月选择（全年=只看年）
+// + 期间汇总 + AI 记账入口（右上角机器人）+ 手动编辑（点卡片）
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useMemo, useState} from 'react';
 import {useIntl, type IntlShape} from 'react-intl';
-import {ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
@@ -16,6 +17,7 @@ import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
+import {AiEmptyState, AiHintCard} from './ai_assistant_guide';
 import {fetchCrmLedger, type CrmLedgerDirection, type CrmLedgerEntry} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -40,29 +42,97 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         alignItems: 'center',
         justifyContent: 'center',
     },
-    monthRow: {
+
+    // 收支筛选 / 月份选择：订单管理同款胶囊（灰底，激活主题色实底+白字）
+    tabs: {
+        flexDirection: 'row',
+        paddingHorizontal: 12,
+        paddingTop: 8,
+        gap: 8,
+    },
+    tab: {
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        borderRadius: 16,
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
+    },
+    tabActive: {
+        backgroundColor: theme.buttonBg,
+    },
+    tabText: {
+        ...typography('Body', 75, 'SemiBold'),
+        color: changeOpacity(theme.centerChannelColor, 0.64),
+    },
+    tabTextActive: {
+        color: theme.buttonColor,
+    },
+
+    // 年份步进
+    yearRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        marginBottom: 12,
+        justifyContent: 'center',
+        marginTop: 8,
     },
-    monthBtn: {
-        padding: 8,
+    yearBtn: {
+        padding: 4,
     },
-    monthText: {
+    yearText: {
         ...typography('Heading', 200, 'SemiBold'),
         color: theme.centerChannelColor,
+        marginHorizontal: 12,
+        minWidth: 56,
+        textAlign: 'center',
     },
-    summaryCard: {
+
+    // 月份胶囊（全年 + 1~12月，横向滚动；ScrollView 默认 flexGrow:1 需归零）
+    monthBar: {
         flexDirection: 'row',
+        flexGrow: 0,
+        flexShrink: 0,
+        marginTop: 8,
+    },
+    monthBarContent: {
+        flexDirection: 'row',
+        paddingHorizontal: 12,
+        gap: 8,
+    },
+    monthChip: {
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+        borderRadius: 14,
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
+    },
+    monthChipActive: {
+        backgroundColor: theme.buttonBg,
+    },
+    monthChipText: {
+        ...typography('Body', 75, 'SemiBold'),
+        color: changeOpacity(theme.centerChannelColor, 0.64),
+    },
+    monthChipTextActive: {
+        color: theme.buttonColor,
+    },
+
+    // 期间汇总（跟随年/月选择）
+    summaryCard: {
         marginHorizontal: 16,
-        marginBottom: 12,
+        marginTop: 12,
+        marginBottom: 8,
         padding: 16,
         borderRadius: 12,
         backgroundColor: changeOpacity(theme.centerChannelColor, 0.04),
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: changeOpacity(theme.centerChannelColor, 0.08),
+    },
+    summaryPeriod: {
+        ...typography('Body', 75, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.56),
+        textAlign: 'center',
+        marginBottom: 8,
+    },
+    summaryRow: {
+        flexDirection: 'row',
     },
     summaryItem: {
         flex: 1,
@@ -76,39 +146,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     summaryValue: {
         ...typography('Body', 200, 'SemiBold'),
         color: theme.centerChannelColor,
-    },
-    filterRow: {
-        flexDirection: 'row',
-        paddingHorizontal: 16,
-        marginBottom: 8,
-        gap: 8,
-    },
-    filterChip: {
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 14,
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
-    },
-    filterChipActive: {
-        backgroundColor: changeOpacity(theme.buttonBg, 0.14),
-    },
-    filterChipText: {
-        ...typography('Body', 75, 'SemiBold'),
-        color: changeOpacity(theme.centerChannelColor, 0.72),
-    },
-    filterChipTextActive: {
-        color: theme.buttonBg,
-    },
-    searchInput: {
-        marginHorizontal: 16,
-        marginBottom: 12,
-        borderWidth: 1,
-        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
-        borderRadius: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        color: theme.centerChannelColor,
-        ...typography('Body', 100, 'Regular'),
     },
     listContent: {
         paddingHorizontal: 16,
@@ -161,7 +198,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
-        paddingTop: 60,
     },
     emptyText: {
         ...typography('Body', 200, 'Regular'),
@@ -180,7 +216,7 @@ const directionFilterLabel = (intl: IntlShape, dir: 'all' | 'income' | 'expense'
     return intl.formatMessage({id: 'my_ledger.filter_all', defaultMessage: '全部'});
 };
 
-const monthStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const pad2 = (n: number) => String(n).padStart(2, '0');
 
 const MyLedgerScreen = () => {
     const intl = useIntl();
@@ -189,11 +225,14 @@ const MyLedgerScreen = () => {
     const styles = getStyles(theme);
     const navigation = useNavigation<StackNavigationProp<any>>();
 
+    const now = new Date();
     const [entries, setEntries] = useState<CrmLedgerEntry[]>([]);
     const [loading, setLoading] = useState(true);
-    const [month, setMonth] = useState(monthStr(new Date()));
+
+    // 日期选择：年 + 月（0 = 全年，只看该年）
+    const [year, setYear] = useState(now.getFullYear());
+    const [month, setMonth] = useState<number>(now.getMonth() + 1);
     const [directionFilter, setDirectionFilter] = useState<'all' | CrmLedgerDirection>('all');
-    const [search, setSearch] = useState('');
 
     useLayoutEffect(() => {
         navigation.setOptions({title: intl.formatMessage({id: 'my_ledger.title', defaultMessage: '流水账'})});
@@ -257,22 +296,20 @@ const MyLedgerScreen = () => {
         navigation.navigate(Screens.MY_CRM_LEDGER_FORM, {mode: 'edit', entry});
     }, [navigation]);
 
-    // 月份切换
-    const shiftMonth = useCallback((delta: number) => {
-        setMonth((prev) => {
-            const [y, m] = prev.split('-').map(Number);
-            const d = new Date(y, (m - 1) + delta, 1);
-            return monthStr(d);
-        });
-    }, []);
-
-    // 本月条目（entry_date 前 7 位 = YYYY-MM）
-    const monthEntries = useMemo(() => entries.filter((e) => (e.entry_date || '').slice(0, 7) === month), [entries, month]);
+    // 期间条目：选月按 YYYY-MM 前缀，全年按 YYYY 前缀
+    const dateEntries = useMemo(() => {
+        if (month > 0) {
+            const prefix = `${year}-${pad2(month)}`;
+            return entries.filter((e) => (e.entry_date || '').slice(0, 7) === prefix);
+        }
+        const yearStr = String(year);
+        return entries.filter((e) => (e.entry_date || '').slice(0, 4) === yearStr);
+    }, [entries, year, month]);
 
     const summary = useMemo(() => {
         let income = 0;
         let expense = 0;
-        for (const e of monthEntries) {
+        for (const e of dateEntries) {
             if (e.direction === 'income') {
                 income += e.amount;
             } else {
@@ -280,19 +317,16 @@ const MyLedgerScreen = () => {
             }
         }
         return {income, expense, balance: income - expense};
-    }, [monthEntries]);
+    }, [dateEntries]);
 
-    const keyword = search.trim().toLowerCase();
-    const filtered = monthEntries.filter((e) => {
-        if (directionFilter !== 'all' && e.direction !== directionFilter) {
-            return false;
-        }
-        if (!keyword) {
-            return true;
-        }
-        const hay = `${e.category || ''} ${e.counterparty || ''} ${e.remark || ''}`.toLowerCase();
-        return hay.includes(keyword);
-    });
+    const filtered = dateEntries.filter((e) => directionFilter === 'all' || e.direction === directionFilter);
+
+    // 月份胶囊标签（本地化短月名，如 zh「1月」/ en「Jan」）
+    const monthLabel = useCallback((m: number) => (
+        new Date(year, m - 1, 1).toLocaleDateString(intl.locale, {month: 'short'})
+    ), [year, intl.locale]);
+
+    const periodLabel = month > 0 ? `${year}-${pad2(month)}` : `${year}`;
 
     const renderItem = useCallback(({item}: {item: CrmLedgerEntry}) => (
         <TouchableOpacity
@@ -326,7 +360,7 @@ const MyLedgerScreen = () => {
                 {item.direction === 'income' ? '+' : '-'}{'¥'}{formatAmount(item.amount)}
             </Text>
         </TouchableOpacity>
-    ), [styles, handlePress]);
+    ), [styles, handlePress, intl]);
 
     if (loading) {
         return (
@@ -344,17 +378,55 @@ const MyLedgerScreen = () => {
         );
     }
 
+    const emptyNode = entries.length === 0 ? (
+        <AiEmptyState
+            messageId='my_ledger.empty'
+            defaultMessage='暂无流水，请点击右上角机器人记账'
+            onPress={openBotChat}
+            testID='my_ledger.empty'
+        />
+    ) : (
+        <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>
+                {intl.formatMessage({id: 'my_ledger.no_match', defaultMessage: '本期暂无流水'})}
+            </Text>
+        </View>
+    );
+
     return (
         <SafeAreaView
             style={styles.container}
             edges={['bottom', 'left', 'right']}
         >
-            {/* 月份切换 + 汇总 */}
-            <View style={styles.monthRow}>
+            {/* AI 助手记账提示卡（整卡可点） */}
+            <AiHintCard
+                messageId='my_ledger.hint'
+                defaultMessage='点击右上角 🤖 机器人发消息即可记账，如「今天付了顺丰运费1250」「张三打来货款5万」，AI 确认后自动记账。'
+                onPress={openBotChat}
+            />
+
+            {/* 收支筛选（订单管理同款胶囊） */}
+            <View style={styles.tabs}>
+                {(['all', 'income', 'expense'] as const).map((dir) => (
+                    <TouchableOpacity
+                        key={dir}
+                        style={[styles.tab, directionFilter === dir && styles.tabActive]}
+                        onPress={() => setDirectionFilter(dir)}
+                        testID={`my_ledger.filter.${dir}`}
+                    >
+                        <Text style={[styles.tabText, directionFilter === dir && styles.tabTextActive]}>
+                            {directionFilterLabel(intl, dir)}
+                        </Text>
+                    </TouchableOpacity>
+                ))}
+            </View>
+
+            {/* 年份步进 + 月份选择（全年 = 只看该年） */}
+            <View style={styles.yearRow}>
                 <TouchableOpacity
-                    style={styles.monthBtn}
-                    onPress={() => shiftMonth(-1)}
-                    testID='my_ledger.prev_month'
+                    style={styles.yearBtn}
+                    onPress={() => setYear((y) => y - 1)}
+                    testID='my_ledger.prev_year'
                 >
                     <CompassIcon
                         name='chevron-left'
@@ -362,11 +434,11 @@ const MyLedgerScreen = () => {
                         color={theme.centerChannelColor}
                     />
                 </TouchableOpacity>
-                <Text style={styles.monthText}>{month}</Text>
+                <Text style={styles.yearText}>{year}</Text>
                 <TouchableOpacity
-                    style={styles.monthBtn}
-                    onPress={() => shiftMonth(1)}
-                    testID='my_ledger.next_month'
+                    style={styles.yearBtn}
+                    onPress={() => setYear((y) => y + 1)}
+                    testID='my_ledger.next_year'
                 >
                     <CompassIcon
                         name='chevron-right'
@@ -375,65 +447,57 @@ const MyLedgerScreen = () => {
                     />
                 </TouchableOpacity>
             </View>
-            <View style={styles.summaryCard}>
-                <View style={styles.summaryItem}>
-                    <Text style={styles.summaryLabel}>
-                        {intl.formatMessage({id: 'my_ledger.income', defaultMessage: '收入'})}
-                    </Text>
-                    <Text style={[styles.summaryValue, styles.amountIncome]}>{'¥'}{formatAmount(summary.income)}</Text>
-                </View>
-                <View style={styles.summaryItem}>
-                    <Text style={styles.summaryLabel}>
-                        {intl.formatMessage({id: 'my_ledger.expense', defaultMessage: '支出'})}
-                    </Text>
-                    <Text style={[styles.summaryValue, styles.amountExpense]}>{'¥'}{formatAmount(summary.expense)}</Text>
-                </View>
-                <View style={styles.summaryItem}>
-                    <Text style={styles.summaryLabel}>
-                        {intl.formatMessage({id: 'my_ledger.balance', defaultMessage: '结余'})}
-                    </Text>
-                    <Text style={styles.summaryValue}>{'¥'}{formatAmount(summary.balance)}</Text>
-                </View>
-            </View>
-
-            {/* 收支过滤 */}
             <ScrollView
                 horizontal={true}
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.filterRow}
+                style={styles.monthBar}
+                contentContainerStyle={styles.monthBarContent}
             >
-                {(['all', 'income', 'expense'] as const).map((dir) => (
-                    <TouchableOpacity
-                        key={dir}
-                        style={[styles.filterChip, directionFilter === dir && styles.filterChipActive]}
-                        onPress={() => setDirectionFilter(dir)}
-                        testID={`my_ledger.filter.${dir}`}
-                    >
-                        <Text style={[styles.filterChipText, directionFilter === dir && styles.filterChipTextActive]}>
-                            {directionFilterLabel(intl, dir)}
-                        </Text>
-                    </TouchableOpacity>
-                ))}
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => {
+                    const active = month === m;
+                    return (
+                        <TouchableOpacity
+                            key={m}
+                            style={[styles.monthChip, active && styles.monthChipActive]}
+                            onPress={() => setMonth(m)}
+                            testID={`my_ledger.month.${m}`}
+                        >
+                            <Text style={[styles.monthChipText, active && styles.monthChipTextActive]}>
+                                {m === 0 ?
+                                    intl.formatMessage({id: 'my_ledger.month_all', defaultMessage: '全年'}) :
+                                    monthLabel(m)}
+                            </Text>
+                        </TouchableOpacity>
+                    );
+                })}
             </ScrollView>
 
-            <TextInput
-                style={styles.searchInput}
-                value={search}
-                onChangeText={setSearch}
-                placeholder={intl.formatMessage({id: 'my_ledger.search_placeholder', defaultMessage: '搜索分类 / 对方 / 备注'})}
-                placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                testID='my_ledger.search'
-            />
-
-            {filtered.length === 0 ? (
-                <View style={styles.emptyContainer}>
-                    <Text style={styles.emptyText}>
-                        {entries.length === 0 ?
-                            intl.formatMessage({id: 'my_ledger.empty', defaultMessage: '暂无流水，请点击右上角机器人记账'}) :
-                            intl.formatMessage({id: 'my_ledger.no_match', defaultMessage: '本月暂无匹配的流水'})}
-                    </Text>
+            {/* 期间汇总（跟随年/月选择） */}
+            <View style={styles.summaryCard}>
+                <Text style={styles.summaryPeriod}>{periodLabel}</Text>
+                <View style={styles.summaryRow}>
+                    <View style={styles.summaryItem}>
+                        <Text style={styles.summaryLabel}>
+                            {intl.formatMessage({id: 'my_ledger.income', defaultMessage: '收入'})}
+                        </Text>
+                        <Text style={[styles.summaryValue, styles.amountIncome]}>{'¥'}{formatAmount(summary.income)}</Text>
+                    </View>
+                    <View style={styles.summaryItem}>
+                        <Text style={styles.summaryLabel}>
+                            {intl.formatMessage({id: 'my_ledger.expense', defaultMessage: '支出'})}
+                        </Text>
+                        <Text style={[styles.summaryValue, styles.amountExpense]}>{'¥'}{formatAmount(summary.expense)}</Text>
+                    </View>
+                    <View style={styles.summaryItem}>
+                        <Text style={styles.summaryLabel}>
+                            {intl.formatMessage({id: 'my_ledger.balance', defaultMessage: '结余'})}
+                        </Text>
+                        <Text style={styles.summaryValue}>{'¥'}{formatAmount(summary.balance)}</Text>
+                    </View>
                 </View>
-            ) : (
+            </View>
+
+            {filtered.length === 0 ? emptyNode : (
                 <FlatList
                     data={filtered}
                     renderItem={renderItem}

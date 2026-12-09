@@ -127,6 +127,11 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     emptyIcon: {
         marginBottom: 16,
     },
+
+    // 空态大号机器人：本身可点击直接进 AI 助手（扩大触摸区）
+    emptyIconTouch: {
+        padding: 8,
+    },
     emptyText: {
         color: changeOpacity(theme.centerChannelColor, 0.48),
         ...typography('Body', 200, 'Regular'),
@@ -368,14 +373,21 @@ const SchedulesScreen = () => {
 
                 {schedules.length === 0 ? (
                     <View style={styles.emptyContainer}>
-                        <CompassIcon
-                            name='calendar-outline'
-                            size={64}
-                            color={changeOpacity(theme.centerChannelColor, 0.24)}
-                            style={styles.emptyIcon}
-                        />
+                        <TouchableOpacity
+                            style={styles.emptyIconTouch}
+                            onPress={handleAIAssistant}
+                            activeOpacity={0.7}
+                            testID='schedules.empty_robot'
+                        >
+                            <CompassIcon
+                                name='robot-happy'
+                                size={64}
+                                color={theme.buttonBg}
+                                style={styles.emptyIcon}
+                            />
+                        </TouchableOpacity>
                         <Text style={styles.emptyText}>
-                            {intl.formatMessage({id: 'schedules.empty', defaultMessage: '暂无日程安排'})}
+                            {intl.formatMessage({id: 'schedules.empty', defaultMessage: '暂无日程，请点击右上角机器人添加日程'})}
                         </Text>
                         <TouchableOpacity
                             style={styles.aiButton}

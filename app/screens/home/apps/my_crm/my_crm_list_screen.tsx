@@ -17,6 +17,7 @@ import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
+import {AiEmptyState, AiHintCard} from './ai_assistant_guide';
 import {fetchCrmContacts, type CrmContact, type CrmContactType} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -166,33 +167,27 @@ const MyCrmListScreen = () => {
         }, [serverUrl, type]),
     );
 
-    const handleAdd = useCallback(() => {
-        navigation.navigate(Screens.MY_CRM_CONTACT_FORM, {mode: 'create', type});
-    }, [navigation, type]);
-
-    useLayoutEffect(() => {
-        navigation.setOptions({
-            headerRight: () => (
-                <TouchableOpacity
-                    style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={handleAdd}
-                    testID='my_crm.add_button'
-                >
-                    <CompassIcon
-                        name='plus'
-                        size={24}
-                        color={theme.buttonBg}
-                    />
-                </TouchableOpacity>
-            ),
-        });
-    }, [navigation, handleAdd, theme]);
-
     const keyword = search.trim().toLowerCase();
     const filtered = keyword ? contacts.filter((c) => {
         const hay = `${c.name} ${c.contact_name || ''} ${c.phone || ''} ${c.address || ''} ${c.remark || ''}`.toLowerCase();
         return hay.includes(keyword);
     }) : contacts;
+
+    const emptyNode = contacts.length === 0 ? (
+        <AiEmptyState
+            messageId='my_crm.empty'
+            defaultMessage='暂无{type}，请点击右上角机器人添加'
+            values={{type: typeLabel(intl, type)}}
+            onPress={openBotChat}
+            testID='my_crm_contacts.empty'
+        />
+    ) : (
+        <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>
+                {intl.formatMessage({id: 'my_crm.no_match', defaultMessage: '没有匹配的结果'})}
+            </Text>
+        </View>
+    );
 
     const handlePress = useCallback((contact: CrmContact) => {
         navigation.navigate(Screens.MY_CRM_CONTACT_FORM, {mode: 'edit', type, contact});
@@ -267,18 +262,14 @@ const MyCrmListScreen = () => {
                 placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
                 testID='my_crm.search'
             />
-            {filtered.length === 0 ? (
-                <View style={styles.emptyContainer}>
-                    <Text style={styles.emptyText}>
-                        {contacts.length === 0 ?
-                            intl.formatMessage({
-                                id: 'my_crm.empty',
-                                defaultMessage: '暂无{type}，点右上角 + 添加',
-                            }, {type: typeLabel(intl, type)}) :
-                            intl.formatMessage({id: 'my_crm.no_match', defaultMessage: '没有匹配的结果'})}
-                    </Text>
-                </View>
-            ) : (
+            <AiHintCard
+                messageId={type === 'supplier' ? 'my_crm.hint_supplier' : 'my_crm.hint_customer'}
+                defaultMessage={type === 'supplier' ?
+                    '点击右上角 🤖 机器人发消息即可添加供应商，如「新供应商：宁波某某纺织，联系人李四，电话139××××」，AI 确认后自动录入。' :
+                    '点击右上角 🤖 机器人发消息即可添加客户，如「新客户：苏州某某贸易，联系人王五，电话138××××」，AI 确认后自动录入。'}
+                onPress={openBotChat}
+            />
+            {filtered.length === 0 ? emptyNode : (
                 <FlatList
                     data={filtered}
                     renderItem={renderItem}

@@ -16,6 +16,7 @@ import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
+import {AiEmptyState, AiHintCard} from './ai_assistant_guide';
 import {fetchCrmProducts, type CrmProduct} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -238,6 +239,21 @@ const MyProductsScreen = () => {
         });
     }, [navigation, openBotChat, theme]);
 
+    const emptyNode = products.length === 0 ? (
+        <AiEmptyState
+            messageId='my_products.empty'
+            defaultMessage='暂无产品，请点击右上角机器人添加产品'
+            onPress={openBotChat}
+            testID='my_products.empty'
+        />
+    ) : (
+        <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>
+                {intl.formatMessage({id: 'my_products.no_match', defaultMessage: '没有匹配的产品'})}
+            </Text>
+        </View>
+    );
+
     const keyword = search.trim().toLowerCase();
     const filtered = products.filter((p) => {
         if (categoryFilter !== 'all' && p.category !== categoryFilter) {
@@ -361,15 +377,13 @@ const MyProductsScreen = () => {
                 testID='my_products.search'
             />
 
-            {filtered.length === 0 ? (
-                <View style={styles.emptyContainer}>
-                    <Text style={styles.emptyText}>
-                        {products.length === 0 ?
-                            intl.formatMessage({id: 'my_products.empty', defaultMessage: '暂无产品，请点击右上角机器人添加产品'}) :
-                            intl.formatMessage({id: 'my_products.no_match', defaultMessage: '没有匹配的产品'})}
-                    </Text>
-                </View>
-            ) : (
+            <AiHintCard
+                messageId='my_products.hint'
+                defaultMessage='点击右上角 🤖 机器人发消息即可录入产品，如「新产品：棉布210g，类别面料，单价12.5」，AI 确认后自动入库。'
+                onPress={openBotChat}
+            />
+
+            {filtered.length === 0 ? emptyNode : (
                 <FlatList
                     data={filtered}
                     renderItem={renderItem}
