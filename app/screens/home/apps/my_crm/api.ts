@@ -117,12 +117,21 @@ export type CrmProductFormData = {
 
 export type CrmLedgerDirection = 'income' | 'expense';
 
+/** 流水往来方类型：客户/供应商走 ERP 标准 party（可对账）；其他为自由文本 */
+export type CrmLedgerPartyType = 'customer' | 'supplier' | 'other';
+
 export type CrmLedgerEntry = {
     id: string;
     entry_date: string;
     direction: CrmLedgerDirection;
     amount: number;
     category?: string;
+    counterparty_type?: CrmLedgerPartyType;
+
+    /** 客户/供应商：文档名（编辑回选用）；其他：无 */
+    counterparty_id?: string;
+
+    /** 展示名（party_name 或自由文本） */
     counterparty?: string;
     remark?: string;
     from_bot?: boolean;
@@ -135,7 +144,13 @@ export type CrmLedgerFormData = {
     direction: CrmLedgerDirection;
     amount: number;
     category?: string;
-    counterparty?: string;
+    counterparty_type?: CrmLedgerPartyType;
+
+    /** 客户/供应商：联系人文档名 */
+    counterparty_id?: string;
+
+    /** 其他：自由文本名称 */
+    counterparty_name?: string;
     remark?: string;
 };
 
@@ -632,21 +647,39 @@ type PaymentEntryDoc = {
     paid_amount?: number;
     received_amount?: number;
     party?: string;
+    party_name?: string;
     party_type?: string;
+    mm_ledger_category?: string;
+    mm_counterparty?: string;
     mode_of_payment?: string;
     remarks?: string;
     modified?: string;
     creation?: string;
 };
 
+function ledgerPartyType(partyType?: string): CrmLedgerPartyType {
+    if (partyType === 'Supplier') {
+        return 'supplier';
+    }
+    if (partyType === 'Customer') {
+        return 'customer';
+    }
+    return 'other';
+}
+
 function toCrmLedgerEntry(doc: PaymentEntryDoc): CrmLedgerEntry {
+    const partyType = ledgerPartyType(doc.party_type);
     return {
         id: doc.name,
         entry_date: doc.posting_date || '',
         direction: doc.payment_type === 'Receive' ? 'income' : 'expense',
         amount: doc.paid_amount || doc.received_amount || 0,
-        category: doc.mode_of_payment || undefined,
-        counterparty: doc.party || undefined,
+
+        // 兼容旧数据：旧记录分类错位存于 mode_of_payment
+        category: doc.mm_ledger_category || doc.mode_of_payment || undefined,
+        counterparty_type: partyType,
+        counterparty_id: partyType === 'other' ? undefined : doc.party || undefined,
+        counterparty: doc.mm_counterparty || doc.party_name || doc.party || undefined,
         remark: doc.remarks || undefined,
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
@@ -654,15 +687,21 @@ function toCrmLedgerEntry(doc: PaymentEntryDoc): CrmLedgerEntry {
 }
 
 function ledgerBody(teamId: string, formData: CrmLedgerFormData) {
+    // 客户/供应商 → 标准 party/party_type（Link，真正落 ERP 往来）；其他 → mm_counterparty 自由文本；
+    // 分类 → mm_ledger_category（不再错位写入 mode_of_payment）
+    const linked = formData.counterparty_type === 'customer' || formData.counterparty_type === 'supplier';
     return {
         team_id: teamId,
         payment_type: formData.direction === 'income' ? 'Receive' : 'Pay',
         posting_date: formData.entry_date,
         paid_amount: formData.amount,
         received_amount: formData.amount,
-        party: formData.counterparty?.trim() || '',
-        party_type: formData.counterparty ? 'Customer' : '',
-        mode_of_payment: formData.category?.trim() || '',
+        ...(linked && formData.counterparty_id ? {
+            party_type: formData.counterparty_type === 'supplier' ? 'Supplier' : 'Customer',
+            party: formData.counterparty_id,
+        } : {}),
+        ...(!linked && formData.counterparty_name?.trim() ? {mm_counterparty: formData.counterparty_name.trim()} : {}),
+        ...(formData.category?.trim() ? {mm_ledger_category: formData.category.trim()} : {}),
         remarks: formData.remark?.trim() || '',
     };
 }
