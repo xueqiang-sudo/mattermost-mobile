@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 流水账 新增/编辑表单：收支 / 金额 / 日期 / 分类（固定枚举）/ 往来方（客户/供应商下拉，其他手输）/ 备注
+// 流水账 新增/编辑表单：收支 / 金额 / 日期 / 往来方（客户/供应商下拉，其他手输）/ 备注
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useEffect, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
@@ -30,18 +30,6 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 type Params = {
     MyLedgerForm: {mode: 'create' | 'edit'; entry?: CrmLedgerEntry};
 };
-
-/** 分类固定枚举（与 frappe-sync mm_ledger AI 记账口径一致，服务端 Select 同步） */
-const QUICK_CATEGORY_IDS = [
-    {id: 'my_ledger.cat_payment', defaultMessage: '货款'},
-    {id: 'my_ledger.cat_shipping', defaultMessage: '运费'},
-    {id: 'my_ledger.cat_sampling', defaultMessage: '打样费'},
-    {id: 'my_ledger.cat_sample', defaultMessage: '样品费'},
-    {id: 'my_ledger.cat_salary', defaultMessage: '工资'},
-    {id: 'my_ledger.cat_tax', defaultMessage: '税费'},
-    {id: 'my_ledger.cat_misc', defaultMessage: '杂费'},
-    {id: 'my_ledger.cat_other', defaultMessage: '其他'},
-];
 
 const PARTY_TYPES: Array<{key: CrmLedgerPartyType; labelId: string; defaultMessage: string}> = [
     {key: 'customer', labelId: 'my_ledger.party_customer', defaultMessage: '客户'},
@@ -122,27 +110,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     directionTextIncome: {
         color: '#4CAF50',
     },
-    categoryRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 8,
-    },
-    categoryChip: {
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-        borderRadius: 16,
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
-    },
-    categoryChipActive: {
-        backgroundColor: changeOpacity(theme.buttonBg, 0.14),
-    },
-    categoryChipText: {
-        ...typography('Body', 75, 'SemiBold'),
-        color: changeOpacity(theme.centerChannelColor, 0.72),
-    },
-    categoryChipTextActive: {
-        color: theme.buttonBg,
-    },
 
     // 往来方三态胶囊
     partyRow: {
@@ -221,20 +188,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         color: changeOpacity(theme.centerChannelColor, 0.48),
         textAlign: 'center',
     },
-    submitButton: {
-        backgroundColor: theme.buttonBg,
-        borderRadius: 10,
-        paddingVertical: 14,
-        alignItems: 'center',
-        marginTop: 8,
-    },
-    submitButtonDisabled: {
-        opacity: 0.5,
-    },
-    submitButtonText: {
-        color: theme.buttonColor,
-        ...typography('Body', 200, 'SemiBold'),
-    },
     deleteButton: {
         borderRadius: 10,
         paddingVertical: 14,
@@ -246,6 +199,17 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     deleteButtonText: {
         color: theme.errorTextColor,
         ...typography('Body', 200, 'SemiBold'),
+    },
+    headerSaveButton: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+    },
+    headerSaveText: {
+        color: theme.buttonBg,
+        ...typography('Body', 200, 'SemiBold'),
+    },
+    headerSaveTextDisabled: {
+        opacity: 0.5,
     },
 }));
 
@@ -263,7 +227,6 @@ const MyLedgerFormScreen = () => {
     const [entryDate, setEntryDate] = useState(entry?.entry_date || todayStr());
     const [direction, setDirection] = useState<CrmLedgerDirection>(entry?.direction || 'expense');
     const [amount, setAmount] = useState(entry?.amount ? String(entry.amount) : '');
-    const [category, setCategory] = useState(entry?.category || '');
     const [remark, setRemark] = useState(entry?.remark || '');
     const [submitting, setSubmitting] = useState(false);
 
@@ -296,14 +259,7 @@ const MyLedgerFormScreen = () => {
         };
     }, [serverUrl, entry]);
 
-    useLayoutEffect(() => {
-        navigation.setOptions({
-            title: isEdit ?
-                intl.formatMessage({id: 'my_ledger.edit_title', defaultMessage: '编辑流水'}) :
-                intl.formatMessage({id: 'my_ledger.create_title', defaultMessage: '记一笔'}),
-        });
-    }, [navigation, intl, isEdit]);
-
+    // 分类可选：不选胶囊也直接保存（服务端 Select 字段非必填，不传即空）
     const isValid = parseFloat(amount) > 0 && entryDate.trim().length === 10;
 
     const partyContacts = partyType === 'customer' ?
@@ -319,7 +275,6 @@ const MyLedgerFormScreen = () => {
             entry_date: entryDate.trim(),
             direction,
             amount: parseFloat(amount) || 0,
-            category: category.trim(),
             counterparty_type: partyType,
             counterparty_id: partyType === 'other' ? undefined : selectedContact?.id,
             counterparty_name: partyType === 'other' ? partyName.trim() : undefined,
@@ -337,7 +292,29 @@ const MyLedgerFormScreen = () => {
             intl.formatMessage({id: 'error', defaultMessage: '错误'}),
             result.error || intl.formatMessage({id: 'my_ledger.save_failed', defaultMessage: '保存失败'}),
         );
-    }, [amount, category, direction, entry, entryDate, intl, isEdit, isValid, navigation, partyName, partyType, remark, selectedContact, serverUrl, submitting]);
+    }, [amount, direction, entry, entryDate, intl, isEdit, isValid, navigation, partyName, partyType, remark, selectedContact, serverUrl, submitting]);
+
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            title: isEdit ?
+                intl.formatMessage({id: 'my_ledger.edit_title', defaultMessage: '编辑流水'}) :
+                intl.formatMessage({id: 'my_ledger.create_title', defaultMessage: '记一笔'}),
+            headerRight: () => (
+                <TouchableOpacity
+                    onPress={handleSubmit}
+                    disabled={!isValid || submitting}
+                    style={styles.headerSaveButton}
+                    testID='my_ledger.form.submit'
+                >
+                    <Text
+                        style={[styles.headerSaveText, (!isValid || submitting) && styles.headerSaveTextDisabled]}
+                    >
+                        {submitting ? '...' : intl.formatMessage({id: 'my_ledger.save', defaultMessage: '保存'})}
+                    </Text>
+                </TouchableOpacity>
+            ),
+        });
+    }, [navigation, intl, isEdit, handleSubmit, isValid, styles, submitting]);
 
     const performDelete = useCallback(async () => {
         if (!entry) {
@@ -439,24 +416,6 @@ const MyLedgerFormScreen = () => {
                             maxLength={10}
                             testID='my_ledger.form.date'
                         />
-                    </View>
-                </View>
-
-                <View style={styles.fieldGroup}>
-                    <Text style={styles.label}>
-                        {intl.formatMessage({id: 'my_ledger.field.category', defaultMessage: '分类'})}
-                    </Text>
-                    <View style={styles.categoryRow}>
-                        {QUICK_CATEGORY_IDS.map((cat) => (
-                            <TouchableOpacity
-                                key={cat.defaultMessage}
-                                style={[styles.categoryChip, category === cat.defaultMessage && styles.categoryChipActive]}
-                                onPress={() => setCategory(category === cat.defaultMessage ? '' : cat.defaultMessage)}
-                                testID={`my_ledger.form.category.${cat.defaultMessage}`}
-                            >
-                                <Text style={[styles.categoryChipText, category === cat.defaultMessage && styles.categoryChipTextActive]}>{intl.formatMessage(cat)}</Text>
-                            </TouchableOpacity>
-                        ))}
                     </View>
                 </View>
 
@@ -579,17 +538,6 @@ const MyLedgerFormScreen = () => {
                         testID='my_ledger.form.remark'
                     />
                 </View>
-
-                <TouchableOpacity
-                    style={[styles.submitButton, (!isValid || submitting) && styles.submitButtonDisabled]}
-                    onPress={handleSubmit}
-                    disabled={!isValid || submitting}
-                    testID='my_ledger.form.submit'
-                >
-                    <Text style={styles.submitButtonText}>
-                        {submitting ? '...' : intl.formatMessage({id: 'my_ledger.save', defaultMessage: '保存'})}
-                    </Text>
-                </TouchableOpacity>
 
                 {isEdit && (
                     <TouchableOpacity

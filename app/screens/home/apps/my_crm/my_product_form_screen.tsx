@@ -66,6 +66,13 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     categoryWrap: {
         position: 'relative',
     },
+
+    // 下拉打开时提升整个容器层级：RN 的 zIndex 只在同级间生效，
+    // 不提升父容器的话后面的字段（产品名称等）会盖住绝对定位的下拉菜单
+    categoryWrapOpen: {
+        zIndex: 10,
+        elevation: 10,
+    },
     inputWithTrailing: {
         paddingRight: 36,
     },
@@ -294,7 +301,7 @@ const MyProductFormScreen = () => {
                     <Text style={styles.label}>
                         {intl.formatMessage({id: 'my_products.field.category', defaultMessage: '产品类别'})}
                     </Text>
-                    <View style={styles.categoryWrap}>
+                    <View style={[styles.categoryWrap, catListOpen && styles.categoryWrapOpen]}>
                         <TextInput
                             style={[styles.input, styles.inputWithTrailing]}
                             value={category}

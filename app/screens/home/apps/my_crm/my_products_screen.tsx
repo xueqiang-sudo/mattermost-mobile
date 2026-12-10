@@ -39,9 +39,15 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         alignItems: 'center',
         justifyContent: 'center',
     },
+
+    // 横向 ScrollView 本身默认 flexGrow:1 会撑满剩余高度（「全部」条特别高的根因），
+    // 必须在 style 上压成 0（contentContainer 上设置无效）
+    filterBar: {
+        flexGrow: 0,
+        flexShrink: 0,
+    },
     filterRow: {
         flexDirection: 'row',
-        flexGrow: 0,
         paddingHorizontal: 12,
         paddingTop: 8,
         gap: 8,
@@ -383,6 +389,7 @@ const MyProductsScreen = () => {
                 <ScrollView
                     horizontal={true}
                     showsHorizontalScrollIndicator={false}
+                    style={styles.filterBar}
                     contentContainerStyle={styles.filterRow}
                 >
                     {categories.map((cat) => (

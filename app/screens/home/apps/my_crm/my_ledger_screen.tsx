@@ -16,23 +16,19 @@ import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {fetchCrmLedger, type CrmLedgerDirection, type CrmLedgerEntry} from './api';
+import {fetchCrmLedger, type CrmLedgerDirection, type CrmLedgerEntry, type CrmLedgerPartyType} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
 
 const formatAmount = (amount: number) => amount.toLocaleString('zh-CN', {maximumFractionDigits: 2});
 
-/** 分类筛选枚举（与表单 QUICK_CATEGORY_IDS、frappe-sync mm_ledger_category 同口径） */
-const LEDGER_CATEGORIES = [
-    {id: 'my_ledger.cat_payment', defaultMessage: '货款'},
-    {id: 'my_ledger.cat_shipping', defaultMessage: '运费'},
-    {id: 'my_ledger.cat_sampling', defaultMessage: '打样费'},
-    {id: 'my_ledger.cat_sample', defaultMessage: '样品费'},
-    {id: 'my_ledger.cat_salary', defaultMessage: '工资'},
-    {id: 'my_ledger.cat_tax', defaultMessage: '税费'},
-    {id: 'my_ledger.cat_misc', defaultMessage: '杂费'},
-    {id: 'my_ledger.cat_other', defaultMessage: '其他'},
-];
+/** 往来方筛选（与表单三态一致；全部=不过滤） */
+const PARTY_FILTERS = [
+    {key: 'all', id: 'my_ledger.filter_all', defaultMessage: '全部'},
+    {key: 'customer', id: 'my_ledger.party_customer', defaultMessage: '客户'},
+    {key: 'supplier', id: 'my_ledger.party_supplier', defaultMessage: '供应商'},
+    {key: 'other', id: 'my_ledger.party_other', defaultMessage: '其他'},
+] as const;
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     container: {
@@ -236,7 +232,7 @@ const MyLedgerScreen = () => {
     const [year, setYear] = useState(now.getFullYear());
     const [month, setMonth] = useState<number>(now.getMonth() + 1);
     const [directionFilter, setDirectionFilter] = useState<'all' | CrmLedgerDirection>('all');
-    const [categoryFilter, setCategoryFilter] = useState<string>('all');
+    const [partyFilter, setPartyFilter] = useState<'all' | CrmLedgerPartyType>('all');
 
     useLayoutEffect(() => {
         navigation.setOptions({title: intl.formatMessage({id: 'my_ledger.title', defaultMessage: '流水账'})});
@@ -305,15 +301,15 @@ const MyLedgerScreen = () => {
         return entries.filter((e) => (e.entry_date || '').slice(0, 4) === yearStr);
     }, [entries, year, month]);
 
-    // 分类筛选（汇总跟随分类但不跟随收支Tab，保持收入/支出/结余三列口径）
-    const categoryEntries = useMemo(() => (
-        categoryFilter === 'all' ? dateEntries : dateEntries.filter((e) => e.category === categoryFilter)
-    ), [dateEntries, categoryFilter]);
+    // 往来方筛选（汇总跟随往来方但不跟随收支Tab，保持收入/支出/结余三列口径）
+    const partyEntries = useMemo(() => (
+        partyFilter === 'all' ? dateEntries : dateEntries.filter((e) => e.counterparty_type === partyFilter)
+    ), [dateEntries, partyFilter]);
 
     const summary = useMemo(() => {
         let income = 0;
         let expense = 0;
-        for (const e of categoryEntries) {
+        for (const e of partyEntries) {
             if (e.direction === 'income') {
                 income += e.amount;
             } else {
@@ -321,9 +317,9 @@ const MyLedgerScreen = () => {
             }
         }
         return {income, expense, balance: income - expense};
-    }, [categoryEntries]);
+    }, [partyEntries]);
 
-    const filtered = categoryEntries.filter((e) => directionFilter === 'all' || e.direction === directionFilter);
+    const filtered = partyEntries.filter((e) => directionFilter === 'all' || e.direction === directionFilter);
 
     // 月份胶囊标签（本地化短月名，如 zh「1月」/ en「Jan」）
     const monthLabel = useCallback((m: number) => (
@@ -475,29 +471,29 @@ const MyLedgerScreen = () => {
                 style={styles.monthBar}
                 contentContainerStyle={styles.monthBarContent}
             >
-                {[{id: 'my_ledger.filter_all', defaultMessage: '全部'}, ...LEDGER_CATEGORIES].map((cat) => {
-                    const active = categoryFilter === cat.defaultMessage;
+                {PARTY_FILTERS.map((pf) => {
+                    const active = partyFilter === pf.key;
                     return (
                         <TouchableOpacity
-                            key={cat.defaultMessage}
+                            key={pf.key}
                             style={[styles.monthChip, active && styles.monthChipActive]}
-                            onPress={() => setCategoryFilter(cat.defaultMessage)}
-                            testID={`my_ledger.category.${cat.defaultMessage}`}
+                            onPress={() => setPartyFilter(pf.key)}
+                            testID={`my_ledger.party_filter.${pf.key}`}
                         >
                             <Text style={[styles.monthChipText, active && styles.monthChipTextActive]}>
-                                {intl.formatMessage(cat)}
+                                {intl.formatMessage(pf)}
                             </Text>
                         </TouchableOpacity>
                     );
                 })}
             </ScrollView>
 
-            {/* 期间汇总（跟随年/月/分类选择） */}
+            {/* 期间汇总（跟随年/月/往来方选择） */}
             <View style={styles.summaryCard}>
                 <Text style={styles.summaryPeriod}>
-                    {categoryFilter === 'all' ?
+                    {partyFilter === 'all' ?
                         periodLabel :
-                        `${periodLabel} · ${categoryFilter}`}
+                        `${periodLabel} · ${intl.formatMessage(PARTY_FILTERS.find((pf) => pf.key === partyFilter) || PARTY_FILTERS[0])}`}
                 </Text>
                 <View style={styles.summaryRow}>
                     <View style={styles.summaryItem}>

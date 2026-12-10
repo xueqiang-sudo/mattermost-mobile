@@ -143,7 +143,6 @@ export type CrmLedgerFormData = {
     entry_date: string;
     direction: CrmLedgerDirection;
     amount: number;
-    category?: string;
     counterparty_type?: CrmLedgerPartyType;
 
     /** 客户/供应商：联系人文档名 */
@@ -582,9 +581,9 @@ function attrsToDescription(attrs?: Array<{label: string; value: string}>): stri
 }
 
 function productBody(teamId: string, formData: CrmProductFormData) {
+    // item_code 不传（机器人入库同款策略）：ERP 定制 autoname 自动生成顺序编码，品名放 item_name
     return {
         team_id: teamId,
-        item_code: formData.name.trim(),
         item_name: formData.name.trim(),
         item_group: formData.category?.trim() || 'All Item Groups',
         stock_uom: formData.uom?.trim() || '',
@@ -687,8 +686,7 @@ function toCrmLedgerEntry(doc: PaymentEntryDoc): CrmLedgerEntry {
 }
 
 function ledgerBody(teamId: string, formData: CrmLedgerFormData) {
-    // 客户/供应商 → 标准 party/party_type（Link，真正落 ERP 往来）；其他 → mm_counterparty 自由文本；
-    // 分类 → mm_ledger_category（不再错位写入 mode_of_payment）
+    // 客户/供应商 → 标准 party/party_type（Link，真正落 ERP 往来）；其他 → mm_counterparty 自由文本
     const linked = formData.counterparty_type === 'customer' || formData.counterparty_type === 'supplier';
     return {
         team_id: teamId,
@@ -701,7 +699,6 @@ function ledgerBody(teamId: string, formData: CrmLedgerFormData) {
             party: formData.counterparty_id,
         } : {}),
         ...(!linked && formData.counterparty_name?.trim() ? {mm_counterparty: formData.counterparty_name.trim()} : {}),
-        ...(formData.category?.trim() ? {mm_ledger_category: formData.category.trim()} : {}),
         remarks: formData.remark?.trim() || '',
     };
 }
