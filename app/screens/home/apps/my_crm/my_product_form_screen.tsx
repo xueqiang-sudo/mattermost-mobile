@@ -162,6 +162,7 @@ const MyProductFormScreen = () => {
 
     const [name, setName] = useState(product?.name || '');
     const [category, setCategory] = useState(product?.category || '');
+    const [uom, setUom] = useState(product?.uom || '');
     const [price, setPrice] = useState(product?.price ? String(product.price) : '');
     const [remark, setRemark] = useState(product?.remark || '');
     const [attributes, setAttributes] = useState<Array<{label: string; value: string}>>(
@@ -208,6 +209,7 @@ const MyProductFormScreen = () => {
         const formData = {
             name: name.trim(),
             category: category.trim(),
+            uom: uom.trim(),
             price: parseFloat(price) || 0,
             attributes: attributes.
                 map((a) => ({label: a.label.trim(), value: a.value.trim()} as CrmProductAttribute)).
@@ -226,7 +228,7 @@ const MyProductFormScreen = () => {
             intl.formatMessage({id: 'error', defaultMessage: '错误'}),
             result.error || intl.formatMessage({id: 'my_products.save_failed', defaultMessage: '保存失败'}),
         );
-    }, [attributes, category, intl, isEdit, isValid, name, navigation, price, product, remark, serverUrl, submitting]);
+    }, [attributes, category, intl, isEdit, isValid, name, navigation, price, product, remark, serverUrl, submitting, uom]);
 
     const handleDelete = useCallback(() => {
         if (!product) {
@@ -312,6 +314,21 @@ const MyProductFormScreen = () => {
                             testID='my_products.form.price'
                         />
                     </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                    <Text style={styles.label}>
+                        {intl.formatMessage({id: 'my_products.field.uom', defaultMessage: '单位'})}
+                    </Text>
+                    <TextInput
+                        style={styles.input}
+                        value={uom}
+                        onChangeText={setUom}
+                        placeholder={intl.formatMessage({id: 'my_products.uom_placeholder', defaultMessage: '吨 / kg / 米 / 码 / 万米…'})}
+                        placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
+                        maxLength={20}
+                        testID='my_products.form.uom'
+                    />
                 </View>
 
                 <View style={styles.fieldGroup}>

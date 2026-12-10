@@ -10,13 +10,11 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
-import {goToScreen} from '@screens/navigation';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {AiEmptyState, AiHintCard} from './ai_assistant_guide';
 import {fetchCrmOrders, type CrmOrder, type CrmOrderStatus} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -222,33 +220,28 @@ const MyOrdersScreen = () => {
         loadOrders();
     }, [loadOrders]);
 
-    /** 右上角机器人：打开 AI 助手（huaxian_bot）并预选「订单」技能 */
-    const openBotChat = useCallback(() => {
-        goToScreen(
-            Screens.WORKSPACE_BOT_CHAT,
-            'AI助手',
-            {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: 'order'},
-            {topBar: {visible: false}},
-        );
-    }, []);
+    /** 右上角 + 号：打开 新建订单 表单页 */
+    const openCreateForm = useCallback(() => {
+        navigation.navigate(Screens.MY_CRM_ORDER_FORM, {mode: 'create'});
+    }, [navigation]);
 
     useLayoutEffect(() => {
         navigation.setOptions({
             headerRight: () => (
                 <TouchableOpacity
                     style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={openBotChat}
-                    testID='my_orders.bot_button'
+                    onPress={openCreateForm}
+                    testID='my_orders.add_button'
                 >
                     <CompassIcon
-                        name='robot-happy'
+                        name='plus'
                         size={24}
                         color={theme.buttonBg}
                     />
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, openBotChat, theme]);
+    }, [navigation, openCreateForm, theme]);
 
     const keyword = search.trim().toLowerCase();
     const activeTab = ORDER_TABS.find((t) => t.key === statusFilter) || ORDER_TABS[0];
@@ -385,11 +378,6 @@ const MyOrdersScreen = () => {
                     testID='my_orders.search'
                 />
             </View>
-            <AiHintCard
-                messageId='my_orders.hint'
-                defaultMessage='点击右上角 🤖 机器人发消息即可录入订单，如「新订单：棉布210g 100米 单价12.5 客户王五」，AI 确认后自动入库。'
-                onPress={openBotChat}
-            />
 
             <FlatList
                 data={filtered}
@@ -398,12 +386,9 @@ const MyOrdersScreen = () => {
                 contentContainerStyle={filtered.length === 0 ? styles.emptyContainer : styles.listContent}
                 ListEmptyComponent={
                     orders.length === 0 ? (
-                        <AiEmptyState
-                            messageId='my_orders.empty'
-                            defaultMessage='暂无订单，请点击右上角机器人添加订单'
-                            onPress={openBotChat}
-                            testID='orders.empty'
-                        />
+                        <Text style={styles.emptyText}>
+                            {intl.formatMessage({id: 'my_orders.empty', defaultMessage: '暂无订单，点击右上角 + 新建'})}
+                        </Text>
                     ) : (
                         <Text style={styles.emptyText}>
                             {intl.formatMessage({id: 'my_orders.no_match', defaultMessage: '没有匹配的订单'})}

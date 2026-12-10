@@ -98,6 +98,7 @@ export type CrmProduct = {
     owner_user_id: string;
     name: string;
     category?: string;
+    uom?: string;
     price: number;
     attributes?: Array<{label: string; value: string}>;
     remark?: string;
@@ -109,6 +110,7 @@ export type CrmProduct = {
 export type CrmProductFormData = {
     name: string;
     category?: string;
+    uom?: string;
     price: number;
     attributes?: Array<{label: string; value: string}>;
     remark?: string;
@@ -544,6 +546,7 @@ type ItemDoc = {
     name: string;
     item_name?: string;
     item_group?: string;
+    stock_uom?: string;
     standard_rate?: number;
     description?: string;
     disabled?: number | boolean;
@@ -571,6 +574,7 @@ function toCrmProduct(doc: ItemDoc): CrmProduct {
         owner_user_id: '',
         name: doc.item_name || doc.name,
         category: doc.item_group || undefined,
+        uom: doc.stock_uom || undefined,
         price: doc.standard_rate || 0,
         attributes: parseDescription(doc.description),
         remark: doc.description || undefined,
@@ -592,6 +596,7 @@ function productBody(teamId: string, formData: CrmProductFormData) {
         item_code: formData.name.trim(),
         item_name: formData.name.trim(),
         item_group: formData.category?.trim() || 'All Item Groups',
+        stock_uom: formData.uom?.trim() || '',
         standard_rate: formData.price || 0,
         description: attrsToDescription(formData.attributes) || formData.remark || '',
     };

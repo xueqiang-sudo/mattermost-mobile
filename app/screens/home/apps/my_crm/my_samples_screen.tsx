@@ -10,13 +10,11 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
-import {goToScreen} from '@screens/navigation';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {AiEmptyState, AiHintCard} from './ai_assistant_guide';
 import {fetchCrmSamples, type CrmSample, type CrmSampleStatus} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -247,33 +245,28 @@ const MySamplesScreen = () => {
         loadSamples();
     }, [loadSamples]);
 
-    /** 右上角机器人：打开 AI 助手（huaxian_bot）并预选「打样」技能 */
-    const openBotChat = useCallback(() => {
-        goToScreen(
-            Screens.WORKSPACE_BOT_CHAT,
-            'AI助手',
-            {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: 'sample'},
-            {topBar: {visible: false}},
-        );
-    }, []);
+    /** 右上角 + 号：打开 新建打样 表单页 */
+    const openCreateForm = useCallback(() => {
+        navigation.navigate(Screens.MY_CRM_SAMPLE_FORM, {mode: 'create'});
+    }, [navigation]);
 
     useLayoutEffect(() => {
         navigation.setOptions({
             headerRight: () => (
                 <TouchableOpacity
                     style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={openBotChat}
-                    testID='my_samples.bot_button'
+                    onPress={openCreateForm}
+                    testID='my_samples.add_button'
                 >
                     <CompassIcon
-                        name='robot-happy'
+                        name='plus'
                         size={24}
                         color={theme.buttonBg}
                     />
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, openBotChat, theme]);
+    }, [navigation, openCreateForm, theme]);
 
     const keyword = search.trim().toLowerCase();
     const activeTab = SAMPLE_TABS.find((t) => t.key === statusFilter) || SAMPLE_TABS[0];
@@ -411,11 +404,6 @@ const MySamplesScreen = () => {
                     testID='my_samples.search'
                 />
             </View>
-            <AiHintCard
-                messageId='my_samples.hint'
-                defaultMessage='点击右上角 🤖 机器人发消息即可新建打样，如「新建打样：白色棉布 100米，交期12月20，客户王五」，AI 确认后自动录入。'
-                onPress={openBotChat}
-            />
 
             <FlatList
                 data={filtered}
@@ -424,12 +412,9 @@ const MySamplesScreen = () => {
                 contentContainerStyle={filtered.length === 0 ? styles.emptyContainer : styles.listContent}
                 ListEmptyComponent={
                     samples.length === 0 ? (
-                        <AiEmptyState
-                            messageId='my_samples.empty'
-                            defaultMessage='暂无打样，请点击右上角机器人添加打样'
-                            onPress={openBotChat}
-                            testID='samples.empty'
-                        />
+                        <Text style={styles.emptyText}>
+                            {intl.formatMessage({id: 'my_samples.empty', defaultMessage: '暂无打样，点击右上角 + 新建'})}
+                        </Text>
                     ) : (
                         <Text style={styles.emptyText}>
                             {intl.formatMessage({id: 'my_samples.no_match', defaultMessage: '没有匹配的打样单'})}

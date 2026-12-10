@@ -13,22 +13,12 @@ import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
-import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {AiEmptyState, AiHintCard} from './ai_assistant_guide';
 import {fetchCrmLedger, type CrmLedgerDirection, type CrmLedgerEntry} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
-
-/** AI 助手（huaxian_bot）记账对话：进入时预选「记账」技能（RNN 推屏） */
-const FINANCE_BOT_CHAT = {
-    name: Screens.WORKSPACE_BOT_CHAT,
-    title: 'AI助手',
-    passProps: {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: 'ledger'},
-    options: {topBar: {visible: false}},
-};
 
 const formatAmount = (amount: number) => amount.toLocaleString('zh-CN', {maximumFractionDigits: 2});
 
@@ -264,33 +254,28 @@ const MyLedgerScreen = () => {
         }, [serverUrl]),
     );
 
-    /** 右上角机器人：打开 AI 助手（huaxian_bot）并预选「记账」技能 */
-    const openBotChat = useCallback(() => {
-        goToScreen(
-            FINANCE_BOT_CHAT.name,
-            FINANCE_BOT_CHAT.title,
-            FINANCE_BOT_CHAT.passProps,
-            FINANCE_BOT_CHAT.options,
-        );
-    }, []);
+    /** 右上角 + 号：打开 记一笔 表单页 */
+    const openCreateForm = useCallback(() => {
+        navigation.navigate(Screens.MY_CRM_LEDGER_FORM, {mode: 'create'});
+    }, [navigation]);
 
     useLayoutEffect(() => {
         navigation.setOptions({
             headerRight: () => (
                 <TouchableOpacity
                     style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={openBotChat}
-                    testID='my_ledger.bot_button'
+                    onPress={openCreateForm}
+                    testID='my_ledger.add_button'
                 >
                     <CompassIcon
-                        name='robot-happy'
+                        name='plus'
                         size={24}
                         color={theme.buttonBg}
                     />
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, openBotChat, theme]);
+    }, [navigation, openCreateForm, theme]);
 
     const handlePress = useCallback((entry: CrmLedgerEntry) => {
         navigation.navigate(Screens.MY_CRM_LEDGER_FORM, {mode: 'edit', entry});
@@ -379,12 +364,11 @@ const MyLedgerScreen = () => {
     }
 
     const emptyNode = entries.length === 0 ? (
-        <AiEmptyState
-            messageId='my_ledger.empty'
-            defaultMessage='暂无流水，请点击右上角机器人记账'
-            onPress={openBotChat}
-            testID='my_ledger.empty'
-        />
+        <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>
+                {intl.formatMessage({id: 'my_ledger.empty', defaultMessage: '暂无流水，点击右上角 + 记一笔'})}
+            </Text>
+        </View>
     ) : (
         <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>
@@ -398,13 +382,6 @@ const MyLedgerScreen = () => {
             style={styles.container}
             edges={['bottom', 'left', 'right']}
         >
-            {/* AI 助手记账提示卡（整卡可点） */}
-            <AiHintCard
-                messageId='my_ledger.hint'
-                defaultMessage='点击右上角 🤖 机器人发消息即可记账，如「今天付了顺丰运费1250」「张三打来货款5万」，AI 确认后自动记账。'
-                onPress={openBotChat}
-            />
-
             {/* 收支筛选（订单管理同款胶囊） */}
             <View style={styles.tabs}>
                 {(['all', 'income', 'expense'] as const).map((dir) => (

@@ -12,22 +12,12 @@ import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
-import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {AiEmptyState, AiHintCard} from './ai_assistant_guide';
 import {fetchCrmProducts, type CrmProduct} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
-
-/** AI 助手（huaxian_bot）产品录入对话：进入时预选「产品」技能（RNN 推屏） */
-const PROD_BOT_CHAT = {
-    name: Screens.WORKSPACE_BOT_CHAT,
-    title: 'AI助手',
-    passProps: {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: 'product'},
-    options: {topBar: {visible: false}},
-};
 
 const formatPrice = (price: number) => {
     if (!price) {
@@ -211,41 +201,35 @@ const MyProductsScreen = () => {
     // 类别从产品数据动态聚合（不写死行业）
     const categories = ['all', ...Array.from(new Set(products.map((p) => p.category).filter(Boolean) as string[]))];
 
-    /** 右上角机器人：打开与 prod_bot 的录入对话（同 AI助手卡片机制） */
-    const openBotChat = useCallback(() => {
-        goToScreen(
-            PROD_BOT_CHAT.name,
-            PROD_BOT_CHAT.title,
-            PROD_BOT_CHAT.passProps,
-            PROD_BOT_CHAT.options,
-        );
-    }, []);
+    /** 右上角 + 号：打开 添加产品 表单页 */
+    const openCreateForm = useCallback(() => {
+        navigation.navigate(Screens.MY_CRM_PRODUCT_FORM, {mode: 'create'});
+    }, [navigation]);
 
     useLayoutEffect(() => {
         navigation.setOptions({
             headerRight: () => (
                 <TouchableOpacity
                     style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={openBotChat}
-                    testID='my_products.bot_button'
+                    onPress={openCreateForm}
+                    testID='my_products.add_button'
                 >
                     <CompassIcon
-                        name='robot-happy'
+                        name='plus'
                         size={24}
                         color={theme.buttonBg}
                     />
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, openBotChat, theme]);
+    }, [navigation, openCreateForm, theme]);
 
     const emptyNode = products.length === 0 ? (
-        <AiEmptyState
-            messageId='my_products.empty'
-            defaultMessage='暂无产品，请点击右上角机器人添加产品'
-            onPress={openBotChat}
-            testID='my_products.empty'
-        />
+        <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>
+                {intl.formatMessage({id: 'my_products.empty', defaultMessage: '暂无产品，点击右上角 + 添加'})}
+            </Text>
+        </View>
     ) : (
         <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>
@@ -319,7 +303,7 @@ const MyProductsScreen = () => {
             {(item.attributes || []).slice(0, 4).map((attr) => renderAttrRow(item.id, attr))}
             <View style={styles.cardMeta}>
                 {Boolean(item.price) && (
-                    <Text style={styles.priceText}>{'¥'}{formatPrice(item.price)}</Text>
+                    <Text style={styles.priceText}>{'¥'}{formatPrice(item.price)}{item.uom ? ` / ${item.uom}` : null}</Text>
                 )}
 
             </View>
@@ -375,12 +359,6 @@ const MyProductsScreen = () => {
                 placeholder={intl.formatMessage({id: 'my_products.search_placeholder', defaultMessage: '搜索品名 / 规格 / 属性'})}
                 placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
                 testID='my_products.search'
-            />
-
-            <AiHintCard
-                messageId='my_products.hint'
-                defaultMessage='点击右上角 🤖 机器人发消息即可录入产品，如「新产品：棉布210g，类别面料，单价12.5」，AI 确认后自动入库。'
-                onPress={openBotChat}
             />
 
             {filtered.length === 0 ? emptyNode : (

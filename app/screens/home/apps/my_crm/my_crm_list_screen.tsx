@@ -13,11 +13,9 @@ import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
-import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {AiEmptyState, AiHintCard} from './ai_assistant_guide';
 import {fetchCrmContacts, type CrmContact, type CrmContactType} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -111,15 +109,10 @@ const MyCrmListScreen = () => {
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
 
-    /** 右上角机器人：打开 AI 助手（huaxian_bot）并预选「客户/供应商」技能（与其他列表页同款） */
-    const openBotChat = useCallback(() => {
-        goToScreen(
-            Screens.WORKSPACE_BOT_CHAT,
-            'AI助手',
-            {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: type},
-            {topBar: {visible: false}},
-        );
-    }, [type]);
+    /** 右上角 + 号：打开 添加客户/供应商 表单页 */
+    const openCreateForm = useCallback(() => {
+        navigation.navigate(Screens.MY_CRM_CONTACT_FORM, {mode: 'create', type});
+    }, [navigation, type]);
 
     useLayoutEffect(() => {
         navigation.setOptions({
@@ -127,18 +120,18 @@ const MyCrmListScreen = () => {
             headerRight: () => (
                 <TouchableOpacity
                     style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={openBotChat}
-                    testID='my_crm_contacts.bot_button'
+                    onPress={openCreateForm}
+                    testID='my_crm_contacts.add_button'
                 >
                     <CompassIcon
-                        name='robot-happy'
+                        name='plus'
                         size={24}
                         color={theme.buttonBg}
                     />
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, intl, type, openBotChat, theme]);
+    }, [navigation, intl, type, openCreateForm, theme]);
 
     // 每次进入页面都刷新（编辑/新增返回后立即反映）
     useFocusEffect(
@@ -174,13 +167,14 @@ const MyCrmListScreen = () => {
     }) : contacts;
 
     const emptyNode = contacts.length === 0 ? (
-        <AiEmptyState
-            messageId='my_crm.empty'
-            defaultMessage='暂无{type}，请点击右上角机器人添加'
-            values={{type: typeLabel(intl, type)}}
-            onPress={openBotChat}
-            testID='my_crm_contacts.empty'
-        />
+        <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>
+                {intl.formatMessage(
+                    {id: 'my_crm.empty', defaultMessage: '暂无{type}，点击右上角 + 添加'},
+                    {type: typeLabel(intl, type)},
+                )}
+            </Text>
+        </View>
     ) : (
         <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>
@@ -195,7 +189,7 @@ const MyCrmListScreen = () => {
 
     const nameLabel = type === 'supplier' ?
         intl.formatMessage({id: 'my_crm.field.supplier_name', defaultMessage: '供应商名称'}) :
-        intl.formatMessage({id: 'my_crm.field.customer_name', defaultMessage: '客户名称'});
+        intl.formatMessage({id: 'my_crm.field.name', defaultMessage: '名称'});
 
     const renderItem = useCallback(({item}: {item: CrmContact}) => (
         <TouchableOpacity
@@ -261,13 +255,6 @@ const MyCrmListScreen = () => {
                 placeholder={intl.formatMessage({id: 'my_crm.search_placeholder', defaultMessage: '搜索名称 / 联系人 / 电话'})}
                 placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
                 testID='my_crm.search'
-            />
-            <AiHintCard
-                messageId={type === 'supplier' ? 'my_crm.hint_supplier' : 'my_crm.hint_customer'}
-                defaultMessage={type === 'supplier' ?
-                    '点击右上角 🤖 机器人发消息即可添加供应商，如「新供应商：宁波某某纺织，联系人李四，电话139××××」，AI 确认后自动录入。' :
-                    '点击右上角 🤖 机器人发消息即可添加客户，如「新客户：苏州某某贸易，联系人王五，电话138××××」，AI 确认后自动录入。'}
-                onPress={openBotChat}
             />
             {filtered.length === 0 ? emptyNode : (
                 <FlatList
