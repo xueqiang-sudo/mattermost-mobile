@@ -28,7 +28,6 @@ import MyOrderFormScreen from './my_order_form_screen';
 import MyOrdersScreen from './my_orders_screen';
 import MyProductFormScreen from './my_product_form_screen';
 import MyProductsScreen from './my_products_screen';
-import MySampleDetailScreen from './my_sample_detail_screen';
 import MySampleFormScreen from './my_sample_form_screen';
 import MySamplesScreen from './my_samples_screen';
 
@@ -105,7 +104,6 @@ export default function MyCollabWrapper({initialRoute, initialParams}: Props) {
                 <Stack.Screen name={Screens.MY_CRM_PRODUCTS} component={MyProductsScreen} options={withRootBack('产品管理')}/>
                 <Stack.Screen name={Screens.MY_CRM_PRODUCT_FORM} component={MyProductFormScreen} options={{title: '添加产品'}}/>
                 <Stack.Screen name={Screens.MY_CRM_SAMPLES} component={MySamplesScreen} options={withRootBack('打样管理')}/>
-                <Stack.Screen name={Screens.MY_CRM_SAMPLE_DETAIL} component={MySampleDetailScreen} options={{title: '打样详情'}}/>
                 <Stack.Screen name={Screens.MY_CRM_SAMPLE_FORM} component={MySampleFormScreen} options={{title: '新建打样'}}/>
                 <Stack.Screen name={Screens.MY_CRM_ORDERS} component={MyOrdersScreen} options={withRootBack('订单管理')}/>
                 <Stack.Screen name={Screens.MY_CRM_ORDER_FORM} component={MyOrderFormScreen} options={{title: '新建订单'}}/>

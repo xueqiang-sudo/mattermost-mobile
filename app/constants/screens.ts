@@ -135,7 +135,6 @@ export const MY_CRM_CONTACT_FORM = 'MyCrmContactForm';
 export const MY_CRM_ORDERS = 'MyCrmOrders';
 export const MY_CRM_ORDER_FORM = 'MyCrmOrderForm';
 export const MY_CRM_SAMPLES = 'MyCrmSamples';
-export const MY_CRM_SAMPLE_DETAIL = 'MyCrmSampleDetail';
 export const MY_CRM_SAMPLE_FORM = 'MyCrmSampleForm';
 export const MY_CRM_PRODUCTS = 'MyCrmProducts';
 export const MY_CRM_PRODUCT_FORM = 'MyCrmProductForm';
@@ -371,7 +370,6 @@ export default {
     MY_CRM_ORDERS,
     MY_CRM_ORDER_FORM,
     MY_CRM_SAMPLES,
-    MY_CRM_SAMPLE_DETAIL,
     MY_CRM_SAMPLE_FORM,
     MY_CRM_PRODUCTS,
     MY_CRM_PRODUCT_FORM,

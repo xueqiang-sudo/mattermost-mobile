@@ -49,7 +49,6 @@ import MyOrderFormScreen from '../apps/my_crm/my_order_form_screen';
 import MyOrdersScreen from '../apps/my_crm/my_orders_screen';
 import MyProductFormScreen from '../apps/my_crm/my_product_form_screen';
 import MyProductsScreen from '../apps/my_crm/my_products_screen';
-import MySampleDetailScreen from '../apps/my_crm/my_sample_detail_screen';
 import MySampleFormScreen from '../apps/my_crm/my_sample_form_screen';
 import MySamplesScreen from '../apps/my_crm/my_samples_screen';
 import AnnouncementListScreen from '../channel_list/company_announcements/announcement_list_screen';
@@ -115,16 +114,11 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
                 options={{title: '新建订单'}}
             />
 
-            {/* ── 个人打样管理（挂在客户下，同存 my-crm 插件；阶段推进 + 转订单） ── */}
+            {/* ── 个人打样管理（挂在客户下，同存 my-crm 插件；列表直进表单编辑） ── */}
             <Stack.Screen
                 name={Screens.MY_CRM_SAMPLES}
                 component={MySamplesScreen}
                 options={{title: '打样管理'}}
-            />
-            <Stack.Screen
-                name={Screens.MY_CRM_SAMPLE_DETAIL}
-                component={MySampleDetailScreen}
-                options={{title: '打样详情'}}
             />
             <Stack.Screen
                 name={Screens.MY_CRM_SAMPLE_FORM}

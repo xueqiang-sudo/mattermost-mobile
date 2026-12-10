@@ -33,13 +33,13 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     fieldGroup: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 20,
+        marginBottom: 16,
     },
     label: {
-        width: 76,
+        width: 60,
         ...typography('Body', 100, 'SemiBold'),
         color: theme.centerChannelColor,
-        marginRight: 12,
+        marginRight: 8,
     },
     required: {
         color: theme.errorTextColor,
@@ -93,7 +93,7 @@ const MyCrmContactFormScreen = () => {
         intl.formatMessage({id: 'my_crm.type.supplier', defaultMessage: '供应商'}) :
         intl.formatMessage({id: 'my_crm.type.customer', defaultMessage: '客户'});
 
-    const isValid = name.trim().length > 0;
+    const isValid = name.trim().length > 0 && contactName.trim().length > 0 && phone.trim().length > 0;
 
     const handleSubmit = useCallback(async () => {
         if (!isValid || submitting) {
@@ -175,6 +175,7 @@ const MyCrmContactFormScreen = () => {
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
                         {intl.formatMessage({id: 'my_crm.field.contact', defaultMessage: '联系人'})}
+                        <Text style={styles.required}>{' *'}</Text>
                     </Text>
                     <TextInput
                         style={styles.input}
@@ -190,6 +191,7 @@ const MyCrmContactFormScreen = () => {
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
                         {intl.formatMessage({id: 'my_crm.field.phone', defaultMessage: '电话'})}
+                        <Text style={styles.required}>{' *'}</Text>
                     </Text>
                     <TextInput
                         style={styles.input}

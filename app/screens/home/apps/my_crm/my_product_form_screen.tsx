@@ -1,9 +1,9 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 产品 新增/编辑表单：动态属性行（行业字段自定）+ 价格历史 + 来源关联
+// 产品 新增/编辑表单：类别可下拉选历史输入过/可手输 + 动态属性行；保存按钮在 header 右上角
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
-import React, {useCallback, useLayoutEffect, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {Alert, ScrollView, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -16,7 +16,7 @@ import {typography} from '@utils/typography';
 
 import {
     createCrmProduct,
-    deleteCrmProduct,
+    fetchCrmProducts,
     updateCrmProduct,
     type CrmProduct,
     type CrmProductAttribute,
@@ -63,6 +63,41 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     rowItem: {
         flex: 1,
     },
+    categoryWrap: {
+        position: 'relative',
+    },
+    inputWithTrailing: {
+        paddingRight: 36,
+    },
+    chevron: {
+        position: 'absolute',
+        right: 4,
+        top: 0,
+        bottom: 0,
+        justifyContent: 'center',
+        paddingHorizontal: 8,
+    },
+    dropdown: {
+        position: 'absolute',
+        top: 44,
+        left: 0,
+        right: 0,
+        backgroundColor: theme.centerChannelBg,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
+        maxHeight: 240,
+        zIndex: 10,
+        elevation: 4,
+    },
+    dropdownItem: {
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+    },
+    dropdownItemText: {
+        ...typography('Body', 100, 'Regular'),
+        color: theme.centerChannelColor,
+    },
     attrRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -103,51 +138,21 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 100, 'SemiBold'),
         color: theme.buttonBg,
     },
-    rawText: {
-        ...typography('Body', 75, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.48),
-        marginTop: 4,
+    headerSaveButton: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
     },
-    historyItem: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        paddingVertical: 4,
+    headerSaveText: {
+        color: theme.buttonBg,
+        ...typography('Body', 200, 'SemiBold'),
     },
-    historyPrice: {
-        ...typography('Body', 100, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.72),
-    },
-    historyTime: {
-        ...typography('Body', 75, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.48),
-    },
-    submitButton: {
-        backgroundColor: theme.buttonBg,
-        borderRadius: 10,
-        paddingVertical: 14,
-        alignItems: 'center',
-        marginTop: 8,
-    },
-    submitButtonDisabled: {
+    headerSaveTextDisabled: {
         opacity: 0.5,
     },
-    submitButtonText: {
-        color: theme.buttonColor,
-        ...typography('Body', 200, 'SemiBold'),
-    },
-    deleteButton: {
-        borderRadius: 10,
-        paddingVertical: 14,
-        alignItems: 'center',
-        marginTop: 12,
-        borderWidth: 1,
-        borderColor: changeOpacity(theme.errorTextColor, 0.4),
-    },
-    deleteButtonText: {
-        color: theme.errorTextColor,
-        ...typography('Body', 200, 'SemiBold'),
-    },
 }));
+
+/** 历史类别聚合（提到模块级避免 useEffect 内三层嵌套回调） */
+const uniqueCategories = (products: CrmProduct[]) => Array.from(new Set(products.map((p) => p.category).filter(Boolean) as string[]));
 
 const MyProductFormScreen = () => {
     const intl = useIntl();
@@ -160,26 +165,48 @@ const MyProductFormScreen = () => {
     const {mode, product} = route.params;
     const isEdit = mode === 'edit';
 
-    const [name, setName] = useState(product?.name || '');
     const [category, setCategory] = useState(product?.category || '');
-    const [uom, setUom] = useState(product?.uom || '');
+    const [name, setName] = useState(product?.name || '');
     const [price, setPrice] = useState(product?.price ? String(product.price) : '');
+    const [uom, setUom] = useState(product?.uom || '');
     const [remark, setRemark] = useState(product?.remark || '');
     const [attributes, setAttributes] = useState<Array<{label: string; value: string}>>(
         (product?.attributes || []).map((a) => ({label: a.label, value: a.value})),
     );
 
+    // 类别候选：历史输入过的类别（从产品列表聚合）
+    const [categories, setCategories] = useState<string[]>([]);
+    const [catListOpen, setCatListOpen] = useState(false);
+
     const [submitting, setSubmitting] = useState(false);
 
-    useLayoutEffect(() => {
-        navigation.setOptions({
-            title: isEdit ?
-                intl.formatMessage({id: 'my_products.edit_title', defaultMessage: '编辑产品'}) :
-                intl.formatMessage({id: 'my_products.create_title', defaultMessage: '添加产品'}),
+    useEffect(() => {
+        let mounted = true;
+        fetchCrmProducts(serverUrl).then((list) => {
+            if (mounted) {
+                setCategories(uniqueCategories(list));
+            }
+        }).catch(() => {
+            // 候选加载失败不影响手输
         });
-    }, [navigation, intl, isEdit]);
+        return () => {
+            mounted = false;
+        };
+    }, [serverUrl]);
 
-    // 加载联系人（来源关联：客户或供应商均可）
+    // 输入过滤候选（空输入显示全部；排除与当前输入完全一致的项）
+    const catSuggestions = categories.filter((c) => {
+        if (c === category.trim()) {
+            return false;
+        }
+        const kw = category.trim().toLowerCase();
+        return !kw || c.toLowerCase().includes(kw);
+    });
+
+    const selectCategory = useCallback((cat: string) => {
+        setCategory(cat);
+        setCatListOpen(false);
+    }, []);
 
     const isValid = name.trim().length > 0;
 
@@ -230,33 +257,27 @@ const MyProductFormScreen = () => {
         );
     }, [attributes, category, intl, isEdit, isValid, name, navigation, price, product, remark, serverUrl, submitting, uom]);
 
-    const handleDelete = useCallback(() => {
-        if (!product) {
-            return;
-        }
-        Alert.alert(
-            intl.formatMessage({id: 'my_products.delete_title', defaultMessage: '删除产品'}),
-            intl.formatMessage({id: 'my_products.delete_message', defaultMessage: '确定删除「{name}」？'}, {name: product.name}),
-            [
-                {text: intl.formatMessage({id: 'mobile.cancel', defaultMessage: '取消'}), style: 'cancel'},
-                {
-                    text: intl.formatMessage({id: 'my_products.delete', defaultMessage: '删除'}),
-                    style: 'destructive',
-                    onPress: async () => {
-                        const result = await deleteCrmProduct(serverUrl, product.id);
-                        if (result.ok) {
-                            navigation.goBack();
-                        } else {
-                            Alert.alert(
-                                intl.formatMessage({id: 'error', defaultMessage: '错误'}),
-                                result.error || intl.formatMessage({id: 'my_products.delete_failed', defaultMessage: '删除失败'}),
-                            );
-                        }
-                    },
-                },
-            ],
-        );
-    }, [intl, navigation, product, serverUrl]);
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            title: isEdit ?
+                intl.formatMessage({id: 'my_products.edit_title', defaultMessage: '编辑产品'}) :
+                intl.formatMessage({id: 'my_products.create_title', defaultMessage: '添加产品'}),
+            headerRight: () => (
+                <TouchableOpacity
+                    onPress={handleSubmit}
+                    disabled={!isValid || submitting}
+                    style={styles.headerSaveButton}
+                    testID='my_products.form.submit'
+                >
+                    <Text
+                        style={[styles.headerSaveText, (!isValid || submitting) && styles.headerSaveTextDisabled]}
+                    >
+                        {submitting ? '...' : intl.formatMessage({id: 'my_products.save', defaultMessage: '保存'})}
+                    </Text>
+                </TouchableOpacity>
+            ),
+        });
+    }, [navigation, intl, isEdit, handleSubmit, isValid, styles, submitting]);
 
     return (
         <SafeAreaView
@@ -271,7 +292,65 @@ const MyProductFormScreen = () => {
             >
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
-                        {intl.formatMessage({id: 'my_products.field.name', defaultMessage: '品名'})}
+                        {intl.formatMessage({id: 'my_products.field.category', defaultMessage: '产品类别'})}
+                    </Text>
+                    <View style={styles.categoryWrap}>
+                        <TextInput
+                            style={[styles.input, styles.inputWithTrailing]}
+                            value={category}
+                            onChangeText={(t: string) => {
+                                setCategory(t);
+                                setCatListOpen(true);
+                            }}
+                            onFocus={() => setCatListOpen(true)}
+                            onBlur={() => setTimeout(() => setCatListOpen(false), 150)}
+                            placeholder={intl.formatMessage({id: 'my_products.category_placeholder', defaultMessage: '可输入或下拉选择历史类别'})}
+                            placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
+                            maxLength={50}
+                            testID='my_products.form.category'
+                        />
+                        <TouchableOpacity
+                            style={styles.chevron}
+                            onPress={() => setCatListOpen((open) => !open)}
+                            testID='my_products.form.category_toggle'
+                        >
+                            <CompassIcon
+                                name='chevron-down'
+                                size={20}
+                                color={changeOpacity(theme.centerChannelColor, 0.4)}
+                            />
+                        </TouchableOpacity>
+                        {catListOpen && catSuggestions.length > 0 && (
+                            <View style={styles.dropdown}>
+                                <ScrollView
+                                    nestedScrollEnabled={true}
+                                    showsVerticalScrollIndicator={false}
+                                    keyboardShouldPersistTaps='always'
+                                >
+                                    {catSuggestions.slice(0, 8).map((cat) => (
+                                        <TouchableOpacity
+                                            key={cat}
+                                            style={styles.dropdownItem}
+                                            onPress={() => selectCategory(cat)}
+                                            testID={`my_products.form.category_option.${cat}`}
+                                        >
+                                            <Text
+                                                style={styles.dropdownItemText}
+                                                numberOfLines={1}
+                                            >
+                                                {cat}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </ScrollView>
+                            </View>
+                        )}
+                    </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                    <Text style={styles.label}>
+                        {intl.formatMessage({id: 'my_products.field.name', defaultMessage: '产品名称'})}
                         <Text style={styles.required}>{' *'}</Text>
                     </Text>
                     <TextInput
@@ -288,20 +367,6 @@ const MyProductFormScreen = () => {
                 <View style={styles.row}>
                     <View style={[styles.fieldGroup, styles.rowItem]}>
                         <Text style={styles.label}>
-                            {intl.formatMessage({id: 'my_products.field.category', defaultMessage: '类别'})}
-                        </Text>
-                        <TextInput
-                            style={styles.input}
-                            value={category}
-                            onChangeText={setCategory}
-                            placeholder={intl.formatMessage({id: 'my_products.category_placeholder', defaultMessage: 'DTY / 型号 / 牌号…'})}
-                            placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                            maxLength={50}
-                            testID='my_products.form.category'
-                        />
-                    </View>
-                    <View style={[styles.fieldGroup, styles.rowItem]}>
-                        <Text style={styles.label}>
                             {intl.formatMessage({id: 'my_products.field.price', defaultMessage: '参考价'})}
                         </Text>
                         <TextInput
@@ -314,26 +379,25 @@ const MyProductFormScreen = () => {
                             testID='my_products.form.price'
                         />
                     </View>
+                    <View style={[styles.fieldGroup, styles.rowItem]}>
+                        <Text style={styles.label}>
+                            {intl.formatMessage({id: 'my_products.field.uom', defaultMessage: '单位'})}
+                        </Text>
+                        <TextInput
+                            style={styles.input}
+                            value={uom}
+                            onChangeText={setUom}
+                            placeholder={intl.formatMessage({id: 'my_products.uom_placeholder', defaultMessage: '吨 / kg / 米 / 码 / 万米…'})}
+                            placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
+                            maxLength={20}
+                            testID='my_products.form.uom'
+                        />
+                    </View>
                 </View>
 
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
-                        {intl.formatMessage({id: 'my_products.field.uom', defaultMessage: '单位'})}
-                    </Text>
-                    <TextInput
-                        style={styles.input}
-                        value={uom}
-                        onChangeText={setUom}
-                        placeholder={intl.formatMessage({id: 'my_products.uom_placeholder', defaultMessage: '吨 / kg / 米 / 码 / 万米…'})}
-                        placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                        maxLength={20}
-                        testID='my_products.form.uom'
-                    />
-                </View>
-
-                <View style={styles.fieldGroup}>
-                    <Text style={styles.label}>
-                        {intl.formatMessage({id: 'my_products.field.attributes', defaultMessage: '属性（规格/颜色/等级等，自定义）'})}
+                        {intl.formatMessage({id: 'my_products.field.attributes', defaultMessage: '产品属性（规格/颜色/等级等，自定义）'})}
                     </Text>
                     {attributes.map((attr, idx) => (
                         <View
@@ -389,7 +453,7 @@ const MyProductFormScreen = () => {
 
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
-                        {intl.formatMessage({id: 'my_products.field.remark', defaultMessage: '备注'})}
+                        {intl.formatMessage({id: 'my_products.field.remark', defaultMessage: '产品备注'})}
                     </Text>
                     <TextInput
                         style={styles.input}
@@ -402,29 +466,6 @@ const MyProductFormScreen = () => {
                         testID='my_products.form.remark'
                     />
                 </View>
-
-                <TouchableOpacity
-                    style={[styles.submitButton, (!isValid || submitting) && styles.submitButtonDisabled]}
-                    onPress={handleSubmit}
-                    disabled={!isValid || submitting}
-                    testID='my_products.form.submit'
-                >
-                    <Text style={styles.submitButtonText}>
-                        {submitting ? '...' : intl.formatMessage({id: 'my_products.save', defaultMessage: '保存'})}
-                    </Text>
-                </TouchableOpacity>
-
-                {isEdit && (
-                    <TouchableOpacity
-                        style={styles.deleteButton}
-                        onPress={handleDelete}
-                        testID='my_products.form.delete'
-                    >
-                        <Text style={styles.deleteButtonText}>
-                            {intl.formatMessage({id: 'my_products.delete', defaultMessage: '删除产品'})}
-                        </Text>
-                    </TouchableOpacity>
-                )}
             </ScrollView>
 
         </SafeAreaView>

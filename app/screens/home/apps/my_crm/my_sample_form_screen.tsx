@@ -1,13 +1,15 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 打样单 新增/编辑表单：客户选择 + 品名/数量/样品费/交样日期 + 阶段 + 备注
+// 打样单 新增/编辑表单：客户下拉（工作简报选择部门同款）+ 品名/数量/样品费 + 交样日期（日期选择器）+ 阶段 + 备注；保存在 header 右上角
+import DateTimePicker, {type DateTimePickerEvent} from '@react-native-community/datetimepicker';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
-import React, {useCallback, useLayoutEffect, useMemo, useState} from 'react';
+import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {Alert, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
+import CompassIcon from '@components/compass_icon';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
@@ -37,6 +39,10 @@ const SAMPLE_STATUS_KEYS: Array<{key: CrmSampleStatus; labelId: string; defaultL
     {key: 'rework', labelId: 'my_samples.status_rework', defaultLabel: 'Rework'},
     {key: 'cancelled', labelId: 'my_samples.status_cancelled', defaultLabel: 'Cancelled'},
 ];
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+const toDateStr = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     container: {
@@ -73,6 +79,83 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     rowItem: {
         flex: 1,
     },
+
+    // 下拉选择（工作简报「选择部门」同款）
+    selectBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        borderWidth: 1,
+        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
+        borderRadius: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        gap: 8,
+    },
+    selectText: {
+        flex: 1,
+        ...typography('Body', 100, 'Regular'),
+        color: theme.centerChannelColor,
+    },
+    selectPlaceholder: {
+        flex: 1,
+        ...typography('Body', 100, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.4),
+    },
+    dropdown: {
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
+        borderRadius: 8,
+        marginTop: 4,
+        maxHeight: 200,
+        backgroundColor: theme.centerChannelBg,
+    },
+    dropdownItem: {
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.06),
+    },
+    dropdownItemText: {
+        ...typography('Body', 100, 'Regular'),
+        color: theme.centerChannelColor,
+    },
+    dropdownItemSub: {
+        ...typography('Body', 50, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.48),
+        marginTop: 1,
+    },
+    dropdownItemSelected: {
+        backgroundColor: changeOpacity(theme.buttonBg, 0.08),
+    },
+    dropdownEmpty: {
+        paddingVertical: 16,
+        ...typography('Body', 100, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.48),
+        textAlign: 'center',
+    },
+
+    // 日期行（日期值 + 清除按钮）
+    dateRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    dateRowItem: {
+        flex: 1,
+    },
+    clearBtn: {
+        padding: 6,
+    },
+    datePickerDone: {
+        alignSelf: 'flex-end',
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+    },
+    datePickerDoneText: {
+        color: theme.buttonBg,
+        ...typography('Body', 200, 'SemiBold'),
+    },
     statusRow: {
         flexDirection: 'row',
         flexWrap: 'wrap',
@@ -94,60 +177,16 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     statusChipTextActive: {
         color: theme.buttonBg,
     },
-    submitButton: {
-        backgroundColor: theme.buttonBg,
-        borderRadius: 10,
-        paddingVertical: 14,
-        alignItems: 'center',
-        marginTop: 8,
-    },
-    submitButtonDisabled: {
-        opacity: 0.5,
-    },
-    submitButtonText: {
-        color: theme.buttonColor,
-        ...typography('Body', 200, 'SemiBold'),
-    },
-    pickerOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        justifyContent: 'center',
-        paddingHorizontal: 24,
-    },
-    pickerCard: {
-        backgroundColor: theme.centerChannelBg,
-        borderRadius: 12,
-        padding: 16,
-        maxHeight: '70%',
-    },
-    pickerTitle: {
-        ...typography('Heading', 300, 'SemiBold'),
-        color: theme.centerChannelColor,
-        marginBottom: 12,
-    },
-    pickerSearch: {
-        borderWidth: 1,
-        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
-        borderRadius: 8,
+    headerSaveButton: {
         paddingHorizontal: 12,
-        paddingVertical: 8,
-        color: theme.centerChannelColor,
-        marginBottom: 10,
-        ...typography('Body', 100, 'Regular'),
+        paddingVertical: 6,
     },
-    pickerItem: {
-        paddingVertical: 12,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.08),
-    },
-    pickerItemName: {
+    headerSaveText: {
+        color: theme.buttonBg,
         ...typography('Body', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
     },
-    pickerItemSub: {
-        ...typography('Body', 75, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.56),
-        marginTop: 2,
+    headerSaveTextDisabled: {
+        opacity: 0.5,
     },
 }));
 
@@ -159,29 +198,21 @@ const MySampleFormScreen = () => {
     const navigation = useNavigation<StackNavigationProp<any>>();
     const route = useRoute<RouteProp<Params, 'MyCrmSampleForm'>>();
 
-    const {mode, sample, contactId: presetContactId, contactName: presetContactName} = route.params;
+    const {mode, sample, contactId: presetContactId} = route.params;
     const isEdit = mode === 'edit';
 
     const [contacts, setContacts] = useState<CrmContact[]>([]);
     const [selectedContact, setSelectedContact] = useState<CrmContact | null>(null);
-    const [pickerVisible, setPickerVisible] = useState(false);
-    const [pickerSearch, setPickerSearch] = useState('');
+    const [contactDropdownOpen, setContactDropdownOpen] = useState(false);
 
     const [title, setTitle] = useState(sample?.title || '');
     const [status, setStatus] = useState<CrmSampleStatus>(sample?.status || 'pending');
     const [quantity, setQuantity] = useState(sample?.quantity ? String(sample.quantity) : '');
     const [amount, setAmount] = useState(sample?.amount ? String(sample.amount) : '');
     const [expectedDate, setExpectedDate] = useState(sample?.expected_date || '');
+    const [showDatePicker, setShowDatePicker] = useState(false);
     const [remark, setRemark] = useState(sample?.remark || '');
     const [submitting, setSubmitting] = useState(false);
-
-    useLayoutEffect(() => {
-        navigation.setOptions({
-            title: isEdit ?
-                intl.formatMessage({id: 'my_samples.edit_title', defaultMessage: '编辑打样单'}) :
-                intl.formatMessage({id: 'my_samples.create_title', defaultMessage: '新建打样'}),
-        });
-    }, [navigation, intl, isEdit]);
 
     // 加载客户列表（打样挂在客户上）
     useLayoutEffect(() => {
@@ -235,40 +266,36 @@ const MySampleFormScreen = () => {
         );
     }, [amount, expectedDate, intl, isEdit, isValid, navigation, quantity, remark, sample, selectedContact, serverUrl, status, submitting, title]);
 
-    const keyword = pickerSearch.trim().toLowerCase();
-    const pickerList = useMemo(() => {
-        if (!keyword) {
-            return contacts;
-        }
-        return contacts.filter((c) => {
-            const hay = `${c.name} ${c.contact_name || ''}`.toLowerCase();
-            return hay.includes(keyword);
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            title: isEdit ?
+                intl.formatMessage({id: 'my_samples.edit_title', defaultMessage: '编辑打样单'}) :
+                intl.formatMessage({id: 'my_samples.create_title', defaultMessage: '新建打样'}),
+            headerRight: () => (
+                <TouchableOpacity
+                    onPress={handleSubmit}
+                    disabled={!isValid || submitting}
+                    style={styles.headerSaveButton}
+                    testID='my_samples.form.submit'
+                >
+                    <Text
+                        style={[styles.headerSaveText, (!isValid || submitting) && styles.headerSaveTextDisabled]}
+                    >
+                        {submitting ? '...' : intl.formatMessage({id: 'my_samples.save', defaultMessage: '保存'})}
+                    </Text>
+                </TouchableOpacity>
+            ),
         });
-    }, [contacts, keyword]);
+    }, [navigation, intl, isEdit, handleSubmit, isValid, styles, submitting]);
 
-    const renderPickerItem = useCallback((item: CrmContact) => (
-        <TouchableOpacity
-            style={styles.pickerItem}
-            onPress={() => {
-                setSelectedContact(item);
-                setPickerVisible(false);
-                setPickerSearch('');
-            }}
-        >
-            <Text
-                style={styles.pickerItemName}
-                numberOfLines={1}
-            >
-                {item.name}
-            </Text>
-            <Text
-                style={styles.pickerItemSub}
-                numberOfLines={1}
-            >
-                {item.contact_name || ''}
-            </Text>
-        </TouchableOpacity>
-    ), [styles]);
+    const handleDateChange = useCallback((_: DateTimePickerEvent, selected?: Date) => {
+        if (selected) {
+            setExpectedDate(toDateStr(selected));
+        }
+        if (Platform.OS === 'android') {
+            setShowDatePicker(false);
+        }
+    }, []);
 
     return (
         <SafeAreaView
@@ -279,6 +306,7 @@ const MySampleFormScreen = () => {
                 style={styles.container}
                 contentContainerStyle={styles.content}
                 showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps='handled'
             >
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
@@ -286,19 +314,63 @@ const MySampleFormScreen = () => {
                         <Text style={styles.required}>{' *'}</Text>
                     </Text>
                     <TouchableOpacity
-                        style={styles.input}
-                        onPress={() => setPickerVisible(true)}
+                        style={styles.selectBtn}
+                        onPress={() => setContactDropdownOpen((open) => !open)}
                         testID='my_samples.form.contact'
                     >
                         <Text
-                            style={[styles.input, {borderWidth: 0, paddingVertical: 0}]}
+                            style={selectedContact ? styles.selectText : styles.selectPlaceholder}
                             numberOfLines={1}
                         >
                             {selectedContact ?
                                 selectedContact.name :
-                                (presetContactName || intl.formatMessage({id: 'my_samples.pick_contact', defaultMessage: '选择客户…'}))}
+                                intl.formatMessage({id: 'my_samples.pick_contact', defaultMessage: '选择客户…'})}
                         </Text>
+                        <CompassIcon
+                            name={contactDropdownOpen ? 'menu-up' : 'menu-down'}
+                            size={20}
+                            color={changeOpacity(theme.centerChannelColor, 0.48)}
+                        />
                     </TouchableOpacity>
+                    {contactDropdownOpen && (
+                        <ScrollView
+                            style={styles.dropdown}
+                            nestedScrollEnabled={true}
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps='always'
+                        >
+                            {contacts.length === 0 ? (
+                                <Text style={styles.dropdownEmpty}>
+                                    {intl.formatMessage({id: 'my_samples.pick_empty', defaultMessage: '还没有客户，先去首页「客户管理」添加'})}
+                                </Text>
+                            ) : contacts.map((item) => (
+                                <TouchableOpacity
+                                    key={item.id}
+                                    style={[styles.dropdownItem, selectedContact?.id === item.id && styles.dropdownItemSelected]}
+                                    onPress={() => {
+                                        setSelectedContact(item);
+                                        setContactDropdownOpen(false);
+                                    }}
+                                    testID={`my_samples.form.contact_option.${item.id}`}
+                                >
+                                    <Text
+                                        style={styles.dropdownItemText}
+                                        numberOfLines={1}
+                                    >
+                                        {item.name}
+                                    </Text>
+                                    {Boolean(item.contact_name) && (
+                                        <Text
+                                            style={styles.dropdownItemSub}
+                                            numberOfLines={1}
+                                        >
+                                            {item.contact_name}
+                                        </Text>
+                                    )}
+                                </TouchableOpacity>
+                            ))}
+                        </ScrollView>
+                    )}
                 </View>
 
                 <View style={styles.fieldGroup}>
@@ -350,17 +422,62 @@ const MySampleFormScreen = () => {
 
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
-                        {intl.formatMessage({id: 'my_samples.field.expected_date', defaultMessage: '交样日期（YYYY-MM-DD，可选）'})}
+                        {intl.formatMessage({id: 'my_samples.field.expected_date', defaultMessage: '交样日期'})}
                     </Text>
-                    <TextInput
-                        style={styles.input}
-                        value={expectedDate}
-                        onChangeText={setExpectedDate}
-                        placeholder='2026-12-20'
-                        placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                        maxLength={10}
-                        testID='my_samples.form.expected_date'
-                    />
+                    <View style={styles.dateRow}>
+                        <TouchableOpacity
+                            style={[styles.selectBtn, styles.dateRowItem]}
+                            onPress={() => setShowDatePicker((v) => !v)}
+                            testID='my_samples.form.expected_date'
+                        >
+                            <Text
+                                style={expectedDate ? styles.selectText : styles.selectPlaceholder}
+                                numberOfLines={1}
+                            >
+                                {expectedDate ||
+                                    intl.formatMessage({id: 'my_samples.select_date', defaultMessage: '选择交样日期'})}
+                            </Text>
+                            <CompassIcon
+                                name='calendar-outline'
+                                size={20}
+                                color={changeOpacity(theme.centerChannelColor, 0.56)}
+                            />
+                        </TouchableOpacity>
+                        {Boolean(expectedDate) && (
+                            <TouchableOpacity
+                                style={styles.clearBtn}
+                                onPress={() => setExpectedDate('')}
+                                testID='my_samples.form.expected_date_clear'
+                            >
+                                <CompassIcon
+                                    name='close'
+                                    size={18}
+                                    color={changeOpacity(theme.centerChannelColor, 0.4)}
+                                />
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                    {showDatePicker && (
+                        <View>
+                            <DateTimePicker
+                                value={expectedDate ? new Date(expectedDate) : new Date()}
+                                mode='date'
+                                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                                onChange={handleDateChange}
+                                locale={intl.locale}
+                            />
+                            {Platform.OS === 'ios' && (
+                                <TouchableOpacity
+                                    style={styles.datePickerDone}
+                                    onPress={() => setShowDatePicker(false)}
+                                >
+                                    <Text style={styles.datePickerDoneText}>
+                                        {intl.formatMessage({id: 'common.done', defaultMessage: '完成'})}
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
+                        </View>
+                    )}
                 </View>
 
                 <View style={styles.fieldGroup}>
@@ -396,55 +513,7 @@ const MySampleFormScreen = () => {
                         testID='my_samples.form.remark'
                     />
                 </View>
-
-                <TouchableOpacity
-                    style={[styles.submitButton, (!isValid || submitting) && styles.submitButtonDisabled]}
-                    onPress={handleSubmit}
-                    disabled={!isValid || submitting}
-                    testID='my_samples.form.submit'
-                >
-                    <Text style={styles.submitButtonText}>
-                        {submitting ? '...' : intl.formatMessage({id: 'my_samples.save', defaultMessage: '保存'})}
-                    </Text>
-                </TouchableOpacity>
             </ScrollView>
-
-            {/* 客户选择弹层 */}
-            <Modal
-                visible={pickerVisible}
-                transparent={true}
-                animationType='fade'
-                onRequestClose={() => setPickerVisible(false)}
-            >
-                <View style={styles.pickerOverlay}>
-                    <View style={styles.pickerCard}>
-                        <Text style={styles.pickerTitle}>
-                            {intl.formatMessage({id: 'my_samples.pick_contact_title', defaultMessage: '选择客户'})}
-                        </Text>
-                        <TextInput
-                            style={styles.pickerSearch}
-                            value={pickerSearch}
-                            onChangeText={setPickerSearch}
-                            placeholder={intl.formatMessage({id: 'my_samples.pick_search', defaultMessage: '搜索名称/联系人'})}
-                            placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                            testID='my_samples.picker.search'
-                        />
-                        <ScrollView showsVerticalScrollIndicator={false}>
-                            {pickerList.length === 0 ? (
-                                <Text
-                                    style={[styles.pickerItemSub, {paddingVertical: 16, textAlign: 'center'}]}
-                                >
-                                    {contacts.length === 0 ?
-                                        intl.formatMessage({id: 'my_samples.pick_empty', defaultMessage: '还没有客户，先去首页「客户管理」添加'}) :
-                                        intl.formatMessage({id: 'my_samples.pick_no_match', defaultMessage: '没有匹配的客户'})}
-                                </Text>
-                            ) : (
-                                pickerList.map(renderPickerItem)
-                            )}
-                        </ScrollView>
-                    </View>
-                </View>
-            </Modal>
         </SafeAreaView>
     );
 };

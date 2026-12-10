@@ -5,7 +5,7 @@
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl, type IntlShape} from 'react-intl';
-import {ActivityIndicator, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Alert, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
@@ -15,7 +15,7 @@ import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {fetchCrmSamples, type CrmSample, type CrmSampleStatus} from './api';
+import {deleteCrmSample, fetchCrmSamples, type CrmSample, type CrmSampleStatus} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
 
@@ -158,6 +158,10 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     statusText: {
         ...typography('Body', 50, 'SemiBold'),
     },
+    deleteBtn: {
+        padding: 4,
+        marginLeft: 8,
+    },
 
     // 「label 左、value 右」行（同 ERP 列表卡片）
     cardRow: {
@@ -195,6 +199,9 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         marginTop: 12,
     },
 }));
+
+/** 删除后本地过滤（提到模块级避免 setSamples 内三层嵌套回调） */
+const filterOutById = (samples: CrmSample[], id: string) => samples.filter((s) => s.id !== id);
 
 const MySamplesScreen = () => {
     const intl = useIntl();
@@ -282,8 +289,35 @@ const MySamplesScreen = () => {
     });
 
     const handlePress = useCallback((sample: CrmSample) => {
-        navigation.navigate(Screens.MY_CRM_SAMPLE_DETAIL, {sampleId: sample.id});
+        navigation.navigate(Screens.MY_CRM_SAMPLE_FORM, {mode: 'edit', sample});
     }, [navigation]);
+
+    const performDelete = useCallback(async (sample: CrmSample) => {
+        const result = await deleteCrmSample(serverUrl, sample.id);
+        if (result.ok) {
+            setSamples((prev) => filterOutById(prev, sample.id));
+        } else {
+            Alert.alert(
+                intl.formatMessage({id: 'error', defaultMessage: '错误'}),
+                result.error || intl.formatMessage({id: 'my_samples.delete_failed', defaultMessage: '删除失败'}),
+            );
+        }
+    }, [intl, serverUrl]);
+
+    const handleDelete = useCallback((sample: CrmSample) => {
+        Alert.alert(
+            intl.formatMessage({id: 'my_samples.delete_title', defaultMessage: '删除打样单'}),
+            intl.formatMessage({id: 'my_samples.delete_message', defaultMessage: '确定删除「{title}」？'}, {title: sample.title}),
+            [
+                {text: intl.formatMessage({id: 'mobile.cancel', defaultMessage: '取消'}), style: 'cancel'},
+                {
+                    text: intl.formatMessage({id: 'my_samples.delete', defaultMessage: '删除'}),
+                    style: 'destructive',
+                    onPress: () => performDelete(sample),
+                },
+            ],
+        );
+    }, [intl, performDelete]);
 
     const renderItem = useCallback(({item}: {item: CrmSample}) => {
         const meta = statusMeta(item.status, intl);
@@ -307,6 +341,17 @@ const MySamplesScreen = () => {
                     <View style={[styles.statusBadge, {backgroundColor: badgeBg}]}>
                         <Text style={[styles.statusText, {color: badgeColor}]}>{meta.label}</Text>
                     </View>
+                    <TouchableOpacity
+                        style={styles.deleteBtn}
+                        onPress={() => handleDelete(item)}
+                        testID={`my_samples.sample_delete.${item.id}`}
+                    >
+                        <CompassIcon
+                            name='trash-can-outline'
+                            size={18}
+                            color={theme.errorTextColor}
+                        />
+                    </TouchableOpacity>
                 </View>
                 <TouchableOpacity
                     onPress={() => navigation.navigate(Screens.MY_CRM_CONTACT_DETAIL, {
@@ -353,7 +398,7 @@ const MySamplesScreen = () => {
                 )}
             </TouchableOpacity>
         );
-    }, [styles, theme, handlePress, intl, navigation]);
+    }, [styles, theme, handlePress, handleDelete, intl, navigation]);
 
     if (loading) {
         return (

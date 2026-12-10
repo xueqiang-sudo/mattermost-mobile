@@ -55,11 +55,10 @@ export type CrmOrder = {
 
 export type CrmOrderFormData = {
     contact_id: string;
-    order_no?: string;
     title: string;
     quantity: number;
     unit_price: number;
-    amount: number;
+    uom?: string;
     status: CrmOrderStatus;
     order_date: string;
     remark?: string;
@@ -292,6 +291,7 @@ type SalesOrderDoc = {
     customer_name?: string;
     transaction_date?: string;
     status?: string;
+    mm_order_status?: string;
     total?: number;
     items?: Array<{
         item_name?: string;
@@ -317,53 +317,29 @@ function toCrmOrder(doc: SalesOrderDoc): CrmOrder {
         quantity: first?.qty || 0,
         unit_price: first?.rate || 0,
         amount: doc.total || first?.amount || 0,
-        status: mapSoStatus(doc.status),
+
+        // 两态：mm_order_status 自定义字段（未标注的旧单一律算进行中）
+        status: doc.mm_order_status === 'completed' ? 'completed' : 'in_progress',
         order_date: doc.transaction_date || '',
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
     };
 }
 
-function mapSoStatus(status?: string): CrmOrderStatus {
-    switch (status) {
-        case 'To Deliver':
-        case 'To Bill':
-        case 'To Deliver and Bill':
-            return 'in_progress';
-        case 'Completed':
-            return 'completed';
-        case 'Cancelled':
-            return 'cancelled';
-        default:
-            return 'pending';
-    }
-}
-
-function fromCrmOrderStatus(status: CrmOrderStatus): string {
-    switch (status) {
-        case 'in_progress':
-            return 'To Deliver and Bill';
-        case 'completed':
-            return 'Completed';
-        case 'cancelled':
-            return 'Cancelled';
-        default:
-            return 'Draft';
-    }
-}
-
 function orderBody(teamId: string, formData: CrmOrderFormData) {
+    // status 落在 mm_order_status 自定义字段（ERP status 是只读的，由单据流程重算）；
+    // amount 不传：ERP 侧按 数量×单价 计算
     return {
         team_id: teamId,
         customer: formData.contact_id,
         transaction_date: formData.order_date,
-        status: fromCrmOrderStatus(formData.status),
+        mm_order_status: formData.status,
         items: [{
             item_name: formData.title,
             description: formData.remark || '',
             qty: formData.quantity || 0,
             rate: formData.unit_price || 0,
-            amount: formData.amount || 0,
+            ...(formData.uom?.trim() ? {uom: formData.uom.trim()} : {}),
         }],
     };
 }

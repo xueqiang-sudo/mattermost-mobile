@@ -6,7 +6,7 @@
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl, type IntlShape} from 'react-intl';
-import {ActivityIndicator, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
@@ -16,7 +16,7 @@ import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {fetchCrmContacts, type CrmContact, type CrmContactType} from './api';
+import {deleteCrmContact, fetchCrmContacts, type CrmContact, type CrmContactType} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
 
@@ -58,10 +58,19 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: changeOpacity(theme.centerChannelColor, 0.08),
     },
-    cardName: {
-        ...typography('Heading', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
+    cardRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
         marginBottom: 4,
+    },
+    cardName: {
+        flex: 1,
+        ...typography('Body', 100, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.72),
+    },
+    deleteBtn: {
+        padding: 4,
+        marginLeft: 8,
     },
     cardField: {
         ...typography('Body', 100, 'Regular'),
@@ -94,6 +103,9 @@ const screenTitle = (intl: IntlShape, type: CrmContactType) => {
     }
     return intl.formatMessage({id: 'my_crm.title.customer', defaultMessage: '客户管理'});
 };
+
+/** 删除后本地过滤（提到模块级避免 setContacts 内三层嵌套回调） */
+const filterOutById = (contacts: CrmContact[], id: string) => contacts.filter((c) => c.id !== id);
 
 const MyCrmListScreen = () => {
     const intl = useIntl();
@@ -187,6 +199,33 @@ const MyCrmListScreen = () => {
         navigation.navigate(Screens.MY_CRM_CONTACT_FORM, {mode: 'edit', type, contact});
     }, [navigation, type]);
 
+    const performDelete = useCallback(async (contact: CrmContact) => {
+        const result = await deleteCrmContact(serverUrl, type, contact.id);
+        if (result.ok) {
+            setContacts((prev) => filterOutById(prev, contact.id));
+        } else {
+            Alert.alert(
+                intl.formatMessage({id: 'error', defaultMessage: '错误'}),
+                result.error || intl.formatMessage({id: 'my_crm.delete_failed', defaultMessage: '删除失败'}),
+            );
+        }
+    }, [intl, serverUrl, type]);
+
+    const handleDelete = useCallback((contact: CrmContact) => {
+        Alert.alert(
+            intl.formatMessage({id: 'my_crm.delete_title', defaultMessage: '删除{type}'}, {type: typeLabel(intl, type)}),
+            intl.formatMessage({id: 'my_crm.delete_message', defaultMessage: '确定删除「{name}」？'}, {name: contact.name}),
+            [
+                {text: intl.formatMessage({id: 'mobile.cancel', defaultMessage: '取消'}), style: 'cancel'},
+                {
+                    text: intl.formatMessage({id: 'my_crm.delete', defaultMessage: '删除'}),
+                    style: 'destructive',
+                    onPress: () => performDelete(contact),
+                },
+            ],
+        );
+    }, [intl, performDelete, type]);
+
     const nameLabel = type === 'supplier' ?
         intl.formatMessage({id: 'my_crm.field.supplier_name', defaultMessage: '供应商名称'}) :
         intl.formatMessage({id: 'my_crm.field.name', defaultMessage: '名称'});
@@ -198,12 +237,25 @@ const MyCrmListScreen = () => {
             activeOpacity={0.7}
             testID={`my_crm.contact.${item.id}`}
         >
-            <Text
-                style={styles.cardName}
-                numberOfLines={1}
-            >
-                {nameLabel}：{item.name}
-            </Text>
+            <View style={styles.cardRow}>
+                <Text
+                    style={styles.cardName}
+                    numberOfLines={1}
+                >
+                    {nameLabel}：{item.name}
+                </Text>
+                <TouchableOpacity
+                    style={styles.deleteBtn}
+                    onPress={() => handleDelete(item)}
+                    testID={`my_crm.contact_delete.${item.id}`}
+                >
+                    <CompassIcon
+                        name='trash-can-outline'
+                        size={18}
+                        color={theme.errorTextColor}
+                    />
+                </TouchableOpacity>
+            </View>
             {item.contact_name ? (
                 <Text style={styles.cardField} numberOfLines={1}>
                     {intl.formatMessage({id: 'my_crm.field.contact', defaultMessage: '联系人'})}：{item.contact_name}
@@ -225,7 +277,7 @@ const MyCrmListScreen = () => {
                 </Text>
             ) : null}
         </TouchableOpacity>
-    ), [styles, handlePress, intl, nameLabel]);
+    ), [styles, handlePress, handleDelete, intl, nameLabel, theme]);
 
     if (loading) {
         return (

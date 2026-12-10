@@ -5,7 +5,7 @@
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Alert, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
@@ -15,9 +15,12 @@ import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {fetchCrmProducts, type CrmProduct} from './api';
+import {deleteCrmProduct, fetchCrmProducts, type CrmProduct} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
+
+/** 删除后本地过滤（提到模块级避免 setProducts 内三层嵌套回调） */
+const filterOutById = (products: CrmProduct[], id: string) => products.filter((p) => p.id !== id);
 
 const formatPrice = (price: number) => {
     if (!price) {
@@ -38,25 +41,26 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     filterRow: {
         flexDirection: 'row',
-        paddingHorizontal: 16,
-        marginBottom: 8,
+        flexGrow: 0,
+        paddingHorizontal: 12,
+        paddingTop: 8,
         gap: 8,
     },
     filterChip: {
-        paddingHorizontal: 12,
+        paddingHorizontal: 14,
         paddingVertical: 6,
-        borderRadius: 14,
+        borderRadius: 16,
         backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
     },
     filterChipActive: {
-        backgroundColor: changeOpacity(theme.buttonBg, 0.14),
+        backgroundColor: theme.buttonBg,
     },
     filterChipText: {
         ...typography('Body', 75, 'SemiBold'),
-        color: changeOpacity(theme.centerChannelColor, 0.72),
+        color: changeOpacity(theme.centerChannelColor, 0.64),
     },
     filterChipTextActive: {
-        color: theme.buttonBg,
+        color: theme.buttonColor,
     },
     searchInput: {
         marginHorizontal: 16,
@@ -141,6 +145,12 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 75, 'Regular'),
         color: theme.buttonBg,
         marginLeft: 8,
+    },
+    metaSpacer: {
+        flex: 1,
+    },
+    deleteBtn: {
+        padding: 4,
     },
     emptyContainer: {
         flex: 1,
@@ -255,6 +265,33 @@ const MyProductsScreen = () => {
         navigation.navigate(Screens.MY_CRM_PRODUCT_FORM, {mode: 'edit', product});
     }, [navigation]);
 
+    const performDelete = useCallback(async (product: CrmProduct) => {
+        const result = await deleteCrmProduct(serverUrl, product.id);
+        if (result.ok) {
+            setProducts((prev) => filterOutById(prev, product.id));
+        } else {
+            Alert.alert(
+                intl.formatMessage({id: 'error', defaultMessage: '错误'}),
+                result.error || intl.formatMessage({id: 'my_products.delete_failed', defaultMessage: '删除失败'}),
+            );
+        }
+    }, [intl, serverUrl]);
+
+    const handleDelete = useCallback((product: CrmProduct) => {
+        Alert.alert(
+            intl.formatMessage({id: 'my_products.delete_title', defaultMessage: '删除产品'}),
+            intl.formatMessage({id: 'my_products.delete_message', defaultMessage: '确定删除「{name}」？'}, {name: product.name}),
+            [
+                {text: intl.formatMessage({id: 'mobile.cancel', defaultMessage: '取消'}), style: 'cancel'},
+                {
+                    text: intl.formatMessage({id: 'my_products.delete', defaultMessage: '删除'}),
+                    style: 'destructive',
+                    onPress: () => performDelete(product),
+                },
+            ],
+        );
+    }, [intl, performDelete]);
+
     const renderAttrRow = useCallback((productId: string, attr: {label: string; value: string}) => (
         <View
             key={`${productId}-attr-${attr.label}`}
@@ -305,10 +342,21 @@ const MyProductsScreen = () => {
                 {Boolean(item.price) && (
                     <Text style={styles.priceText}>{'¥'}{formatPrice(item.price)}{item.uom ? ` / ${item.uom}` : null}</Text>
                 )}
-
+                <View style={styles.metaSpacer}/>
+                <TouchableOpacity
+                    style={styles.deleteBtn}
+                    onPress={() => handleDelete(item)}
+                    testID={`my_products.product_delete.${item.id}`}
+                >
+                    <CompassIcon
+                        name='trash-can-outline'
+                        size={18}
+                        color={theme.errorTextColor}
+                    />
+                </TouchableOpacity>
             </View>
         </TouchableOpacity>
-    ), [styles, handlePress, renderAttrRow]);
+    ), [styles, handlePress, handleDelete, renderAttrRow, theme]);
 
     if (loading) {
         return (

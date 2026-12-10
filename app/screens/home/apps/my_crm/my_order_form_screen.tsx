@@ -1,13 +1,14 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 订单 新增/编辑表单：联系人选择 + 品名/数量/单价（金额自动算）+ 状态 + 日期 + 备注
+// 订单 新增/编辑表单：联系人选择 + 品名（可输入/下拉选历史订单品名）/数量/单价 + 备注（日期默认今天不显示；金额/状态由 ERP 侧管理）
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
-import React, {useCallback, useLayoutEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
+import CompassIcon from '@components/compass_icon';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
@@ -17,6 +18,7 @@ import {
     createCrmOrder,
     deleteCrmOrder,
     fetchCrmContacts,
+    fetchCrmOrders,
     updateCrmOrder,
     type CrmContact,
     type CrmOrder,
@@ -31,24 +33,16 @@ type Params = {
         order?: CrmOrder;
         contactId?: string;
         contactName?: string;
-
-        /** 打样转订单时带入的品名/备注 */
-        presetTitle?: string;
-        presetRemark?: string;
     };
 };
-
-const ORDER_STATUS_KEYS: Array<{key: CrmOrderStatus; labelId: string; defaultLabel: string; color: string}> = [
-    {key: 'pending', labelId: 'my_orders.status_pending', defaultLabel: 'Pending', color: '#F59E0B'},
-    {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: 'In Progress', color: '#2196F3'},
-    {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: 'Completed', color: '#4CAF50'},
-    {key: 'cancelled', labelId: 'my_orders.status_cancelled', defaultLabel: 'Cancelled', color: '#9E9E9E'},
-];
 
 const todayStr = () => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+
+/** 历史订单品名聚合（提到模块级避免 useEffect 内三层嵌套回调） */
+const uniqueTitles = (orders: CrmOrder[]) => Array.from(new Set(orders.map((o) => o.title).filter(Boolean)));
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     container: {
@@ -78,6 +72,43 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         color: theme.centerChannelColor,
         ...typography('Body', 200, 'Regular'),
     },
+
+    // 品名可输入 + 下拉选历史（产品表单类别下拉同款）
+    titleWrap: {
+        position: 'relative',
+    },
+    inputWithTrailing: {
+        paddingRight: 36,
+    },
+    chevron: {
+        position: 'absolute',
+        right: 4,
+        top: 0,
+        bottom: 0,
+        justifyContent: 'center',
+        paddingHorizontal: 8,
+    },
+    dropdown: {
+        position: 'absolute',
+        top: 46,
+        left: 0,
+        right: 0,
+        backgroundColor: theme.centerChannelBg,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
+        maxHeight: 240,
+        zIndex: 10,
+        elevation: 4,
+    },
+    dropdownItem: {
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+    },
+    dropdownItemText: {
+        ...typography('Body', 100, 'Regular'),
+        color: theme.centerChannelColor,
+    },
     row: {
         flexDirection: 'row',
         gap: 12,
@@ -85,6 +116,8 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     rowItem: {
         flex: 1,
     },
+
+    // 状态两态胶囊（进行中/完成）
     statusRow: {
         flexDirection: 'row',
         gap: 8,
@@ -105,13 +138,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     statusChipTextActive: {
         color: theme.buttonBg,
     },
-    submitButton: {
-        backgroundColor: theme.buttonBg,
-        borderRadius: 10,
-        paddingVertical: 14,
-        alignItems: 'center',
-        marginTop: 8,
-    },
     deleteButton: {
         borderRadius: 10,
         paddingVertical: 14,
@@ -120,16 +146,20 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         borderWidth: 1,
         borderColor: changeOpacity(theme.errorTextColor, 0.4),
     },
-    submitButtonDisabled: {
-        opacity: 0.5,
-    },
-    submitButtonText: {
-        color: theme.buttonColor,
-        ...typography('Body', 200, 'SemiBold'),
-    },
     deleteButtonText: {
         color: theme.errorTextColor,
         ...typography('Body', 200, 'SemiBold'),
+    },
+    headerSaveButton: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+    },
+    headerSaveText: {
+        color: theme.buttonBg,
+        ...typography('Body', 200, 'SemiBold'),
+    },
+    headerSaveTextDisabled: {
+        opacity: 0.5,
     },
 
     // 联系人选择弹层
@@ -184,7 +214,7 @@ const MyOrderFormScreen = () => {
     const navigation = useNavigation<StackNavigationProp<any>>();
     const route = useRoute<RouteProp<Params, 'MyCrmOrderForm'>>();
 
-    const {mode, order, contactId: presetContactId, contactName: presetContactName, presetTitle, presetRemark} = route.params;
+    const {mode, order, contactId: presetContactId, contactName: presetContactName} = route.params;
     const isEdit = mode === 'edit';
 
     const [contacts, setContacts] = useState<CrmContact[]>([]);
@@ -192,24 +222,37 @@ const MyOrderFormScreen = () => {
     const [pickerVisible, setPickerVisible] = useState(false);
     const [pickerSearch, setPickerSearch] = useState('');
 
-    const [orderNo, setOrderNo] = useState(order?.order_no || '');
-    const [title, setTitle] = useState(order?.title || presetTitle || '');
+    const [title, setTitle] = useState(order?.title || '');
     const [quantity, setQuantity] = useState(order?.quantity ? String(order.quantity) : '');
     const [unitPrice, setUnitPrice] = useState(order?.unit_price ? String(order.unit_price) : '');
-    const [amount, setAmount] = useState(order?.amount ? String(order.amount) : '');
-    const [amountEdited, setAmountEdited] = useState(Boolean(order?.amount));
-    const [status, setStatus] = useState<CrmOrderStatus>(order?.status || 'pending');
-    const [orderDate, setOrderDate] = useState(order?.order_date || todayStr());
-    const [remark, setRemark] = useState(order?.remark || presetRemark || '');
+    const [uom, setUom] = useState('');
+
+    // 状态两态：新建默认进行中；编辑按原单（completed 之外一律按进行中展示）
+    const [status, setStatus] = useState<CrmOrderStatus>(order?.status === 'completed' ? 'completed' : 'in_progress');
+
+    // 品名候选：历史订单里用过的品名（聚合去重）
+    const [titleOptions, setTitleOptions] = useState<string[]>([]);
+    const [titleListOpen, setTitleListOpen] = useState(false);
+
+    // 下单日期不展示输入：新建默认今天，编辑保留原日期（ERP transaction_date）
+    const orderDate = order?.order_date || todayStr();
+    const [remark, setRemark] = useState(order?.remark || '');
     const [submitting, setSubmitting] = useState(false);
 
-    useLayoutEffect(() => {
-        navigation.setOptions({
-            title: isEdit ?
-                intl.formatMessage({id: 'my_orders.edit_title', defaultMessage: '编辑订单'}) :
-                intl.formatMessage({id: 'my_orders.create_title', defaultMessage: '新建订单'}),
+    // 加载历史订单品名（下拉候选；加载失败不影响手输）
+    useEffect(() => {
+        let mounted = true;
+        fetchCrmOrders(serverUrl).then((list) => {
+            if (mounted) {
+                setTitleOptions(uniqueTitles(list));
+            }
+        }).catch(() => {
+            // ignore
         });
-    }, [navigation, intl, isEdit]);
+        return () => {
+            mounted = false;
+        };
+    }, [serverUrl]);
 
     // 加载联系人列表（选择器数据源）；编辑/带入联系人时定位
     useLayoutEffect(() => {
@@ -229,20 +272,16 @@ const MyOrderFormScreen = () => {
         load();
     }, [serverUrl, order, presetContactId]);
 
-    // 数量×单价 → 金额自动计算（用户手改过金额则不覆盖）
-    const computedAmount = useMemo(() => {
-        if (amountEdited) {
-            return amount;
-        }
-        const q = parseFloat(quantity);
-        const p = parseFloat(unitPrice);
-        if (!Number.isFinite(q) || !Number.isFinite(p) || q <= 0 || p <= 0) {
-            return '';
-        }
-        return String(Math.round(q * p * 100) / 100);
-    }, [amount, amountEdited, quantity, unitPrice]);
-
     const isValid = Boolean(selectedContact) && title.trim().length > 0;
+
+    // 输入过滤候选（空输入显示全部；排除与当前输入完全一致的项）
+    const titleSuggestions = titleOptions.filter((t) => {
+        if (t === title.trim()) {
+            return false;
+        }
+        const kw = title.trim().toLowerCase();
+        return !kw || t.toLowerCase().includes(kw);
+    });
 
     const handleSubmit = useCallback(async () => {
         if (!isValid || submitting || !selectedContact) {
@@ -251,13 +290,12 @@ const MyOrderFormScreen = () => {
         setSubmitting(true);
         const formData = {
             contact_id: selectedContact.id,
-            order_no: orderNo.trim(),
             title: title.trim(),
             quantity: parseFloat(quantity) || 0,
             unit_price: parseFloat(unitPrice) || 0,
-            amount: parseFloat(computedAmount) || 0,
+            uom: uom.trim(),
             status,
-            order_date: orderDate.trim() || todayStr(),
+            order_date: orderDate,
             remark: remark.trim(),
         };
         const result = isEdit && order ?
@@ -272,7 +310,29 @@ const MyOrderFormScreen = () => {
             intl.formatMessage({id: 'error', defaultMessage: '错误'}),
             result.error || intl.formatMessage({id: 'my_orders.save_failed', defaultMessage: '保存失败'}),
         );
-    }, [computedAmount, intl, isEdit, isValid, navigation, order, orderDate, orderNo, quantity, remark, selectedContact, serverUrl, status, submitting, title, unitPrice]);
+    }, [intl, isEdit, isValid, navigation, order, orderDate, quantity, remark, selectedContact, serverUrl, status, submitting, title, uom, unitPrice]);
+
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            title: isEdit ?
+                intl.formatMessage({id: 'my_orders.edit_title', defaultMessage: '编辑订单'}) :
+                intl.formatMessage({id: 'my_orders.create_title', defaultMessage: '新建订单'}),
+            headerRight: () => (
+                <TouchableOpacity
+                    onPress={handleSubmit}
+                    disabled={!isValid || submitting}
+                    style={styles.headerSaveButton}
+                    testID='my_orders.form.submit'
+                >
+                    <Text
+                        style={[styles.headerSaveText, (!isValid || submitting) && styles.headerSaveTextDisabled]}
+                    >
+                        {submitting ? '...' : intl.formatMessage({id: 'my_orders.save', defaultMessage: '保存'})}
+                    </Text>
+                </TouchableOpacity>
+            ),
+        });
+    }, [navigation, intl, isEdit, handleSubmit, isValid, styles, submitting]);
 
     const handleDelete = useCallback(() => {
         if (!order) {
@@ -341,6 +401,7 @@ const MyOrderFormScreen = () => {
                 style={styles.container}
                 contentContainerStyle={styles.content}
                 showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps='handled'
             >
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
@@ -363,51 +424,66 @@ const MyOrderFormScreen = () => {
                     </TouchableOpacity>
                 </View>
 
-                <View style={styles.row}>
-                    <View style={[styles.fieldGroup, styles.rowItem]}>
-                        <Text style={styles.label}>
-                            {intl.formatMessage({id: 'my_orders.field.order_no', defaultMessage: '订单号'})}
-                        </Text>
-                        <TextInput
-                            style={styles.input}
-                            value={orderNo}
-                            onChangeText={setOrderNo}
-                            placeholder={intl.formatMessage({id: 'my_orders.order_no_placeholder', defaultMessage: '可选'})}
-                            placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                            maxLength={50}
-                            testID='my_orders.form.order_no'
-                        />
-                    </View>
-                    <View style={[styles.fieldGroup, styles.rowItem]}>
-                        <Text style={styles.label}>
-                            {intl.formatMessage({id: 'my_orders.field.date', defaultMessage: '日期'})}
-                        </Text>
-                        <TextInput
-                            style={styles.input}
-                            value={orderDate}
-                            onChangeText={setOrderDate}
-                            placeholder='YYYY-MM-DD'
-                            placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                            maxLength={10}
-                            testID='my_orders.form.date'
-                        />
-                    </View>
-                </View>
-
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
-                        {intl.formatMessage({id: 'my_orders.field.title', defaultMessage: '品名/内容'})}
+                        {intl.formatMessage({id: 'my_orders.field.title', defaultMessage: '产品名称（对应产品管理，没有则自动新建）'})}
                         <Text style={styles.required}>{' *'}</Text>
                     </Text>
-                    <TextInput
-                        style={styles.input}
-                        value={title}
-                        onChangeText={setTitle}
-                        placeholder={intl.formatMessage({id: 'my_orders.title_placeholder', defaultMessage: '如：POY 75D/36F 一批'})}
-                        placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                        maxLength={200}
-                        testID='my_orders.form.title'
-                    />
+                    <View style={styles.titleWrap}>
+                        <TextInput
+                            style={[styles.input, styles.inputWithTrailing]}
+                            value={title}
+                            onChangeText={(t: string) => {
+                                setTitle(t);
+                                setTitleListOpen(true);
+                            }}
+                            onFocus={() => setTitleListOpen(true)}
+                            onBlur={() => setTimeout(() => setTitleListOpen(false), 150)}
+                            placeholder={intl.formatMessage({id: 'my_orders.title_placeholder', defaultMessage: '可输入或下拉选择历史品名'})}
+                            placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
+                            maxLength={200}
+                            testID='my_orders.form.title'
+                        />
+                        <TouchableOpacity
+                            style={styles.chevron}
+                            onPress={() => setTitleListOpen((open) => !open)}
+                            testID='my_orders.form.title_toggle'
+                        >
+                            <CompassIcon
+                                name='chevron-down'
+                                size={20}
+                                color={changeOpacity(theme.centerChannelColor, 0.4)}
+                            />
+                        </TouchableOpacity>
+                        {titleListOpen && titleSuggestions.length > 0 && (
+                            <View style={styles.dropdown}>
+                                <ScrollView
+                                    nestedScrollEnabled={true}
+                                    showsVerticalScrollIndicator={false}
+                                    keyboardShouldPersistTaps='always'
+                                >
+                                    {titleSuggestions.slice(0, 8).map((t) => (
+                                        <TouchableOpacity
+                                            key={t}
+                                            style={styles.dropdownItem}
+                                            onPress={() => {
+                                                setTitle(t);
+                                                setTitleListOpen(false);
+                                            }}
+                                            testID={`my_orders.form.title_option.${t}`}
+                                        >
+                                            <Text
+                                                style={styles.dropdownItemText}
+                                                numberOfLines={1}
+                                            >
+                                                {t}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </ScrollView>
+                            </View>
+                        )}
+                    </View>
                 </View>
 
                 <View style={styles.row}>
@@ -443,19 +519,16 @@ const MyOrderFormScreen = () => {
 
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
-                        {intl.formatMessage({id: 'my_orders.field.amount', defaultMessage: '金额（数量×单价自动算，可改）'})}
+                        {intl.formatMessage({id: 'my_orders.field.uom', defaultMessage: '单位'})}
                     </Text>
                     <TextInput
                         style={styles.input}
-                        value={computedAmount}
-                        onChangeText={(v: string) => {
-                            setAmountEdited(true);
-                            setAmount(v);
-                        }}
-                        keyboardType='decimal-pad'
-                        placeholder='0'
+                        value={uom}
+                        onChangeText={setUom}
+                        placeholder={intl.formatMessage({id: 'my_orders.uom_placeholder', defaultMessage: '吨 / kg / 米 / 码…（不填默认 Nos）'})}
                         placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                        testID='my_orders.form.amount'
+                        maxLength={20}
+                        testID='my_orders.form.uom'
                     />
                 </View>
 
@@ -464,7 +537,10 @@ const MyOrderFormScreen = () => {
                         {intl.formatMessage({id: 'my_orders.field.status', defaultMessage: '状态'})}
                     </Text>
                     <View style={styles.statusRow}>
-                        {ORDER_STATUS_KEYS.map((s) => (
+                        {([
+                            {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: '进行中'},
+                            {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: '已完成'},
+                        ] as const).map((s) => (
                             <TouchableOpacity
                                 key={s.key}
                                 style={[styles.statusChip, status === s.key && styles.statusChipActive]}
@@ -492,17 +568,6 @@ const MyOrderFormScreen = () => {
                         testID='my_orders.form.remark'
                     />
                 </View>
-
-                <TouchableOpacity
-                    style={[styles.submitButton, (!isValid || submitting) && styles.submitButtonDisabled]}
-                    onPress={handleSubmit}
-                    disabled={!isValid || submitting}
-                    testID='my_orders.form.submit'
-                >
-                    <Text style={styles.submitButtonText}>
-                        {submitting ? '...' : intl.formatMessage({id: 'my_orders.save', defaultMessage: '保存'})}
-                    </Text>
-                </TouchableOpacity>
 
                 {isEdit && (
                     <TouchableOpacity
