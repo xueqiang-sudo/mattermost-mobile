@@ -110,7 +110,7 @@ const COMMON_CARDS: CommonCard[] = [
         icon: 'robot-happy',
         labelId: 'home.grid.ai',
         defaultLabel: 'AI助手',
-        rnn: {name: Screens.WORKSPACE_BOT_CHAT, title: 'AI助手', passProps: {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true}, options: BOT_CHAT_TOPBAR_HIDDEN},
+        rnn: {name: Screens.WORKSPACE_BOT_CHAT, title: 'AI助手', passProps: {botUsername: 'huaxian_bot', title: 'AI助手'}, options: BOT_CHAT_TOPBAR_HIDDEN},
     },
 
     // 智能笔记：RNN 推送笔记聊天页（隐藏 RNN topBar，用页面自带 header：

@@ -118,25 +118,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         color: theme.errorTextColor,
         ...typography('Body', 75, 'SemiBold'),
     },
-    emptyContainer: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingTop: 80,
-    },
-    emptyIcon: {
-        marginBottom: 16,
-    },
-
-    // 空态大号机器人：本身可点击直接进 AI 助手（扩大触摸区）
-    emptyIconTouch: {
-        padding: 8,
-    },
-    emptyText: {
-        color: changeOpacity(theme.centerChannelColor, 0.48),
-        ...typography('Body', 200, 'Regular'),
-        textAlign: 'center',
-    },
     errorContainer: {
         flex: 1,
         alignItems: 'center',
@@ -181,19 +162,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 75, 'Regular'),
         lineHeight: 18,
     },
-    aiButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: theme.buttonBg,
-        borderRadius: 8,
-        paddingHorizontal: 20,
-        paddingVertical: 12,
-        gap: 8,
-    },
-    aiButtonText: {
-        color: theme.buttonColor,
-        ...typography('Body', 100, 'SemiBold'),
-    },
 }));
 
 const SchedulesScreen = () => {
@@ -211,11 +179,11 @@ const SchedulesScreen = () => {
                     onPress={handleAIAssistant}
                     style={styles.headerButton}
                 >
-                    <CompassIcon name='robot-happy' size={24} color={theme.sidebarText}/>
+                    <CompassIcon name='robot-happy' size={24} color={theme.buttonBg}/>
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, intl, handleAIAssistant, styles.headerButton, theme.sidebarText]);
+    }, [navigation, intl, handleAIAssistant, styles.headerButton, theme.buttonBg]);
 
     const [schedules, setSchedules] = useState<Schedule[]>([]);
     const [loading, setLoading] = useState(true);
@@ -284,12 +252,12 @@ const SchedulesScreen = () => {
         );
     }, [serverUrl, intl]);
 
-    /** 右上角机器人：打开 AI 助手（huaxian_bot）并预选「日程」技能（与产品/打样/订单等列表页同款） */
+    /** 右上角机器人：打开 AI 助手（huaxian_bot）——日程提醒由 OpenSquilla 按语义自动识别 */
     const handleAIAssistant = useCallback(() => {
         goToScreen(
             Screens.WORKSPACE_BOT_CHAT,
             'AI助手',
-            {botUsername: 'huaxian_bot', title: 'AI助手', showCollabMenu: true, initialSkill: 'schedule'},
+            {botUsername: 'huaxian_bot', title: 'AI助手'},
             {topBar: {visible: false}},
         );
     }, []);
@@ -371,35 +339,8 @@ const SchedulesScreen = () => {
                     </Text>
                 </TouchableOpacity>
 
-                {schedules.length === 0 ? (
-                    <View style={styles.emptyContainer}>
-                        <TouchableOpacity
-                            style={styles.emptyIconTouch}
-                            onPress={handleAIAssistant}
-                            activeOpacity={0.7}
-                            testID='schedules.empty_robot'
-                        >
-                            <CompassIcon
-                                name='robot-happy'
-                                size={64}
-                                color={theme.buttonBg}
-                                style={styles.emptyIcon}
-                            />
-                        </TouchableOpacity>
-                        <Text style={styles.emptyText}>
-                            {intl.formatMessage({id: 'schedules.empty', defaultMessage: '暂无日程，请点击右上角机器人添加日程'})}
-                        </Text>
-                        <TouchableOpacity
-                            style={styles.aiButton}
-                            onPress={handleAIAssistant}
-                        >
-                            <CompassIcon name='robot-happy' size={20} color={theme.buttonColor}/>
-                            <Text style={styles.aiButtonText}>
-                                {intl.formatMessage({id: 'schedules.chat_with_ai', defaultMessage: '与 AI 助手聊天'})}
-                            </Text>
-                        </TouchableOpacity>
-                    </View>
-                ) : (
+                {/* 空态不再显示机器人引导：header 下的提示卡已说明用法 */}
+                {schedules.length === 0 ? null : (
                     schedules.map((schedule) => {
                         const statusStyle = getStatusStyle(schedule.status, schedule.enabled);
                         // 标题去掉 @用户名 前缀后再判断：纯手机号或与 message 重复时不显示

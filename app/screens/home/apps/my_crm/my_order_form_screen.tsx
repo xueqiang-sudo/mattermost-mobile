@@ -17,7 +17,6 @@ import {typography} from '@utils/typography';
 
 import {
     createCrmOrder,
-    deleteCrmOrder,
     fetchCrmContacts,
     fetchCrmProducts,
     updateCrmOrder,
@@ -121,18 +120,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     statusChipTextActive: {
         color: theme.buttonBg,
     },
-    deleteButton: {
-        borderRadius: 10,
-        paddingVertical: 14,
-        alignItems: 'center',
-        marginTop: 12,
-        borderWidth: 1,
-        borderColor: changeOpacity(theme.errorTextColor, 0.4),
-    },
-    deleteButtonText: {
-        color: theme.errorTextColor,
-        ...typography('Body', 200, 'SemiBold'),
-    },
     headerSaveButton: {
         paddingHorizontal: 12,
         paddingVertical: 6,
@@ -216,16 +203,18 @@ const MyOrderFormScreen = () => {
 
     const [quantity, setQuantity] = useState(order?.quantity ? String(order.quantity) : '');
     const [unitPrice, setUnitPrice] = useState(order?.unit_price ? String(order.unit_price) : '');
-    const [uom, setUom] = useState('');
+    const [uom, setUom] = useState(order?.uom || '');
 
-    // 状态两态：新建默认进行中；编辑按原单（completed 之外一律按进行中展示，兼容旧 pending 数据）
-    const [status, setStatus] = useState<CrmOrderStatus>(order?.status === 'completed' ? 'completed' : 'in_progress');
+    // 状态三态：新建默认进行中；编辑按原单（completed/cancelled 之外一律按进行中，兼容旧 pending 数据）
+    const [status, setStatus] = useState<CrmOrderStatus>(
+        order?.status === 'completed' || order?.status === 'cancelled' ? order.status : 'in_progress',
+    );
 
     // 下单日期不展示输入：新建默认今天，编辑保留原日期（ERP transaction_date）
     const orderDate = order?.order_date || todayStr();
 
-    // 出货日期（ERPNext SO 必填）：默认=下单日期，可用日期选择器改
-    const [deliveryDate, setDeliveryDate] = useState(orderDate);
+    // 出货日期（ERPNext SO 必填）：编辑回显原单，新建默认=下单日期
+    const [deliveryDate, setDeliveryDate] = useState(order?.delivery_date || orderDate);
     const [showDatePicker, setShowDatePicker] = useState(false);
 
     const [remark, setRemark] = useState(order?.remark || '');
@@ -326,34 +315,6 @@ const MyOrderFormScreen = () => {
             ),
         });
     }, [navigation, intl, isEdit, handleSubmit, isValid, styles, submitting]);
-
-    const handleDelete = useCallback(() => {
-        if (!order) {
-            return;
-        }
-        Alert.alert(
-            intl.formatMessage({id: 'my_orders.delete_title', defaultMessage: '删除订单'}),
-            intl.formatMessage({id: 'my_orders.delete_message', defaultMessage: '确定删除「{title}」？'}, {title: order.title}),
-            [
-                {text: intl.formatMessage({id: 'mobile.cancel', defaultMessage: '取消'}), style: 'cancel'},
-                {
-                    text: intl.formatMessage({id: 'my_orders.delete', defaultMessage: '删除'}),
-                    style: 'destructive',
-                    onPress: async () => {
-                        const result = await deleteCrmOrder(serverUrl, order.id);
-                        if (result.ok) {
-                            navigation.goBack();
-                        } else {
-                            Alert.alert(
-                                intl.formatMessage({id: 'error', defaultMessage: '错误'}),
-                                result.error || intl.formatMessage({id: 'my_orders.delete_failed', defaultMessage: '删除失败'}),
-                            );
-                        }
-                    },
-                },
-            ],
-        );
-    }, [intl, navigation, order, serverUrl]);
 
     return (
         <SafeAreaView
@@ -596,6 +557,7 @@ const MyOrderFormScreen = () => {
                             {([
                                 {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: '进行中'},
                                 {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: '已完成'},
+                                {key: 'cancelled', labelId: 'my_orders.status_cancelled', defaultLabel: '已取消'},
                             ] as const).map((s) => (
                                 <TouchableOpacity
                                     key={s.key}
@@ -625,18 +587,6 @@ const MyOrderFormScreen = () => {
                         testID='my_orders.form.remark'
                     />
                 </View>
-
-                {isEdit && (
-                    <TouchableOpacity
-                        style={styles.deleteButton}
-                        onPress={handleDelete}
-                        testID='my_orders.form.delete'
-                    >
-                        <Text style={styles.deleteButtonText}>
-                            {intl.formatMessage({id: 'my_orders.delete', defaultMessage: '删除订单'})}
-                        </Text>
-                    </TouchableOpacity>
-                )}
             </ScrollView>
         </SafeAreaView>
     );

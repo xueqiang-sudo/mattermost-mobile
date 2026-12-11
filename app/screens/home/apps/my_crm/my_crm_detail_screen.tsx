@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 客户/供应商详情：档案 + 拨号 + 跟进记录 + 编辑/删除
+// 客户/供应商详情：档案 + 编辑/删除
 
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
@@ -9,10 +9,8 @@ import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
     Alert,
-    Linking,
     ScrollView,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
 } from 'react-native';
@@ -30,7 +28,6 @@ import {
     fetchCrmContacts,
     type CrmContact,
     type CrmContactType,
-    type CrmNote,
 } from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -77,58 +74,19 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         color: theme.centerChannelColor,
         flex: 1,
     },
-    callBtn: {
+    backBtn: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
         marginTop: 12,
-        marginBottom: 24,
         paddingVertical: 12,
         borderRadius: 10,
         backgroundColor: changeOpacity(theme.buttonBg, 0.1),
     },
-    callBtnText: {
+    backBtnText: {
         ...typography('Body', 100, 'SemiBold'),
         color: theme.buttonBg,
-    },
-    sectionTitle: {
-        ...typography('Heading', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
-        marginBottom: 12,
-    },
-    noteInputRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        borderWidth: 1,
-        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
-        borderRadius: 8,
-        paddingHorizontal: 10,
-        marginBottom: 12,
-    },
-    noteInput: {
-        flex: 1,
-        paddingVertical: 10,
-        color: theme.centerChannelColor,
-        ...typography('Body', 100, 'Regular'),
-    },
-    noteSendBtn: {
-        padding: 8,
-    },
-    noteItem: {
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.04),
-        borderRadius: 8,
-        padding: 12,
-        marginBottom: 8,
-    },
-    noteText: {
-        ...typography('Body', 100, 'Regular'),
-        color: theme.centerChannelColor,
-    },
-    noteTime: {
-        ...typography('Body', 50, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.48),
-        marginTop: 4,
     },
     notesEmpty: {
         ...typography('Body', 75, 'Regular'),
@@ -136,18 +94,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         paddingVertical: 12,
     },
 }));
-
-/** 跟进记录时间：今天显示时分，更早显示月-日 */
-function formatNoteTime(ts: number): string {
-    const d = new Date(ts);
-    const now = new Date();
-    const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    if (sameDay) {
-        return hm;
-    }
-    return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${hm}`;
-}
 
 const MyCrmContactDetailScreen = () => {
     const intl = useIntl();
@@ -160,9 +106,7 @@ const MyCrmContactDetailScreen = () => {
     const {contactId, type} = route.params;
 
     const [contact, setContact] = useState<CrmContact | null>(null);
-    const [notes, setNotes] = useState<CrmNote[]>([]);
     const [loading, setLoading] = useState(true);
-    const [noteText, setNoteText] = useState('');
 
     useLayoutEffect(() => {
         navigation.setOptions({title: contact?.name || ''});
@@ -176,10 +120,8 @@ const MyCrmContactDetailScreen = () => {
                     // 个人数据量级小：拉全量后按 id 定位
                     const all = await fetchCrmContacts(serverUrl);
                     const found = all.find((c) => c.id === contactId) || null;
-                    const noteList: CrmNote[] = [];
                     if (mounted) {
                         setContact(found);
-                        setNotes(noteList);
                     }
                 } catch {
                     if (mounted) {
@@ -251,19 +193,6 @@ const MyCrmContactDetailScreen = () => {
         );
     }, [contact, contactId, intl, navigation, serverUrl, type]);
 
-    const handleCall = useCallback(() => {
-        if (contact?.phone) {
-            Linking.openURL(`tel:${contact.phone}`).catch(() => {
-                // 拨号失败（无电话功能设备等）忽略
-            });
-        }
-    }, [contact?.phone]);
-
-    const handleAddNote = useCallback(() => {
-        // 一期不做跟进记录
-        Alert.alert(intl.formatMessage({id: 'my_crm.notes_coming', defaultMessage: '跟进记录即将上线'}));
-    }, [intl]);
-
     if (loading) {
         return (
             <SafeAreaView
@@ -295,10 +224,10 @@ const MyCrmContactDetailScreen = () => {
                         {intl.formatMessage({id: 'my_crm.not_found', defaultMessage: '记录不存在或已被删除'})}
                     </Text>
                     <TouchableOpacity
-                        style={styles.callBtn}
+                        style={styles.backBtn}
                         onPress={() => navigation.goBack()}
                     >
-                        <Text style={styles.callBtnText}>
+                        <Text style={styles.backBtnText}>
                             {intl.formatMessage({id: 'my_crm.back', defaultMessage: '返回'})}
                         </Text>
                     </TouchableOpacity>
@@ -363,66 +292,6 @@ const MyCrmContactDetailScreen = () => {
                         </Text>
                         <Text style={styles.fieldValue}>{contact.remark}</Text>
                     </View>
-                )}
-
-                {Boolean(contact.phone) && (
-                    <TouchableOpacity
-                        style={styles.callBtn}
-                        onPress={handleCall}
-                        testID='my_crm.call_button'
-                    >
-                        <CompassIcon
-                            name='phone-outline'
-                            size={20}
-                            color={theme.buttonBg}
-                        />
-                        <Text style={styles.callBtnText}>
-                            {intl.formatMessage({id: 'my_crm.call', defaultMessage: '拨打电话'})}
-                        </Text>
-                    </TouchableOpacity>
-                )}
-
-                <Text style={styles.sectionTitle}>
-                    {intl.formatMessage({id: 'my_crm.notes', defaultMessage: '跟进记录'})}
-                </Text>
-                <View style={styles.noteInputRow}>
-                    <TextInput
-                        style={styles.noteInput}
-                        value={noteText}
-                        onChangeText={setNoteText}
-                        placeholder={intl.formatMessage({id: 'my_crm.note_placeholder', defaultMessage: '记一条跟进（如：报了价格）'})}
-                        placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                        testID='my_crm.note_input'
-                    />
-                    <TouchableOpacity
-                        style={styles.noteSendBtn}
-                        onPress={handleAddNote}
-                        disabled={!noteText.trim()}
-                        testID='my_crm.note_send'
-                    >
-                        <CompassIcon
-                            name='send-outline'
-                            size={22}
-                            color={noteText.trim() ? theme.buttonBg : changeOpacity(theme.centerChannelColor, 0.3)}
-                        />
-                    </TouchableOpacity>
-                </View>
-
-                {notes.length === 0 ? (
-                    <Text style={styles.notesEmpty}>
-                        {intl.formatMessage({id: 'my_crm.notes_empty', defaultMessage: '暂无跟进记录'})}
-                    </Text>
-                ) : (
-                    notes.map((note) => (
-                        <View
-                            key={note.id}
-                            style={styles.noteItem}
-                            testID={`my_crm.note.${note.id}`}
-                        >
-                            <Text style={styles.noteText}>{note.text}</Text>
-                            <Text style={styles.noteTime}>{formatNoteTime(note.created_at)}</Text>
-                        </View>
-                    ))
                 )}
             </ScrollView>
         </SafeAreaView>

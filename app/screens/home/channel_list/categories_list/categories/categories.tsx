@@ -93,7 +93,7 @@ const Categories = ({
             goToScreen(
                 Screens.WORKSPACE_BOT_CHAT,
                 title,
-                {botUsername, title, showCollabMenu: true},
+                {botUsername, title},
                 {topBar: {visible: false}},
             );
             return;

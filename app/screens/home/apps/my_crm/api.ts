@@ -48,6 +48,10 @@ export type CrmOrder = {
     amount: number;
     status: CrmOrderStatus;
     order_date: string;
+
+    /** 明细单位 / 出货日期（列表接口回传，编辑回显用） */
+    uom?: string;
+    delivery_date?: string;
     remark?: string;
     created_at: number;
     updated_at: number;
@@ -309,6 +313,7 @@ type SalesOrderDoc = {
     customer?: string;
     customer_name?: string;
     transaction_date?: string;
+    delivery_date?: string;
     status?: string;
     mm_order_status?: string;
     total?: number;
@@ -317,6 +322,7 @@ type SalesOrderDoc = {
         description?: string;
         qty?: number;
         rate?: number;
+        uom?: string;
         amount?: number;
     }>;
     modified?: string;
@@ -337,9 +343,13 @@ function toCrmOrder(doc: SalesOrderDoc): CrmOrder {
         unit_price: first?.rate || 0,
         amount: doc.total || first?.amount || 0,
 
-        // 两态：mm_order_status 自定义字段（未标注的旧单一律算进行中）
-        status: doc.mm_order_status === 'completed' ? 'completed' : 'in_progress',
+        // 三态：mm_order_status 自定义字段（未标注的旧单一律算进行中）
+        status: doc.mm_order_status === 'completed' || doc.mm_order_status === 'cancelled' ?
+            doc.mm_order_status :
+            'in_progress',
         order_date: doc.transaction_date || '',
+        uom: first?.uom || undefined,
+        delivery_date: doc.delivery_date || undefined,
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
     };

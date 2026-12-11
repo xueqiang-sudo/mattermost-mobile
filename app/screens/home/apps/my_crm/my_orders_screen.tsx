@@ -5,7 +5,7 @@
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl, type IntlShape} from 'react-intl';
-import {ActivityIndicator, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Alert, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
@@ -15,7 +15,7 @@ import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {fetchCrmOrders, type CrmOrder, type CrmOrderStatus} from './api';
+import {deleteCrmOrder, fetchCrmOrders, type CrmOrder, type CrmOrderStatus} from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
 
@@ -32,12 +32,13 @@ const ORDER_STATUS_KEYS: Array<{key: CrmOrderStatus; labelId: string; defaultLab
 ];
 
 /** 大 Tab（同 ERP 销售订单页：全部 / 待处理 / 已完成；待处理含待处理+进行中细状态） */
-const ORDER_TABS: Array<{key: 'all' | 'in_progress' | 'completed'; labelId: string; defaultLabel: string; statuses: CrmOrderStatus[] | null}> = [
+const ORDER_TABS: Array<{key: 'all' | 'in_progress' | 'completed' | 'cancelled'; labelId: string; defaultLabel: string; statuses: CrmOrderStatus[] | null}> = [
     {key: 'all', labelId: 'my_orders.status_all', defaultLabel: 'All', statuses: null},
 
     // 兼容旧数据：历史订单可能残留 pending（mm_order_status 之前的映射），一并归入进行中
     {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: 'In Progress', statuses: ['pending', 'in_progress']},
     {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: 'Completed', statuses: ['completed']},
+    {key: 'cancelled', labelId: 'my_orders.status_cancelled', defaultLabel: 'Cancelled', statuses: ['cancelled']},
 ];
 
 const statusMeta = (status: CrmOrderStatus, intl: IntlShape) => {
@@ -62,6 +63,9 @@ const formatAmount = (amount: number) => {
     }
     return amount.toLocaleString('zh-CN', {maximumFractionDigits: 2});
 };
+
+/** 删除后本地过滤（提到模块级避免 setOrders 内三层嵌套回调） */
+const filterOutById = (orders: CrmOrder[], id: string) => orders.filter((o) => o.id !== id);
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     container: {
@@ -132,6 +136,10 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         color: theme.centerChannelColor,
         flex: 1,
     },
+    deleteBtn: {
+        padding: 4,
+        marginLeft: 8,
+    },
     statusBadge: {
         borderRadius: 4,
         paddingHorizontal: 8,
@@ -187,7 +195,7 @@ const MyOrdersScreen = () => {
     const [orders, setOrders] = useState<CrmOrder[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'completed' | 'cancelled'>('all');
     const [search, setSearch] = useState('');
 
     useLayoutEffect(() => {
@@ -262,6 +270,33 @@ const MyOrdersScreen = () => {
         navigation.navigate(Screens.MY_CRM_ORDER_FORM, {mode: 'edit', order});
     }, [navigation]);
 
+    const performDelete = useCallback(async (order: CrmOrder) => {
+        const result = await deleteCrmOrder(serverUrl, order.id);
+        if (result.ok) {
+            setOrders((prev) => filterOutById(prev, order.id));
+        } else {
+            Alert.alert(
+                intl.formatMessage({id: 'error', defaultMessage: '错误'}),
+                result.error || intl.formatMessage({id: 'my_orders.delete_failed', defaultMessage: '删除失败'}),
+            );
+        }
+    }, [intl, serverUrl]);
+
+    const handleDelete = useCallback((order: CrmOrder) => {
+        Alert.alert(
+            intl.formatMessage({id: 'my_orders.delete_title', defaultMessage: '删除订单'}),
+            intl.formatMessage({id: 'my_orders.delete_message', defaultMessage: '确定删除「{title}」？'}, {title: order.title}),
+            [
+                {text: intl.formatMessage({id: 'mobile.cancel', defaultMessage: '取消'}), style: 'cancel'},
+                {
+                    text: intl.formatMessage({id: 'my_orders.delete', defaultMessage: '删除'}),
+                    style: 'destructive',
+                    onPress: () => performDelete(order),
+                },
+            ],
+        );
+    }, [intl, performDelete]);
+
     const openContact = useCallback((order: CrmOrder) => {
         navigation.navigate(Screens.MY_CRM_CONTACT_DETAIL, {
             contactId: order.contact_id,
@@ -290,6 +325,17 @@ const MyOrdersScreen = () => {
                     <View style={[styles.statusBadge, {backgroundColor: badgeBg}]}>
                         <Text style={[styles.statusText, {color: badgeColor}]}>{meta.label}</Text>
                     </View>
+                    <TouchableOpacity
+                        style={styles.deleteBtn}
+                        onPress={() => handleDelete(item)}
+                        testID={`my_orders.order_delete.${item.id}`}
+                    >
+                        <CompassIcon
+                            name='trash-can-outline'
+                            size={18}
+                            color={theme.errorTextColor}
+                        />
+                    </TouchableOpacity>
                 </View>
                 <TouchableOpacity
                     onPress={() => openContact(item)}
@@ -313,14 +359,6 @@ const MyOrdersScreen = () => {
                         <Text style={styles.cardValue}>{'¥'}{formatAmount(item.amount)}</Text>
                     </View>
                 )}
-                {Boolean(item.order_no) && (
-                    <View style={styles.cardRow}>
-                        <Text style={styles.cardLabel}>
-                            {intl.formatMessage({id: 'my_orders.field.order_no', defaultMessage: 'Order No.'})}
-                        </Text>
-                        <Text style={styles.cardValue}>{item.order_no}</Text>
-                    </View>
-                )}
                 <View style={styles.cardRow}>
                     <Text style={styles.cardLabel}>
                         {intl.formatMessage({id: 'my_orders.field.date', defaultMessage: 'Date'})}
@@ -329,7 +367,7 @@ const MyOrdersScreen = () => {
                 </View>
             </TouchableOpacity>
         );
-    }, [intl, styles, theme, handlePress, openContact]);
+    }, [intl, styles, theme, handlePress, handleDelete, openContact]);
 
     if (loading) {
         return (
