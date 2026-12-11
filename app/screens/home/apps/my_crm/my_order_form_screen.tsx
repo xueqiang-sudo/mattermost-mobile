@@ -557,7 +557,7 @@ const MyOrderFormScreen = () => {
                             {([
                                 {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: '进行中'},
                                 {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: '已完成'},
-                                {key: 'cancelled', labelId: 'my_orders.status_cancelled', defaultLabel: '已取消'},
+                                {key: 'cancelled', labelId: 'my_orders.status_cancelled_short', defaultLabel: '取消'},
                             ] as const).map((s) => (
                                 <TouchableOpacity
                                     key={s.key}

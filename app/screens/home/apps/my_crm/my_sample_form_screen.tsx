@@ -37,6 +37,7 @@ type Params = {
 const SAMPLE_STATUS_KEYS: Array<{key: CrmSampleStatus; labelId: string; defaultLabel: string}> = [
     {key: 'in_progress', labelId: 'my_samples.status_in_progress', defaultLabel: 'In Process'},
     {key: 'completed', labelId: 'my_samples.status_completed', defaultLabel: 'Completed'},
+    {key: 'cancelled', labelId: 'my_samples.status_cancelled_short', defaultLabel: '取消'},
 ];
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -205,7 +206,10 @@ const MySampleFormScreen = () => {
     const [selectedProduct, setSelectedProduct] = useState<CrmProduct | null>(null);
     const [productDropdownOpen, setProductDropdownOpen] = useState(false);
 
-    const [status, setStatus] = useState<CrmSampleStatus>(sample?.status === 'completed' ? 'completed' : 'in_progress');
+    const [status, setStatus] = useState<CrmSampleStatus>(
+        sample?.status === 'completed' || sample?.status === 'cancelled' ? sample.status : 'in_progress',
+    );
+
     // 样品数量默认 1（旧数据缺失/为 0 也回填 1）
     const [quantity, setQuantity] = useState(String(sample?.quantity || 1));
     const [amount, setAmount] = useState(sample?.amount ? String(sample.amount) : '');

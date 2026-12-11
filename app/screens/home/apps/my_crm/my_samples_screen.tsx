@@ -31,10 +31,11 @@ const SAMPLE_STATUS_KEYS: Array<{key: CrmSampleStatus; labelId: string; defaultL
 ];
 
 /** 大 Tab（同 ERP 项目页：全部 / 进行中 / 已完成） */
-const SAMPLE_TABS: Array<{key: 'all' | 'in_progress' | 'completed'; labelId: string; defaultLabel: string; statuses: CrmSampleStatus[] | null}> = [
+const SAMPLE_TABS: Array<{key: 'all' | 'in_progress' | 'completed' | 'cancelled'; labelId: string; defaultLabel: string; statuses: CrmSampleStatus[] | null}> = [
     {key: 'all', labelId: 'my_samples.status_all', defaultLabel: 'All', statuses: null},
     {key: 'in_progress', labelId: 'my_samples.status_in_progress', defaultLabel: 'In Process', statuses: ['in_progress']},
     {key: 'completed', labelId: 'my_samples.status_completed', defaultLabel: 'Completed', statuses: ['completed']},
+    {key: 'cancelled', labelId: 'my_samples.status_cancelled', defaultLabel: 'Cancelled', statuses: ['cancelled']},
 ];
 
 const statusMeta = (status: CrmSampleStatus, intl: IntlShape) => {
@@ -210,7 +211,7 @@ const MySamplesScreen = () => {
     const [samples, setSamples] = useState<CrmSample[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'completed' | 'cancelled'>('all');
     const [search, setSearch] = useState('');
 
     useLayoutEffect(() => {
