@@ -348,8 +348,8 @@ const MySamplesScreen = () => {
                 </View>
                 <TouchableOpacity
                     onPress={() => navigation.navigate(Screens.MY_CRM_CONTACT_DETAIL, {
-                        contactId: item.contact_id,
-                        type: 'customer' as never,
+                        contactId: item.contact_id || item.contact_name,
+                        type: 'customer',
                     })}
                     style={styles.cardRow}
                 >

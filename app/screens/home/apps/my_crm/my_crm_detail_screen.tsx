@@ -117,9 +117,11 @@ const MyCrmContactDetailScreen = () => {
             let mounted = true;
             const load = async () => {
                 try {
-                    // 个人数据量级小：拉全量后按 id 定位
+                    // 个人数据量级小：拉全量后按 id 定位；打样卡片带入的是客户名
+                    // （服务端未回传 contact_id），按名称兜底查找
                     const all = await fetchCrmContacts(serverUrl);
-                    const found = all.find((c) => c.id === contactId) || null;
+                    const found = all.find((c) => c.id === contactId) ||
+                        all.find((c) => c.name === contactId) || null;
                     if (mounted) {
                         setContact(found);
                     }
