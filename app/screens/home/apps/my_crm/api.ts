@@ -61,10 +61,15 @@ export type CrmOrderFormData = {
     uom?: string;
     status: CrmOrderStatus;
     order_date: string;
+
+    /** 出货日期（ERPNext SO 必填：header 级填充并自动下发到明细行） */
+    delivery_date?: string;
     remark?: string;
 };
 
-export type CrmSampleStatus = 'pending' | 'quoted' | 'sampling' | 'shipped' | 'confirmed' | 'rework' | 'cancelled';
+/** 打样状态（两态，对齐 ERPNext Project.status：Open=进行中 / Completed=已完成；
+ *  cancelled 仅在读旧数据时可能出现，表单不可选） */
+export type CrmSampleStatus = 'in_progress' | 'completed' | 'cancelled';
 
 export type CrmSample = {
     id: string;
@@ -342,11 +347,14 @@ function toCrmOrder(doc: SalesOrderDoc): CrmOrder {
 
 function orderBody(teamId: string, formData: CrmOrderFormData) {
     // status 落在 mm_order_status 自定义字段（ERP status 是只读的，由单据流程重算）；
-    // amount 不传：ERP 侧按 数量×单价 计算
+    // amount 不传：ERP 侧按 数量×单价 计算；
+    // delivery_date 是 SO 必填（validate_delivery_date），header 级传值 ERP 会自动
+    // 填充到所有明细行，缺省兜底=下单日期
     return {
         team_id: teamId,
         customer: formData.contact_id,
         transaction_date: formData.order_date,
+        delivery_date: formData.delivery_date?.trim() || formData.order_date,
         mm_order_status: formData.status,
         items: [{
             item_name: formData.title,
@@ -421,9 +429,9 @@ type ProjectDoc = {
 };
 
 const SAMPLE_STATUS_MAP: Record<string, CrmSampleStatus> = {
-    'Open': 'pending',
-    'In Progress': 'sampling',
-    'Completed': 'confirmed',
+    'Open': 'in_progress',
+    'In Progress': 'in_progress', // 历史数据可能存过非标准值，读侧兜底
+    'Completed': 'completed',
     'Cancelled': 'cancelled',
 };
 
@@ -434,7 +442,7 @@ function toCrmSample(doc: ProjectDoc): CrmSample {
         contact_id: '',
         contact_name: doc.mm_customer || '',
         title: doc.project_name || doc.name,
-        status: SAMPLE_STATUS_MAP[doc.status || ''] || 'pending',
+        status: SAMPLE_STATUS_MAP[doc.status || ''] || 'in_progress',
         quantity: doc.mm_qty || 0,
         amount: doc.mm_amount || 0,
         expected_date: doc.expected_end_date || undefined,
@@ -444,18 +452,14 @@ function toCrmSample(doc: ProjectDoc): CrmSample {
     };
 }
 
-// fromCrmSampleStatus 打样状态（mobile 枚举）→ Project status。
+// fromCrmSampleStatus 打样状态（mobile 两态枚举）→ ERPNext Project.status。
+// Project 的合法 Select 值只有 Open / Completed / Cancelled（无 "In Progress"）。
 function fromCrmSampleStatus(status: CrmSampleStatus): string {
     switch (status) {
-        case 'confirmed':
+        case 'completed':
             return 'Completed';
         case 'cancelled':
             return 'Cancelled';
-        case 'quoted':
-        case 'sampling':
-        case 'shipped':
-        case 'rework':
-            return 'In Progress';
         default:
             return 'Open';
     }

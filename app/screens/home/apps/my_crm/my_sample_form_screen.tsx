@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 打样单 新增/编辑表单：客户下拉（工作简报选择部门同款）+ 品名/数量/样品费 + 交样日期（日期选择器）+ 阶段 + 备注；保存在 header 右上角
+// 打样单 新增/编辑表单：客户下拉 + 产品名称下拉（选项来自产品管理，同客户下拉交互）+ 数量（默认 1）/样品费 + 交样日期（必填，日期选择器）+ 状态（仅编辑：进行中/已完成，两态对齐 ERP Project.status）+ 备注；数量/样品费/交样日期必填；保存在 header 右上角
 import DateTimePicker, {type DateTimePickerEvent} from '@react-native-community/datetimepicker';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
@@ -18,8 +18,10 @@ import {typography} from '@utils/typography';
 import {
     createCrmSample,
     fetchCrmContacts,
+    fetchCrmProducts,
     updateCrmSample,
     type CrmContact,
+    type CrmProduct,
     type CrmSample,
     type CrmSampleStatus,
 } from './api';
@@ -30,14 +32,11 @@ type Params = {
     MyCrmSampleForm: {mode: 'create' | 'edit'; sample?: CrmSample; contactId?: string; contactName?: string};
 };
 
+// 打样状态两态（进行中/已完成），对齐 ERPNext Project.status（Open/Completed）。
+// 新建不选状态（默认进行中），仅编辑时可设置。
 const SAMPLE_STATUS_KEYS: Array<{key: CrmSampleStatus; labelId: string; defaultLabel: string}> = [
-    {key: 'pending', labelId: 'my_samples.status_pending', defaultLabel: 'Pending'},
-    {key: 'quoted', labelId: 'my_samples.status_quoted', defaultLabel: 'Quoted'},
-    {key: 'sampling', labelId: 'my_samples.status_sampling', defaultLabel: 'Sampling'},
-    {key: 'shipped', labelId: 'my_samples.status_shipped', defaultLabel: 'Shipped'},
-    {key: 'confirmed', labelId: 'my_samples.status_confirmed', defaultLabel: 'Confirmed'},
-    {key: 'rework', labelId: 'my_samples.status_rework', defaultLabel: 'Rework'},
-    {key: 'cancelled', labelId: 'my_samples.status_cancelled', defaultLabel: 'Cancelled'},
+    {key: 'in_progress', labelId: 'my_samples.status_in_progress', defaultLabel: 'In Process'},
+    {key: 'completed', labelId: 'my_samples.status_completed', defaultLabel: 'Completed'},
 ];
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -135,7 +134,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         textAlign: 'center',
     },
 
-    // 日期行（日期值 + 清除按钮）
+    // 日期行
     dateRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -143,9 +142,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     dateRowItem: {
         flex: 1,
-    },
-    clearBtn: {
-        padding: 6,
     },
     datePickerDone: {
         alignSelf: 'flex-end',
@@ -205,16 +201,20 @@ const MySampleFormScreen = () => {
     const [selectedContact, setSelectedContact] = useState<CrmContact | null>(null);
     const [contactDropdownOpen, setContactDropdownOpen] = useState(false);
 
-    const [title, setTitle] = useState(sample?.title || '');
-    const [status, setStatus] = useState<CrmSampleStatus>(sample?.status || 'pending');
-    const [quantity, setQuantity] = useState(sample?.quantity ? String(sample.quantity) : '');
+    const [products, setProducts] = useState<CrmProduct[]>([]);
+    const [selectedProduct, setSelectedProduct] = useState<CrmProduct | null>(null);
+    const [productDropdownOpen, setProductDropdownOpen] = useState(false);
+
+    const [status, setStatus] = useState<CrmSampleStatus>(sample?.status === 'completed' ? 'completed' : 'in_progress');
+    // 样品数量默认 1（旧数据缺失/为 0 也回填 1）
+    const [quantity, setQuantity] = useState(String(sample?.quantity || 1));
     const [amount, setAmount] = useState(sample?.amount ? String(sample.amount) : '');
     const [expectedDate, setExpectedDate] = useState(sample?.expected_date || '');
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [remark, setRemark] = useState(sample?.remark || '');
     const [submitting, setSubmitting] = useState(false);
 
-    // 加载客户列表（打样挂在客户上）
+    // 加载客户列表（打样挂在客户上）+ 产品列表（产品名称下拉）
     useLayoutEffect(() => {
         const load = async () => {
             try {
@@ -233,19 +233,35 @@ const MySampleFormScreen = () => {
             }
         };
         load();
+
+        const loadProducts = async () => {
+            try {
+                const all = await fetchCrmProducts(serverUrl);
+                setProducts(all);
+                if (sample?.title) {
+                    // 品名/规格改产品名称下拉后，编辑旧数据按名称回选
+                    setSelectedProduct(all.find((p) => p.name === sample.title) || null);
+                }
+            } catch {
+                setProducts([]);
+            }
+        };
+        loadProducts();
     }, [serverUrl, sample, presetContactId]);
 
-    const isValid = Boolean(selectedContact) && title.trim().length > 0;
+    // 样品数量 / 样品费 / 交样日期必填
+    const isValid = Boolean(selectedContact) && Boolean(selectedProduct) &&
+        quantity.trim().length > 0 && amount.trim().length > 0 && expectedDate.length > 0;
 
     const handleSubmit = useCallback(async () => {
-        if (!isValid || submitting || !selectedContact) {
+        if (!isValid || submitting || !selectedContact || !selectedProduct) {
             return;
         }
         setSubmitting(true);
         const formData = {
             contact_id: selectedContact.id,
             contact_name: selectedContact.name,
-            title: title.trim(),
+            title: selectedProduct.name,
             status,
             quantity: parseFloat(quantity) || 0,
             amount: parseFloat(amount) || 0,
@@ -264,7 +280,7 @@ const MySampleFormScreen = () => {
             intl.formatMessage({id: 'error', defaultMessage: '错误'}),
             result.error || intl.formatMessage({id: 'my_samples.save_failed', defaultMessage: '保存失败'}),
         );
-    }, [amount, expectedDate, intl, isEdit, isValid, navigation, quantity, remark, sample, selectedContact, serverUrl, status, submitting, title]);
+    }, [amount, expectedDate, intl, isEdit, isValid, navigation, quantity, remark, sample, selectedContact, selectedProduct, serverUrl, status, submitting]);
 
     useLayoutEffect(() => {
         navigation.setOptions({
@@ -375,24 +391,74 @@ const MySampleFormScreen = () => {
 
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
-                        {intl.formatMessage({id: 'my_samples.field.title', defaultMessage: '品名/规格'})}
+                        {intl.formatMessage({id: 'my_samples.field.title', defaultMessage: '产品名称'})}
                         <Text style={styles.required}>{' *'}</Text>
                     </Text>
-                    <TextInput
-                        style={styles.input}
-                        value={title}
-                        onChangeText={setTitle}
-                        placeholder={intl.formatMessage({id: 'my_samples.title_placeholder', defaultMessage: '如：POY 75D/36F 低弹'})}
-                        placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                        maxLength={200}
+                    <TouchableOpacity
+                        style={styles.selectBtn}
+                        onPress={() => setProductDropdownOpen((open) => !open)}
                         testID='my_samples.form.title'
-                    />
+                    >
+                        <Text
+                            style={selectedProduct ? styles.selectText : styles.selectPlaceholder}
+                            numberOfLines={1}
+                        >
+                            {selectedProduct ?
+                                selectedProduct.name :
+                                intl.formatMessage({id: 'my_samples.pick_product', defaultMessage: '选择产品…'})}
+                        </Text>
+                        <CompassIcon
+                            name={productDropdownOpen ? 'menu-up' : 'menu-down'}
+                            size={20}
+                            color={changeOpacity(theme.centerChannelColor, 0.48)}
+                        />
+                    </TouchableOpacity>
+                    {productDropdownOpen && (
+                        <ScrollView
+                            style={styles.dropdown}
+                            nestedScrollEnabled={true}
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps='always'
+                        >
+                            {products.length === 0 ? (
+                                <Text style={styles.dropdownEmpty}>
+                                    {intl.formatMessage({id: 'my_samples.pick_product_empty', defaultMessage: '还没有产品，先去首页「产品管理」添加'})}
+                                </Text>
+                            ) : products.map((item) => (
+                                <TouchableOpacity
+                                    key={item.id}
+                                    style={[styles.dropdownItem, selectedProduct?.id === item.id && styles.dropdownItemSelected]}
+                                    onPress={() => {
+                                        setSelectedProduct(item);
+                                        setProductDropdownOpen(false);
+                                    }}
+                                    testID={`my_samples.form.title_option.${item.id}`}
+                                >
+                                    <Text
+                                        style={styles.dropdownItemText}
+                                        numberOfLines={1}
+                                    >
+                                        {item.name}
+                                    </Text>
+                                    {Boolean(item.category) && (
+                                        <Text
+                                            style={styles.dropdownItemSub}
+                                            numberOfLines={1}
+                                        >
+                                            {item.category}
+                                        </Text>
+                                    )}
+                                </TouchableOpacity>
+                            ))}
+                        </ScrollView>
+                    )}
                 </View>
 
                 <View style={styles.row}>
                     <View style={[styles.fieldGroup, styles.rowItem]}>
                         <Text style={styles.label}>
                             {intl.formatMessage({id: 'my_samples.field.quantity', defaultMessage: '样品数量'})}
+                            <Text style={styles.required}>{' *'}</Text>
                         </Text>
                         <TextInput
                             style={styles.input}
@@ -407,6 +473,7 @@ const MySampleFormScreen = () => {
                     <View style={[styles.fieldGroup, styles.rowItem]}>
                         <Text style={styles.label}>
                             {intl.formatMessage({id: 'my_samples.field.amount', defaultMessage: '样品费'})}
+                            <Text style={styles.required}>{' *'}</Text>
                         </Text>
                         <TextInput
                             style={styles.input}
@@ -423,6 +490,7 @@ const MySampleFormScreen = () => {
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
                         {intl.formatMessage({id: 'my_samples.field.expected_date', defaultMessage: '交样日期'})}
+                        <Text style={styles.required}>{' *'}</Text>
                     </Text>
                     <View style={styles.dateRow}>
                         <TouchableOpacity
@@ -443,19 +511,6 @@ const MySampleFormScreen = () => {
                                 color={changeOpacity(theme.centerChannelColor, 0.56)}
                             />
                         </TouchableOpacity>
-                        {Boolean(expectedDate) && (
-                            <TouchableOpacity
-                                style={styles.clearBtn}
-                                onPress={() => setExpectedDate('')}
-                                testID='my_samples.form.expected_date_clear'
-                            >
-                                <CompassIcon
-                                    name='close'
-                                    size={18}
-                                    color={changeOpacity(theme.centerChannelColor, 0.4)}
-                                />
-                            </TouchableOpacity>
-                        )}
                     </View>
                     {showDatePicker && (
                         <View>
@@ -480,23 +535,25 @@ const MySampleFormScreen = () => {
                     )}
                 </View>
 
-                <View style={styles.fieldGroup}>
-                    <Text style={styles.label}>
-                        {intl.formatMessage({id: 'my_samples.field.status', defaultMessage: '阶段'})}
-                    </Text>
-                    <View style={styles.statusRow}>
-                        {SAMPLE_STATUS_KEYS.map((s) => (
-                            <TouchableOpacity
-                                key={s.key}
-                                style={[styles.statusChip, status === s.key && styles.statusChipActive]}
-                                onPress={() => setStatus(s.key)}
-                                testID={`my_samples.form.status.${s.key}`}
-                            >
-                                <Text style={[styles.statusChipText, status === s.key && styles.statusChipTextActive]}>{intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}</Text>
-                            </TouchableOpacity>
-                        ))}
+                {isEdit && (
+                    <View style={styles.fieldGroup}>
+                        <Text style={styles.label}>
+                            {intl.formatMessage({id: 'my_samples.field.status', defaultMessage: '状态'})}
+                        </Text>
+                        <View style={styles.statusRow}>
+                            {SAMPLE_STATUS_KEYS.map((s) => (
+                                <TouchableOpacity
+                                    key={s.key}
+                                    style={[styles.statusChip, status === s.key && styles.statusChipActive]}
+                                    onPress={() => setStatus(s.key)}
+                                    testID={`my_samples.form.status.${s.key}`}
+                                >
+                                    <Text style={[styles.statusChipText, status === s.key && styles.statusChipTextActive]}>{intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
                     </View>
-                </View>
+                )}
 
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>

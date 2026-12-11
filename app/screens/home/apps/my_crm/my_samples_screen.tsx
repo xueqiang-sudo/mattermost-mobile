@@ -23,22 +23,18 @@ type Params = {
     MyCrmSamples: {contactId?: string; contactName?: string} | undefined;
 };
 
-/** 打样阶段：卡片徽章标签（大 Tab 只分全部/进行中/已完成，同 ERP 项目页） */
+/** 打样状态：卡片徽章标签（两态对齐 ERPNext Project.status，cancelled 仅旧数据） */
 const SAMPLE_STATUS_KEYS: Array<{key: CrmSampleStatus; labelId: string; defaultLabel: string}> = [
-    {key: 'pending', labelId: 'my_samples.status_pending', defaultLabel: 'Pending'},
-    {key: 'quoted', labelId: 'my_samples.status_quoted', defaultLabel: 'Quoted'},
-    {key: 'sampling', labelId: 'my_samples.status_sampling', defaultLabel: 'Sampling'},
-    {key: 'shipped', labelId: 'my_samples.status_shipped', defaultLabel: 'Shipped'},
-    {key: 'confirmed', labelId: 'my_samples.status_confirmed', defaultLabel: 'Confirmed'},
-    {key: 'rework', labelId: 'my_samples.status_rework', defaultLabel: 'Rework'},
+    {key: 'in_progress', labelId: 'my_samples.status_in_progress', defaultLabel: 'In Process'},
+    {key: 'completed', labelId: 'my_samples.status_completed', defaultLabel: 'Completed'},
     {key: 'cancelled', labelId: 'my_samples.status_cancelled', defaultLabel: 'Cancelled'},
 ];
 
-/** 大 Tab（同 ERP 项目页：全部 / 进行中 / 已完成；进行中含待处理~已寄出、返工，已完成=已确认） */
+/** 大 Tab（同 ERP 项目页：全部 / 进行中 / 已完成） */
 const SAMPLE_TABS: Array<{key: 'all' | 'in_progress' | 'completed'; labelId: string; defaultLabel: string; statuses: CrmSampleStatus[] | null}> = [
     {key: 'all', labelId: 'my_samples.status_all', defaultLabel: 'All', statuses: null},
-    {key: 'in_progress', labelId: 'my_samples.status_in_progress', defaultLabel: 'In Process', statuses: ['pending', 'quoted', 'sampling', 'shipped', 'rework']},
-    {key: 'completed', labelId: 'my_samples.status_completed', defaultLabel: 'Completed', statuses: ['confirmed']},
+    {key: 'in_progress', labelId: 'my_samples.status_in_progress', defaultLabel: 'In Process', statuses: ['in_progress']},
+    {key: 'completed', labelId: 'my_samples.status_completed', defaultLabel: 'Completed', statuses: ['completed']},
 ];
 
 const statusMeta = (status: CrmSampleStatus, intl: IntlShape) => {
@@ -46,13 +42,10 @@ const statusMeta = (status: CrmSampleStatus, intl: IntlShape) => {
     return {label: intl.formatMessage({id: found.labelId, defaultMessage: found.defaultLabel})};
 };
 
-/** 徽章颜色按 ERP 语义映射 theme 色（进行中各阶段→主题蓝、已确认→绿、返工→红、已取消→灰） */
+/** 徽章颜色（进行中→主题蓝、已完成→绿、已取消→灰） */
 const statusColor = (status: CrmSampleStatus, theme: Theme) => {
-    if (status === 'confirmed') {
+    if (status === 'completed') {
         return theme.onlineIndicator;
-    }
-    if (status === 'rework') {
-        return theme.errorTextColor;
     }
     if (status === 'cancelled') {
         return theme.centerChannelColor;

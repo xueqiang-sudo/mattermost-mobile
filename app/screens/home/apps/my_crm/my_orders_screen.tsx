@@ -32,9 +32,11 @@ const ORDER_STATUS_KEYS: Array<{key: CrmOrderStatus; labelId: string; defaultLab
 ];
 
 /** 大 Tab（同 ERP 销售订单页：全部 / 待处理 / 已完成；待处理含待处理+进行中细状态） */
-const ORDER_TABS: Array<{key: 'all' | 'pending' | 'completed'; labelId: string; defaultLabel: string; statuses: CrmOrderStatus[] | null}> = [
+const ORDER_TABS: Array<{key: 'all' | 'in_progress' | 'completed'; labelId: string; defaultLabel: string; statuses: CrmOrderStatus[] | null}> = [
     {key: 'all', labelId: 'my_orders.status_all', defaultLabel: 'All', statuses: null},
-    {key: 'pending', labelId: 'my_orders.status_pending', defaultLabel: 'Pending', statuses: ['pending', 'in_progress']},
+
+    // 兼容旧数据：历史订单可能残留 pending（mm_order_status 之前的映射），一并归入进行中
+    {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: 'In Progress', statuses: ['pending', 'in_progress']},
     {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: 'Completed', statuses: ['completed']},
 ];
 
@@ -185,7 +187,7 @@ const MyOrdersScreen = () => {
     const [orders, setOrders] = useState<CrmOrder[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed'>('all');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
     const [search, setSearch] = useState('');
 
     useLayoutEffect(() => {
