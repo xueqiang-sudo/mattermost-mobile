@@ -1783,7 +1783,6 @@
   "schedules.status.paused": "Paused",
   "schedules.status.completed": "Completed",
   "schedules.loading": "Loading schedules...",
-  "schedules.next_run": "Next",
   "schedules.delete": "Delete",
   "approvals.error.database": "Database not available",
   "approvals.confirm.reject.title": "Reject Approval",

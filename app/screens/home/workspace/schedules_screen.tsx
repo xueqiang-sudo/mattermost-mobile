@@ -24,7 +24,7 @@ import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {formatScheduleTime, stripScheduleMentionPrefix} from './schedule_display';
+import {stripScheduleMentionPrefix} from './schedule_display';
 
 type Schedule = {
     id: string;
@@ -69,7 +69,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: 8,
     },
     cardTitle: {
         flex: 1,
@@ -85,28 +84,10 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     statusText: {
         ...typography('Body', 50, 'SemiBold'),
     },
-    cardBody: {
-        marginBottom: 8,
-    },
-    cardMessage: {
-        color: changeOpacity(theme.centerChannelColor, 0.72),
-        ...typography('Body', 100, 'Regular'),
-        lineHeight: 20,
-    },
-    cardFooter: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginTop: 8,
-    },
     cardFooterRight: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
-    },
-    cardMeta: {
-        color: changeOpacity(theme.centerChannelColor, 0.48),
-        ...typography('Body', 50, 'Regular'),
     },
     deleteButton: {
         paddingHorizontal: 12,
@@ -343,28 +324,13 @@ const SchedulesScreen = () => {
                 {schedules.length === 0 ? null : (
                     schedules.map((schedule) => {
                         const statusStyle = getStatusStyle(schedule.status, schedule.enabled);
-                        // 标题去掉 @用户名 前缀后再判断：纯手机号或与 message 重复时不显示
-                        const displayName = stripScheduleMentionPrefix(schedule.name);
-                        const isPhoneName = /^\d{5,}$/.test(displayName.trim());
-                        const isDuplicateName = displayName.trim() === schedule.message.trim();
-                        const showTitle = !isPhoneName && !isDuplicateName && displayName.length > 0;
+                        // 标题去掉 @用户名 前缀；去掉后为空时兜底显示原始 name
+                        const displayName = stripScheduleMentionPrefix(schedule.name) || schedule.name;
                         return (
                             <View key={schedule.id} style={styles.card}>
-                                {showTitle && (
-                                    <View style={styles.cardHeader}>
-                                        <Text style={styles.cardTitle} numberOfLines={2}>
-                                            {displayName}
-                                        </Text>
-                                    </View>
-                                )}
-                                <View style={styles.cardBody}>
-                                    <Text style={styles.cardMessage}>
-                                        {schedule.message}
-                                    </Text>
-                                </View>
-                                <View style={styles.cardFooter}>
-                                    <Text style={styles.cardMeta}>
-                                        {`${intl.formatMessage({id: 'schedules.next_run', defaultMessage: '下次'})}: ${formatScheduleTime(schedule.next_run)}`}
+                                <View style={styles.cardHeader}>
+                                    <Text style={styles.cardTitle} numberOfLines={2}>
+                                        {displayName}
                                     </Text>
                                     <View style={styles.cardFooterRight}>
                                         <View style={[styles.statusBadge, {backgroundColor: statusStyle.bg}]}>
@@ -376,10 +342,10 @@ const SchedulesScreen = () => {
                                             style={styles.deleteButton}
                                             onPress={() => handleDelete(schedule)}
                                         >
-                                        <Text style={styles.deleteText}>
-                                            {intl.formatMessage({id: 'schedules.delete', defaultMessage: '删除'})}
-                                        </Text>
-                                    </TouchableOpacity>
+                                            <Text style={styles.deleteText}>
+                                                {intl.formatMessage({id: 'schedules.delete', defaultMessage: '删除'})}
+                                            </Text>
+                                        </TouchableOpacity>
                                     </View>
                                 </View>
                             </View>

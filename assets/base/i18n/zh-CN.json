@@ -2902,7 +2902,6 @@
   "schedules.status.paused": "已暂停",
   "schedules.status.completed": "已完成",
   "schedules.loading": "加载日程...",
-  "schedules.next_run": "下次",
   "schedules.delete": "删除",
   "approvals.error.database": "数据库不可用",
   "approvals.confirm.reject.title": "拒绝审批",
