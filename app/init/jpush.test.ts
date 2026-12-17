@@ -5,7 +5,7 @@ import {Platform} from 'react-native';
 
 import EphemeralStore from '@store/ephemeral_store';
 
-const mockDeleteAlias = jest.fn();
+const mockDeleteTags = jest.fn();
 const mockStopPush = jest.fn();
 const mockClearLocalNotifications = jest.fn();
 const mockClearAllNotifications = jest.fn();
@@ -21,7 +21,7 @@ jest.mock('jcore-react-native', () => ({
 jest.mock('jpush-react-native', () => ({
     __esModule: true,
     default: {
-        deleteAlias: (...args: unknown[]) => mockDeleteAlias(...args),
+        deleteTags: (...args: unknown[]) => mockDeleteTags(...args),
         stopPush: (...args: unknown[]) => mockStopPush(...args),
         clearLocalNotifications: (...args: unknown[]) => mockClearLocalNotifications(...args),
         clearAllNotifications: (...args: unknown[]) => mockClearAllNotifications(...args),
@@ -120,25 +120,25 @@ describe('JPushManager logout cleanup', () => {
         expect(mockSetBadge).toHaveBeenCalledWith({badge: 0, appBadge: 0});
     });
 
-    it('resetForLogout deletes alias and stops push when SDK is initialized', () => {
+    it('resetForLogout deletes tags and stops push when SDK is initialized', () => {
         (JPushManager as unknown as JPushManagerInternals).initialized = true;
         const originalOS = Platform.OS;
         Platform.OS = 'android';
 
         JPushManager.resetForLogout('terminateSession');
 
-        expect(mockDeleteAlias).toHaveBeenCalledWith(expect.objectContaining({sequence: expect.any(Number)}));
+        expect(mockDeleteTags).toHaveBeenCalledWith(expect.objectContaining({sequence: expect.any(Number)}));
         expect(mockStopPush).toHaveBeenCalled();
 
         Platform.OS = originalOS;
     });
 
-    it('resetForLogout skips alias deletion when SDK is not initialized', () => {
+    it('resetForLogout skips tag deletion when SDK is not initialized', () => {
         (JPushManager as unknown as JPushManagerInternals).initialized = false;
 
         JPushManager.resetForLogout('terminateSession');
 
-        expect(mockDeleteAlias).not.toHaveBeenCalled();
+        expect(mockDeleteTags).not.toHaveBeenCalled();
         expect(mockStopPush).not.toHaveBeenCalled();
     });
 

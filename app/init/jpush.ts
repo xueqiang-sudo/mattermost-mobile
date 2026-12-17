@@ -54,7 +54,7 @@ class JPushManager {
     private lastNotifyPush: UserNotifyPropsPush | string | undefined;
     private lastUserId = '';
 
-    /** 待 Registration 连接成功后设置的别名（userId） */
+    /** 待 Registration 连接成功后设置的标签（userId，tag 无设备数上限，避免 alias 10 台绑定限制） */
     private pendingUserId = '';
     private appLifecycleAttached = false;
     private appStateSubscription: ReturnType<typeof AppState.addEventListener> | null = null;
@@ -266,7 +266,7 @@ class JPushManager {
     }
 
     /**
-     * 登出/会话终止时清理极光推送状态：清 alias、停 Android push、清 pending 与通知栏。
+     * 登出/会话终止时清理极光推送状态：清设备全部标签、停 Android push、清 pending 与通知栏。
      * 保留 registerId 与 initialized，下次登录由 syncForNotifyPush 恢复。
      */
     resetForLogout(source: string) {
@@ -287,8 +287,8 @@ class JPushManager {
 
         if (this.initialized) {
             const sequence = Date.now();
-            debugLog(TAG, '清除用户别名', {sequence, source});
-            JPush.deleteAlias({sequence});
+            debugLog(TAG, '清除设备全部标签', {sequence, source});
+            JPush.deleteTags({sequence});
             this.stopPush();
         }
     }
@@ -321,23 +321,12 @@ class JPushManager {
         }
         this.listenersAttached = true;
 
-        JPush.addTagAliasListener((result: {code: number; sequence: number; alias?: string}) => {
+        JPush.addTagAliasListener((result: {code: number; sequence: number; tags?: string[]}) => {
             if (result.code === 0) {
-                debugLog(TAG, '别名操作成功', {alias: result.alias, sequence: result.sequence});
+                debugLog(TAG, '标签操作成功', {tags: result.tags, sequence: result.sequence});
             } else {
-                debugLog(TAG, '别名操作失败', {code: result.code, sequence: result.sequence, alias: result.alias});
-
-                // 6027: alias 绑定设备数超限（JPush 上限 10 台）
-                // 先 deleteAlias 清除当前设备绑定，延迟后重试 setAlias
-                if (result.code === 6027 && result.alias) {
-                    const failedAlias = result.alias;
-                    debugLog(TAG, 'alias 绑定超限(6027)，执行 deleteAlias 后重试', {alias: failedAlias});
-                    JPush.deleteAlias({sequence: Date.now()});
-                    setTimeout(() => {
-                        debugLog(TAG, '重试设置别名', {alias: failedAlias});
-                        JPush.setAlias({sequence: Date.now(), alias: failedAlias});
-                    }, 3000);
-                }
+                // 失败（含 6014 频率限制等）只记录：回前台/下次启动时 syncForNotifyPush 会重试绑定
+                debugLog(TAG, '标签操作失败', {code: result.code, sequence: result.sequence, tags: result.tags});
             }
         });
 
@@ -555,7 +544,7 @@ class JPushManager {
                     DeviceEventEmitter.emit(Events.JPUSH_CONNECT_STATUS, {connectEnable: true});
                 }
 
-                this.applyPendingUserAlias();
+                this.applyPendingUserTags();
             } else {
                 debugLog(TAG, 'Registration ID 仍为空，将依赖后续重试或连接回调', result);
             }
@@ -607,7 +596,7 @@ class JPushManager {
         }
         this.resumePush();
         this.pendingUserId = userId;
-        this.applyPendingUserAlias();
+        this.applyPendingUserTags();
         debugLog(TAG, '已按 notify_props.push 同步极光', {push, userId, hasRegistration: Boolean(this.registerId)});
     }
 
@@ -636,35 +625,36 @@ class JPushManager {
     }
 
     /**
-     * Registration 连接成功（已取得 RegistrationID）后再设置别名
+     * Registration 连接成功（已取得 RegistrationID）后再设置标签
      */
-    private applyPendingUserAlias() {
+    private applyPendingUserTags() {
         if (!this.pendingUserId || !this.initialized) {
             return;
         }
         if (!this.registerId) {
-            debugLog(TAG, '等待 Registration 连接成功后再设置别名', {userId: this.pendingUserId});
+            debugLog(TAG, '等待 Registration 连接成功后再设置标签', {userId: this.pendingUserId});
             return;
         }
-        this.setUserAlias(this.pendingUserId);
+        this.setUserTags(this.pendingUserId);
     }
 
     /**
-     * 设置用户别名，用于定向推送
+     * 设置用户标签（覆盖式），用于定向推送：tag = userId
+     * tag 无设备数上限（alias 每个最多绑 10 台，卸载残留会撞 6027）
      * @param userId 用户 ID
      */
-    setUserAlias(userId: string) {
+    setUserTags(userId: string) {
         if (!this.initialized) {
-            debugLog(TAG, 'setUserAlias 跳过，JPush 尚未初始化');
+            debugLog(TAG, 'setUserTags 跳过，JPush 尚未初始化');
             return;
         }
         if (!this.registerId) {
-            debugLog(TAG, 'setUserAlias 跳过，Registration 尚未连接成功');
+            debugLog(TAG, 'setUserTags 跳过，Registration 尚未连接成功');
             return;
         }
         const sequence = Date.now();
-        debugLog(TAG, '设置用户别名', {alias: userId, sequence, registerId: this.registerId});
-        JPush.setAlias({sequence, alias: userId});
+        debugLog(TAG, '设置用户标签', {tag: userId, sequence, registerId: this.registerId});
+        JPush.updateTags({sequence, tags: [userId]});
     }
 
     /**
