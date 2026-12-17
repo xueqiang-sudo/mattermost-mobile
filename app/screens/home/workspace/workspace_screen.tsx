@@ -21,8 +21,8 @@ import {typography} from '@utils/typography';
 import {checkErpSuppliers, fetchApprovals, fetchHotProducts, fetchUserTodos, getDashboardAccess} from '../apps/api';
 import {fetchAnnouncements} from '../channel_list/company_announcements/announcement_api';
 
+import {fetchItemNames, fetchWorkOrders} from './erp_api';
 import MarqueeList from './marquee_list';
-import {erpCount, fetchSpinningStartupRecords} from './erp_api';
 
 import type {Announcement} from '../channel_list/company_announcements/types';
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -318,48 +318,34 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         color: theme.buttonBg,
     },
 
-    // ---- 生产制造概览 section ----
-    mfgStatsRow: {
-        flexDirection: 'row',
-        gap: 6,
-        marginBottom: 8,
-    },
-    mfgStatChip: {
-        flex: 1,
-        alignItems: 'center',
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.04),
-        borderRadius: 8,
-        paddingVertical: 8,
-        paddingHorizontal: 2,
-    },
-    mfgStatValue: {
-        ...typography('Body', 200, 'SemiBold'),
-        color: theme.buttonBg,
-    },
-    mfgStatLabel: {
-        ...typography('Body', 50, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.56),
-        marginTop: 1,
-    },
+    // ---- 生产制造 section（生产计划预览，与 webapp 主页对齐） ----
     mfgRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
         backgroundColor: changeOpacity(theme.centerChannelColor, 0.03),
         borderRadius: 8,
         paddingHorizontal: 12,
         paddingVertical: 8,
         marginBottom: 6,
     },
-    mfgRowDot: {
-        width: 7,
-        height: 7,
-        borderRadius: 4,
+    mfgWoTexts: {
+        flex: 1,
     },
-    mfgRowText: {
-        ...typography('Body', 75, 'Regular'),
+    mfgWoTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+    },
+    mfgWoTitle: {
+        ...typography('Body', 100, 'SemiBold'),
         color: theme.centerChannelColor,
         flex: 1,
+    },
+    mfgWoDetail: {
+        ...typography('Body', 75, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.56),
+        marginTop: 2,
     },
     mfgRowPhase: {
         ...typography('Body', 50, 'SemiBold'),
@@ -829,8 +815,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     const [newsItems, setNewsItems] = useState<Announcement[]>([]);
     const [todoItems, setTodoItems] = useState<Array<{key: string; text: string}>>([]);
     const [scheduleItems, setScheduleItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
-    const [mfgStats, setMfgStats] = useState<{woInProcess: number; ssrToday: number; ssrProducing: number; jobsActive: number} | null>(null);
-    const [mfgSsrItems, setMfgSsrItems] = useState<Array<{key: string; name: string; workstation: string; item: string; phase: string}>>([]);
+    const [mfgWoItems, setMfgWoItems] = useState<Array<{key: string; name: string; productCode: string; productName: string; status: string; progress: string}>>([]);
 
     // 热销榜（仅 ERP 团队，取前 5 条）
     useEffect(() => {
@@ -904,40 +889,32 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         });
     }, [navigation]);
 
-    // 生产制造概览（仅 ERP 团队且有开机单读权限）：统计 + 在产开机单前 3 条
-    const ssrReadAllowed = isErpTeam && erpPermissions?.doctypes?.['Spinning Startup Record']?.read === true;
+    // 生产制造（仅 ERP 团队且有工单读权限）：直接显示生产计划前 5 条（与 webapp 主页对齐，
+    // 旧统计块+在产开机单预览废弃；完整列表进 ERP_MANUFACTURING 生产计划屏）
+    const woReadAllowed = isErpTeam && erpPermissions?.doctypes?.['Work Order']?.read === true;
     useEffect(() => {
-        if (!ssrReadAllowed) {
-            setMfgStats(null);
-            setMfgSsrItems([]);
+        if (!woReadAllowed) {
+            setMfgWoItems([]);
             return;
         }
         const load = async () => {
             try {
-                const today = new Date();
-                const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-                const [woInProcess, ssrToday, ssrProducing, jobsActive, producing] = await Promise.all([
-                    erpCount(serverUrl, 'Work Order', [['status', '=', 'In Process'], ['docstatus', '<', 2]]),
-                    erpCount(serverUrl, 'Spinning Startup Record', [['startup_date', '=', todayStr]]),
-                    erpCount(serverUrl, 'Spinning Startup Record', [['startup_phase', '=', '生产中']]),
-                    erpCount(serverUrl, 'Job Card', [['status', 'in', ['Open', 'Material Transferred', 'Work In Progress']], ['docstatus', '<', 2]]),
-                    fetchSpinningStartupRecords(serverUrl, [['startup_phase', 'in', ['上机中', '生产中']]]),
-                ]);
-                setMfgStats({woInProcess, ssrToday, ssrProducing, jobsActive});
-                setMfgSsrItems((producing || []).slice(0, 3).map((s: any, idx: number) => ({
-                    key: s.name || String(idx),
-                    name: s.name || '',
-                    workstation: s.workstation || '-',
-                    item: s.production_item || '-',
-                    phase: s.startup_phase || '',
+                const wos = await fetchWorkOrders(serverUrl, [['status', 'not in', ['Cancelled', 'Draft']]]);
+                const names = await fetchItemNames(serverUrl, (wos || []).map((w: any) => w.production_item));
+                setMfgWoItems((wos || []).slice(0, 5).map((w: any, idx: number) => ({
+                    key: w.name || String(idx),
+                    name: w.name || '',
+                    productCode: w.production_item || '-',
+                    productName: names[w.production_item || ''] || w.production_item || '-',
+                    status: w.status || '',
+                    progress: (w.qty > 0 && w.produced_qty != null) ? `${w.produced_qty} / ${w.qty}` : '',
                 })));
             } catch {
-                setMfgStats(null);
-                setMfgSsrItems([]);
+                setMfgWoItems([]);
             }
         };
         load();
-    }, [serverUrl, ssrReadAllowed]);
+    }, [serverUrl, woReadAllowed]);
 
     // 日程安排（所有用户；数据与日程页同源）
     useEffect(() => {
@@ -1190,48 +1167,42 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                         emptyText={intl.formatMessage({id: 'home.empty.approvals', defaultMessage: '暂无待审批单据'})}
                     />)}
 
-                {/* 生产制造概览（ERP 团队且有开机单读权限） */}
-                {ssrReadAllowed && renderSection('layers-outline', 'erp.module.manufacturing', '生产制造',
+                {/* 生产制造（ERP 团队且有工单读权限）：直接显示生产计划（与 webapp 主页对齐） */}
+                {woReadAllowed && renderSection('layers-outline', 'erp.module.manufacturing', '生产制造',
                     () => navigation.navigate(Screens.ERP_MANUFACTURING),
                     <>
-                        {mfgStats && (
-                            <View style={styles.mfgStatsRow}>
-                                <View style={styles.mfgStatChip}>
-                                    <Text style={styles.mfgStatValue}>{mfgStats.woInProcess}</Text>
-                                    <Text style={styles.mfgStatLabel}>{intl.formatMessage({id: 'erp.manufacturing.stat.work_orders', defaultMessage: '进行中工单'})}</Text>
-                                </View>
-                                <View style={styles.mfgStatChip}>
-                                    <Text style={styles.mfgStatValue}>{mfgStats.ssrToday}</Text>
-                                    <Text style={styles.mfgStatLabel}>{intl.formatMessage({id: 'erp.manufacturing.stat.ssr_today', defaultMessage: '今日开机'})}</Text>
-                                </View>
-                                <View style={styles.mfgStatChip}>
-                                    <Text style={styles.mfgStatValue}>{mfgStats.ssrProducing}</Text>
-                                    <Text style={styles.mfgStatLabel}>{intl.formatMessage({id: 'erp.manufacturing.stat.producing', defaultMessage: '生产中机台'})}</Text>
-                                </View>
-                                <View style={styles.mfgStatChip}>
-                                    <Text style={styles.mfgStatValue}>{mfgStats.jobsActive}</Text>
-                                    <Text style={styles.mfgStatLabel}>{intl.formatMessage({id: 'erp.manufacturing.stat.active_jobs', defaultMessage: '在产工序'})}</Text>
-                                </View>
-                            </View>
-                        )}
-                        {mfgSsrItems.length === 0 ? (
+                        {mfgWoItems.length === 0 ? (
                             <Text style={styles.mfgEmptyText}>
-                                {intl.formatMessage({id: 'erp.manufacturing.empty_ssr', defaultMessage: '暂无在产开机单'})}
+                                {intl.formatMessage({id: 'erp.empty_list', defaultMessage: '暂无数据'})}
                             </Text>
-                        ) : mfgSsrItems.map((it) => {
-                            const phaseColor = it.phase === '生产中' ? '#22c55e' : '#3b82f6';
+                        ) : mfgWoItems.map((it) => {
+                            const statusColor = it.status === 'Completed' ? '#22c55e' :
+                                (it.status === 'In Process' ? '#3b82f6' :
+                                    (it.status === 'Stopped' || it.status === 'Cancelled' ? '#ef4343' : '#9ca3af'));
                             return (
                                 <TouchableOpacity
                                     key={it.key}
                                     style={styles.mfgRow}
                                     activeOpacity={0.7}
-                                    onPress={() => navigation.navigate(Screens.ERP_SSR_DETAIL, {name: it.name})}
+                                    onPress={() => navigation.navigate(Screens.ERP_WORK_ORDER_DETAIL, {name: it.name})}
                                 >
-                                    <View style={[styles.mfgRowDot, {backgroundColor: phaseColor}]}/>
-                                    <Text style={styles.mfgRowText} numberOfLines={1}>
-                                        {`${it.workstation} · ${it.item} · ${it.name}`}
-                                    </Text>
-                                    <Text style={[styles.mfgRowPhase, {color: phaseColor}]}>{it.phase}</Text>
+                                    <View style={styles.mfgWoTexts}>
+                                        <View style={styles.mfgWoTitleRow}>
+                                            <Text
+                                                style={styles.mfgWoTitle}
+                                                numberOfLines={1}
+                                            >
+                                                {it.name}
+                                            </Text>
+                                            <Text style={[styles.mfgRowPhase, {color: statusColor}]}>{it.status}</Text>
+                                        </View>
+                                        <Text
+                                            style={styles.mfgWoDetail}
+                                            numberOfLines={1}
+                                        >
+                                            {`${it.productCode} · ${it.productName}${it.progress ? ` · ${it.progress}` : ''}`}
+                                        </Text>
+                                    </View>
                                 </TouchableOpacity>
                             );
                         })}

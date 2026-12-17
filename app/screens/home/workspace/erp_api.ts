@@ -5,8 +5,8 @@
  * ERP Proxy API — calls ERP REST API through frappe-sync proxy
  */
 
-import NetworkManager from '@managers/network_manager';
 import DatabaseManager from '@database/manager';
+import NetworkManager from '@managers/network_manager';
 import {getCurrentTeamId} from '@queries/servers/system';
 import {debugLog} from '@store/debug_log';
 
@@ -27,7 +27,10 @@ async function erpFetch(serverUrl: string, path: string, options: RequestInit = 
     } catch (error: any) {
         const status = error?.status_code || error?.statusCode || error?.response?.status;
         debugLog('[erpFetch] error: status=', status, ' path=', path, ' msg=', error?.message?.substring(0, 200));
-        if (status === 401 || status === 403 || status === 417) {
+
+        // 401/403 = 认证/授权 → 「无 ERP 权限」；
+        // 417 是 Frappe ValidationError/DataError（2026-12-17 count(*) 加固诊断结论），透出真实错误不要误报权限
+        if (status === 401 || status === 403) {
             throw new Error('ERP_ACCESS_DENIED');
         }
         throw error;
@@ -77,7 +80,11 @@ export async function erpDelete(serverUrl: string, doctype: string, name: string
 
 export async function erpCount(serverUrl: string, doctype: string, filters: any[][] = []): Promise<number> {
     const filtersJson = JSON.stringify(filters);
-    const path = `/api/resource/${doctype}?fields=["count(*) as count"]&filters=${filtersJson}`;
+
+    // Frappe 查询加固：fields 里字符串形式的 SQL 聚合函数一律 417（count(*)/count(name)
+    // as count 都被拒），必须用字典语法；"as":"count" 别名保证响应列名仍是 count
+    const fieldsJson = JSON.stringify([{COUNT: '*', as: 'count'}]);
+    const path = `/api/resource/${doctype}?fields=${fieldsJson}&filters=${filtersJson}`;
     const data = await erpFetch(serverUrl, path, {method: 'get'});
     return data?.data?.[0]?.count || 0;
 }
@@ -279,6 +286,33 @@ export async function fetchSpinningStartupRecords(serverUrl: string, filtersOrOf
 
 export async function fetchSpinningStartupRecordDetail(serverUrl: string, name: string): Promise<any> {
     return erpGet(serverUrl, 'Spinning Startup Record', name);
+}
+
+/** 由工单查其名下全部开机单（SSR_QUERY_API.md 接口二：filters=[["work_order","=",wo]]） */
+export async function fetchSSRsByWorkOrder(serverUrl: string, workOrder: string): Promise<any[]> {
+    return fetchSpinningStartupRecords(serverUrl, [['work_order', '=', workOrder]]);
+}
+
+// ─── Item（产品编码 → 产品名富化，与 webapp manufacturing_api 同口径） ───
+
+/** 产品编码（item_code/production_item）→ Item.item_name 可读产品名映射；查询失败返回空映射（回退编码展示） */
+export async function fetchItemNames(serverUrl: string, itemCodes: string[]): Promise<Record<string, string>> {
+    const codes = Array.from(new Set(itemCodes.filter(Boolean)));
+    if (codes.length === 0) {
+        return {};
+    }
+    try {
+        const items = await erpList(serverUrl, 'Item', ['name', 'item_name'], [['name', 'in', codes]], 200);
+        const map: Record<string, string> = {};
+        for (const item of items) {
+            if (item?.name && item?.item_name) {
+                map[item.name] = item.item_name;
+            }
+        }
+        return map;
+    } catch {
+        return {};
+    }
 }
 
 // ─── Job Cards (工序作业卡) ───

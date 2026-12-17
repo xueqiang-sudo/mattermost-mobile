@@ -12,7 +12,8 @@ import type TeamModel from '@typings/database/models/servers/team';
 
 import CompanyNewsScreen from './company_news_screen';
 import ErpModulesScreen from './erp_modules_screen';
-import ManufacturingOverviewScreen from './manufacturing_overview_screen';
+import ManufacturingPlanScreen from './manufacturing_plan_screen';
+import SSRsForWorkOrderScreen from './ssr_for_wo_screen';
 import SchedulesScreen from './schedules_screen';
 import TodosScreen from './todos_screen';
 import WorkspaceScreen from './workspace_screen';
@@ -171,7 +172,9 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen name={Screens.ERP_SALES_ORDERS} component={SalesOrdersScreen} options={{title: 'Sales Orders'}}/>
             <Stack.Screen name={Screens.ERP_PURCHASE_ORDERS} component={PurchaseOrdersScreen} options={{title: 'Purchase Orders'}}/>
             <Stack.Screen name={Screens.ERP_WORK_ORDERS} component={WorkOrdersScreen} options={{title: 'Manufacturing'}}/>
-            <Stack.Screen name={Screens.ERP_MANUFACTURING} component={ManufacturingOverviewScreen} options={{title: '生产制造'}}/>
+            {/* 生产制造主页 = 生产计划（与 webapp 对齐，总览屏 manufacturing_overview_screen 保留 dormant） */}
+            <Stack.Screen name={Screens.ERP_MANUFACTURING} component={ManufacturingPlanScreen} options={{title: '生产计划'}}/>
+            <Stack.Screen name={Screens.ERP_SSR_FOR_WO} component={SSRsForWorkOrderScreen} options={{title: '开机单'}}/>
             <Stack.Screen name={Screens.ERP_SSR} component={SpinningStartupRecordsScreen} options={{title: '开机单'}}/>
             <Stack.Screen name={Screens.ERP_JOB_CARDS} component={JobCardsScreen} options={{title: '作业卡'}}/>
             <Stack.Screen name={Screens.ERP_PROJECTS} component={ErpProjectsScreen} options={{title: 'Projects'}}/>

@@ -172,6 +172,7 @@ export const ERP_SUBCONTRACTING = 'ErpSubcontracting';
 export const ERP_MANUFACTURING = 'ErpManufacturing';
 export const ERP_SSR = 'ErpSsr';
 export const ERP_SSR_DETAIL = 'ErpSsrDetail';
+export const ERP_SSR_FOR_WO = 'ErpSsrForWo';
 export const ERP_JOB_CARDS = 'ErpJobCards';
 export const ERP_JOB_CARD_DETAIL = 'ErpJobCardDetail';
 export const ERP_CUSTOMER_DETAIL = 'ErpCustomerDetail';
@@ -411,6 +412,7 @@ export default {
     ERP_MANUFACTURING,
     ERP_SSR,
     ERP_SSR_DETAIL,
+    ERP_SSR_FOR_WO,
     ERP_JOB_CARDS,
     ERP_JOB_CARD_DETAIL,
     ERP_QUALITY_INSPECTION_DETAIL,
