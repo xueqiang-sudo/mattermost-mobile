@@ -12,6 +12,7 @@ import type TeamModel from '@typings/database/models/servers/team';
 
 import CompanyNewsScreen from './company_news_screen';
 import ErpModulesScreen from './erp_modules_screen';
+import ManufacturingOverviewScreen from './manufacturing_overview_screen';
 import SchedulesScreen from './schedules_screen';
 import TodosScreen from './todos_screen';
 import WorkspaceScreen from './workspace_screen';
@@ -19,6 +20,7 @@ import {
     CustomersScreen, SuppliersScreen, SalesOrdersScreen,
     PurchaseOrdersScreen, WorkOrdersScreen, ProjectsScreen as ErpProjectsScreen,
     StockScreen, QualityInspectionScreen, SubcontractingScreen,
+    SpinningStartupRecordsScreen, JobCardsScreen,
 } from './erp_screens';
 import {
     CustomerDetailScreen, CustomerFormScreen,
@@ -30,6 +32,7 @@ import {
     ItemStockScreen,
     QualityInspectionDetailScreen,
     SubcontractingDetailScreen,
+    SpinningStartupRecordDetailScreen, JobCardDetailScreen,
 } from './erp_screens/detail_and_form_screens';
 import AppWebView from '../apps/app_webview';
 import CloudDriveScreen from '../apps/cloud_drive/cloud_drive_screen';
@@ -168,6 +171,9 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen name={Screens.ERP_SALES_ORDERS} component={SalesOrdersScreen} options={{title: 'Sales Orders'}}/>
             <Stack.Screen name={Screens.ERP_PURCHASE_ORDERS} component={PurchaseOrdersScreen} options={{title: 'Purchase Orders'}}/>
             <Stack.Screen name={Screens.ERP_WORK_ORDERS} component={WorkOrdersScreen} options={{title: 'Manufacturing'}}/>
+            <Stack.Screen name={Screens.ERP_MANUFACTURING} component={ManufacturingOverviewScreen} options={{title: '生产制造'}}/>
+            <Stack.Screen name={Screens.ERP_SSR} component={SpinningStartupRecordsScreen} options={{title: '开机单'}}/>
+            <Stack.Screen name={Screens.ERP_JOB_CARDS} component={JobCardsScreen} options={{title: '作业卡'}}/>
             <Stack.Screen name={Screens.ERP_PROJECTS} component={ErpProjectsScreen} options={{title: 'Projects'}}/>
             <Stack.Screen name={Screens.ERP_STOCK} component={StockScreen} options={{title: 'Stock'}}/>
             <Stack.Screen name={Screens.ERP_QUALITY_INSPECTION} component={QualityInspectionScreen} options={{title: '质检'}}/>
@@ -182,6 +188,8 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen name={Screens.ERP_SALES_ORDER_DETAIL + 'Form'} component={SalesOrderFormScreen} options={{title: 'Edit Order'}}/>
             <Stack.Screen name={Screens.ERP_PURCHASE_ORDER_DETAIL} component={PurchaseOrderDetailScreen} options={{title: 'PO Detail'}}/>
             <Stack.Screen name={Screens.ERP_WORK_ORDER_DETAIL} component={WorkOrderDetailScreen} options={{title: 'Work Order Detail'}}/>
+            <Stack.Screen name={Screens.ERP_SSR_DETAIL} component={SpinningStartupRecordDetailScreen} options={{title: '开机单详情'}}/>
+            <Stack.Screen name={Screens.ERP_JOB_CARD_DETAIL} component={JobCardDetailScreen} options={{title: '作业卡详情'}}/>
             <Stack.Screen name={Screens.ERP_WORK_ORDER_DETAIL + 'Form'} component={WorkOrderFormScreen} options={{title: 'Edit Work Order'}}/>
             <Stack.Screen name={Screens.ERP_PROJECT_DETAIL} component={ProjectDetailScreen} options={{title: 'Project Detail'}}/>
             <Stack.Screen name={Screens.ERP_ITEM_STOCK} component={ItemStockScreen} options={{title: 'Stock Detail'}}/>

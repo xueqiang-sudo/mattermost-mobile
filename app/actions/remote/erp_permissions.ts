@@ -46,6 +46,9 @@ const WORKSPACE_DOCTYPES = [
     'Journal Entry',         // finance (流水账)
     'Subcontracting Order',  // subcontracting
     'Bin',                   // inventory
+    'Spinning Startup Record',  // 生产制造（开机单）
+    'Job Card',                // 生产制造（工序作业卡）
+    'Workstation',             // 生产制造（机台/产线）
 ];
 
 /**

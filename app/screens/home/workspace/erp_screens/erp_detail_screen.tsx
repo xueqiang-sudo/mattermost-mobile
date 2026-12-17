@@ -30,7 +30,9 @@ type DetailField = {
 
 type SubListConfig = {
     title: string;
-    fetchFn: (serverUrl: string, parentName: string) => Promise<any[]>;
+    /** 子表数据直接取 detail 响应里的数组（SSR 五个子表/工单 operations 随明细一次返回），设置后无需 fetchFn */
+    dataKey?: string;
+    fetchFn?: (serverUrl: string, parentName: string) => Promise<any[]>;
     fields: DetailField[];
 };
 
@@ -49,6 +51,12 @@ type ErpDetailScreenProps = {
     onDeleted?: (navigation: any) => void;
     /** 隐藏左上角状态徽标（个别页面不需要时使用） */
     hideStatusBadge?: boolean;
+    /** 状态徽标读取的字段（默认 status；SSR 用 startup_phase） */
+    statusKey?: string;
+    /** 状态→颜色自定义映射（默认 STATUS_COLORS；SSR 用中文阶段） */
+    statusColors?: Record<string, string>;
+    /** 主字段区后插入自定义渲染块（如工单→开机单跳转入口） */
+    extraRender?: (data: any, navigation: any) => React.ReactNode;
 };
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -207,6 +215,9 @@ const ErpDetailScreen = ({
     deleteFn,
     onDeleted,
     hideStatusBadge,
+    statusKey,
+    statusColors,
+    extraRender,
 }: ErpDetailScreenProps) => {
     const intl = useIntl();
     const theme = useTheme();
@@ -231,9 +242,16 @@ const ErpDetailScreen = ({
             if (subLists) {
                 const subs: Record<string, any[]> = {};
                 for (const sub of subLists) {
-                    try {
-                        subs[sub.title] = await sub.fetchFn(serverUrl, name);
-                    } catch {
+                    if (sub.dataKey) {
+                        // 子表数组已随 detail 响应返回，直接取
+                        subs[sub.title] = Array.isArray(detail?.[sub.dataKey]) ? detail[sub.dataKey] : [];
+                    } else if (sub.fetchFn) {
+                        try {
+                            subs[sub.title] = await sub.fetchFn(serverUrl, name);
+                        } catch {
+                            subs[sub.title] = [];
+                        }
+                    } else {
                         subs[sub.title] = [];
                     }
                 }
@@ -301,8 +319,9 @@ const ErpDetailScreen = ({
         );
     }
 
-    const status = data.status;
-    const statusColor = STATUS_COLORS[status] || theme.buttonBg;
+    const status = data[statusKey || 'status'];
+    const colorMap = statusColors || STATUS_COLORS;
+    const statusColor = colorMap[status] || theme.buttonBg;
     const hasProgress = data.qty != null && data.produced_qty != null;
     const progressPct = hasProgress ? Math.min(100, Math.round((data.produced_qty / data.qty) * 100)) : null;
     const hasPercentComplete = data.percent_complete != null;
@@ -351,6 +370,8 @@ const ErpDetailScreen = ({
                         );
                     })}
                 </View>
+
+                {extraRender?.(data, navigation)}
 
                 {subLists?.map((sub) => {
                     const items = subData[sub.title] || [];

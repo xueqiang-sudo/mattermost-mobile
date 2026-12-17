@@ -22,6 +22,7 @@ import {checkErpSuppliers, fetchApprovals, fetchHotProducts, fetchUserTodos, get
 import {fetchAnnouncements} from '../channel_list/company_announcements/announcement_api';
 
 import MarqueeList from './marquee_list';
+import {erpCount, fetchSpinningStartupRecords} from './erp_api';
 
 import type {Announcement} from '../channel_list/company_announcements/types';
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -65,6 +66,7 @@ const CARDS: WorkspaceCard[] = [
     {key: 'approvals', icon: 'check-circle-outline', labelId: 'workspace.card.approvals', defaultLabel: 'Approvals', screen: Screens.APPS_APPROVALS},
     {key: 'hot_products', icon: 'fire', labelId: 'erp.module.hot_products', defaultLabel: 'Hot Products', screen: Screens.APPS_HOT_PRODUCTS, analyticsDoctypes: ['Sales Order', 'Sales Invoice']},
     {key: 'work_orders', icon: 'cog-outline', labelId: 'erp.module.work_orders', defaultLabel: 'Manufacturing', screen: Screens.ERP_WORK_ORDERS, doctype: 'Work Order'},
+    {key: 'manufacturing', icon: 'layers-outline', labelId: 'erp.module.manufacturing', defaultLabel: '生产制造', screen: Screens.ERP_MANUFACTURING, doctype: 'Spinning Startup Record'},
     {key: 'customers', icon: 'account-multiple-outline', labelId: 'erp.module.customers', defaultLabel: 'Customers', screen: Screens.ERP_CUSTOMERS, doctype: 'Customer'},
     {key: 'suppliers', icon: 'car-outline', labelId: 'erp.module.suppliers', defaultLabel: 'Suppliers', screen: Screens.ERP_SUPPLIERS, doctype: 'Supplier'},
     {key: 'sales_orders', icon: 'file-text-outline', labelId: 'erp.module.sales_orders', defaultLabel: 'Sales Orders', screen: Screens.ERP_SALES_ORDERS, doctype: 'Sales Order'},
@@ -314,6 +316,59 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     sectionMore: {
         ...typography('Body', 50),
         color: theme.buttonBg,
+    },
+
+    // ---- 生产制造概览 section ----
+    mfgStatsRow: {
+        flexDirection: 'row',
+        gap: 6,
+        marginBottom: 8,
+    },
+    mfgStatChip: {
+        flex: 1,
+        alignItems: 'center',
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.04),
+        borderRadius: 8,
+        paddingVertical: 8,
+        paddingHorizontal: 2,
+    },
+    mfgStatValue: {
+        ...typography('Body', 200, 'SemiBold'),
+        color: theme.buttonBg,
+    },
+    mfgStatLabel: {
+        ...typography('Body', 50, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.56),
+        marginTop: 1,
+    },
+    mfgRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.03),
+        borderRadius: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        marginBottom: 6,
+    },
+    mfgRowDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 4,
+    },
+    mfgRowText: {
+        ...typography('Body', 75, 'Regular'),
+        color: theme.centerChannelColor,
+        flex: 1,
+    },
+    mfgRowPhase: {
+        ...typography('Body', 50, 'SemiBold'),
+    },
+    mfgEmptyText: {
+        ...typography('Body', 100, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.32),
+        paddingVertical: 12,
+        textAlign: 'center',
     },
 
     // ---- Wide preview cards ----
@@ -774,6 +829,8 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     const [newsItems, setNewsItems] = useState<Announcement[]>([]);
     const [todoItems, setTodoItems] = useState<Array<{key: string; text: string}>>([]);
     const [scheduleItems, setScheduleItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
+    const [mfgStats, setMfgStats] = useState<{woInProcess: number; ssrToday: number; ssrProducing: number; jobsActive: number} | null>(null);
+    const [mfgSsrItems, setMfgSsrItems] = useState<Array<{key: string; name: string; workstation: string; item: string; phase: string}>>([]);
 
     // 热销榜（仅 ERP 团队，取前 5 条）
     useEffect(() => {
@@ -846,6 +903,41 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
             canWrite: newsCanWriteRef.current,
         });
     }, [navigation]);
+
+    // 生产制造概览（仅 ERP 团队且有开机单读权限）：统计 + 在产开机单前 3 条
+    const ssrReadAllowed = isErpTeam && erpPermissions?.doctypes?.['Spinning Startup Record']?.read === true;
+    useEffect(() => {
+        if (!ssrReadAllowed) {
+            setMfgStats(null);
+            setMfgSsrItems([]);
+            return;
+        }
+        const load = async () => {
+            try {
+                const today = new Date();
+                const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+                const [woInProcess, ssrToday, ssrProducing, jobsActive, producing] = await Promise.all([
+                    erpCount(serverUrl, 'Work Order', [['status', '=', 'In Process'], ['docstatus', '<', 2]]),
+                    erpCount(serverUrl, 'Spinning Startup Record', [['startup_date', '=', todayStr]]),
+                    erpCount(serverUrl, 'Spinning Startup Record', [['startup_phase', '=', '生产中']]),
+                    erpCount(serverUrl, 'Job Card', [['status', 'in', ['Open', 'Material Transferred', 'Work In Progress']], ['docstatus', '<', 2]]),
+                    fetchSpinningStartupRecords(serverUrl, [['startup_phase', 'in', ['上机中', '生产中']]]),
+                ]);
+                setMfgStats({woInProcess, ssrToday, ssrProducing, jobsActive});
+                setMfgSsrItems((producing || []).slice(0, 3).map((s: any, idx: number) => ({
+                    key: s.name || String(idx),
+                    name: s.name || '',
+                    workstation: s.workstation || '-',
+                    item: s.production_item || '-',
+                    phase: s.startup_phase || '',
+                })));
+            } catch {
+                setMfgStats(null);
+                setMfgSsrItems([]);
+            }
+        };
+        load();
+    }, [serverUrl, ssrReadAllowed]);
 
     // 日程安排（所有用户；数据与日程页同源）
     useEffect(() => {
@@ -1097,6 +1189,53 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                         theme={theme}
                         emptyText={intl.formatMessage({id: 'home.empty.approvals', defaultMessage: '暂无待审批单据'})}
                     />)}
+
+                {/* 生产制造概览（ERP 团队且有开机单读权限） */}
+                {ssrReadAllowed && renderSection('layers-outline', 'erp.module.manufacturing', '生产制造',
+                    () => navigation.navigate(Screens.ERP_MANUFACTURING),
+                    <>
+                        {mfgStats && (
+                            <View style={styles.mfgStatsRow}>
+                                <View style={styles.mfgStatChip}>
+                                    <Text style={styles.mfgStatValue}>{mfgStats.woInProcess}</Text>
+                                    <Text style={styles.mfgStatLabel}>{intl.formatMessage({id: 'erp.manufacturing.stat.work_orders', defaultMessage: '进行中工单'})}</Text>
+                                </View>
+                                <View style={styles.mfgStatChip}>
+                                    <Text style={styles.mfgStatValue}>{mfgStats.ssrToday}</Text>
+                                    <Text style={styles.mfgStatLabel}>{intl.formatMessage({id: 'erp.manufacturing.stat.ssr_today', defaultMessage: '今日开机'})}</Text>
+                                </View>
+                                <View style={styles.mfgStatChip}>
+                                    <Text style={styles.mfgStatValue}>{mfgStats.ssrProducing}</Text>
+                                    <Text style={styles.mfgStatLabel}>{intl.formatMessage({id: 'erp.manufacturing.stat.producing', defaultMessage: '生产中机台'})}</Text>
+                                </View>
+                                <View style={styles.mfgStatChip}>
+                                    <Text style={styles.mfgStatValue}>{mfgStats.jobsActive}</Text>
+                                    <Text style={styles.mfgStatLabel}>{intl.formatMessage({id: 'erp.manufacturing.stat.active_jobs', defaultMessage: '在产工序'})}</Text>
+                                </View>
+                            </View>
+                        )}
+                        {mfgSsrItems.length === 0 ? (
+                            <Text style={styles.mfgEmptyText}>
+                                {intl.formatMessage({id: 'erp.manufacturing.empty_ssr', defaultMessage: '暂无在产开机单'})}
+                            </Text>
+                        ) : mfgSsrItems.map((it) => {
+                            const phaseColor = it.phase === '生产中' ? '#22c55e' : '#3b82f6';
+                            return (
+                                <TouchableOpacity
+                                    key={it.key}
+                                    style={styles.mfgRow}
+                                    activeOpacity={0.7}
+                                    onPress={() => navigation.navigate(Screens.ERP_SSR_DETAIL, {name: it.name})}
+                                >
+                                    <View style={[styles.mfgRowDot, {backgroundColor: phaseColor}]}/>
+                                    <Text style={styles.mfgRowText} numberOfLines={1}>
+                                        {`${it.workstation} · ${it.item} · ${it.name}`}
+                                    </Text>
+                                    <Text style={[styles.mfgRowPhase, {color: phaseColor}]}>{it.phase}</Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </>)}
 
                 {/* 日程安排 */}
                 {renderSection('calendar-outline', 'ai_agent.schedules', '日程安排',

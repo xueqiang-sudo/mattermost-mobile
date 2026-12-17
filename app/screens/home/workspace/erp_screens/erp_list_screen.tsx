@@ -47,6 +47,10 @@ type ErpListScreenProps = {
     onCreate?: (navigation: any) => void;
     canDelete?: boolean;
     onDelete?: (item: any, refresh: () => void) => void;
+    /** 状态徽标读取的字段（默认 status；开机单用 startup_phase） */
+    statusKey?: string;
+    /** 状态→主题键颜色映射（与内置 STATUS_COLORS 合并） */
+    statusColors?: Record<string, {bg: number; key: string}>;
 };
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -171,10 +175,17 @@ const STATUS_COLORS: Record<string, {bg: number; key: string}> = {
     'Not Started': {bg: 0.08, key: 'centerChannelColor'},
     Overdue: {bg: 0.12, key: 'errorTextColor'},
     Open: {bg: 0.12, key: 'buttonBg'},
+    'Work In Progress': {bg: 0.12, key: 'buttonBg'},
+    'On Hold': {bg: 0.12, key: 'errorTextColor'},
+    // 开机单生产阶段（中文）
+    '待上机': {bg: 0.08, key: 'centerChannelColor'},
+    '上机中': {bg: 0.12, key: 'buttonBg'},
+    '生产中': {bg: 0.12, key: 'onlineIndicator'},
+    '已完成': {bg: 0.12, key: 'onlineIndicator'},
 };
 
-function getStatusColor(status: string, theme: Theme): string {
-    const config = STATUS_COLORS[status];
+function getStatusColor(status: string, theme: Theme, extraColors?: Record<string, {bg: number; key: string}>): string {
+    const config = (extraColors && extraColors[status]) || STATUS_COLORS[status];
     if (!config) {return theme.buttonBg;}
     return (theme as any)[config.key] || theme.buttonBg;
 }
@@ -191,6 +202,8 @@ const ErpListScreen = ({
     onCreate,
     canDelete,
     onDelete,
+    statusKey,
+    statusColors,
 }: ErpListScreenProps) => {
     const intl = useIntl();
     const theme = useTheme();
@@ -260,9 +273,11 @@ const ErpListScreen = ({
         : data;
 
     const renderItem = useCallback(({item}: {item: any}) => {
-        const statusField = fields.find((f) => f.key === 'status');
-        const status = statusField ? item.status : undefined;
-        const statusColor = status ? getStatusColor(status, theme) : undefined;
+        // 状态徽标：默认读 item.status；statusKey 指定时读该字段（如开机单 startup_phase）
+        const effectiveStatusKey = statusKey || 'status';
+        const statusField = fields.find((f) => f.key === effectiveStatusKey);
+        const status = item[effectiveStatusKey];
+        const statusColor = status ? getStatusColor(String(status), theme, statusColors) : undefined;
 
         return (
             <TouchableOpacity
@@ -312,7 +327,7 @@ const ErpListScreen = ({
                 )}
             </TouchableOpacity>
         );
-    }, [fields, styles, theme, onItemPress, canDelete, onDelete, handleRefresh, intl]);
+    }, [fields, styles, theme, onItemPress, canDelete, onDelete, handleRefresh, intl, statusKey, statusColors]);
 
     if (loading) {
         return (

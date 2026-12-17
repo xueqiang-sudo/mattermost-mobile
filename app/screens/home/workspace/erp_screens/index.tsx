@@ -19,6 +19,8 @@ import {
     fetchStockBalances, fetchItems,
     fetchQualityInspections,
     fetchSubcontractingOrders,
+    fetchSpinningStartupRecords,
+    fetchJobCards,
 } from '../erp_api';
 
 import ErpListScreen from './erp_list_screen';
@@ -310,6 +312,78 @@ export const ProjectsScreen = ({navigation}: Props) => {
                 {key: 'priority', label: intl.formatMessage({id: 'erp.field.priority', defaultMessage: 'Priority'}), format: (val: any) => formatPriority(val, intl)},
             ]}
             searchPlaceholder={intl.formatMessage({id: 'erp.placeholder.search_projects', defaultMessage: 'Search projects...'})}
+            onItemPress={handlePress}
+        />
+    );
+};
+
+// ─── Spinning Startup Records (生产开机单) ───
+
+export const SpinningStartupRecordsScreen = ({navigation}: Props) => {
+    const intl = useIntl();
+
+    const tabs = [
+        {key: 'all', label: intl.formatMessage({id: 'erp.all', defaultMessage: 'All'}), filters: []},
+        {key: 'waiting', label: intl.formatMessage({id: 'erp.ssr.phase.waiting', defaultMessage: '待上机'}), filters: [['startup_phase', '=', '待上机']]},
+        {key: 'starting', label: intl.formatMessage({id: 'erp.ssr.phase.starting', defaultMessage: '上机中'}), filters: [['startup_phase', '=', '上机中']]},
+        {key: 'producing', label: intl.formatMessage({id: 'erp.ssr.phase.producing', defaultMessage: '生产中'}), filters: [['startup_phase', '=', '生产中']]},
+        {key: 'done', label: intl.formatMessage({id: 'erp.ssr.phase.done', defaultMessage: '已完成'}), filters: [['startup_phase', '=', '已完成']]},
+    ];
+
+    const handlePress = useCallback(async (item: any) => {
+        navigation.navigate('ErpSsrDetail', {name: item.name});
+    }, [navigation]);
+
+    return (
+        <ErpListScreen
+            navigation={navigation}
+            title={intl.formatMessage({id: 'erp.ssr', defaultMessage: '开机单'})}
+            fetchFn={fetchSpinningStartupRecords}
+            tabs={tabs}
+            statusKey='startup_phase'
+            fields={[
+                {key: 'name', label: intl.formatMessage({id: 'erp.ssr.field.doc_no', defaultMessage: '单号'})},
+                {key: 'workstation', label: intl.formatMessage({id: 'erp.ssr.field.workstation', defaultMessage: '机台'})},
+                {key: 'production_item', label: intl.formatMessage({id: 'erp.field.product', defaultMessage: 'Product'})},
+                {key: 'work_order', label: intl.formatMessage({id: 'erp.ssr.field.work_order', defaultMessage: '工单'})},
+                {key: 'startup_date', label: intl.formatMessage({id: 'erp.ssr.field.startup_date', defaultMessage: '开机日期'}), format: formatDate},
+            ]}
+            searchPlaceholder={intl.formatMessage({id: 'erp.placeholder.search_ssr', defaultMessage: '搜索开机单/工单/机台...'})}
+            onItemPress={handlePress}
+        />
+    );
+};
+
+// ─── Job Cards (工序作业卡) ───
+
+export const JobCardsScreen = ({navigation}: Props) => {
+    const intl = useIntl();
+
+    const tabs = [
+        {key: 'all', label: intl.formatMessage({id: 'erp.all', defaultMessage: 'All'}), filters: [['docstatus', '<', 2]]},
+        {key: 'open', label: intl.formatMessage({id: 'erp.job_card.open', defaultMessage: '待作业'}), filters: [['docstatus', '<', 2], ['status', 'in', ['Open', 'Material Transferred']]]},
+        {key: 'wip', label: intl.formatMessage({id: 'erp.job_card.wip', defaultMessage: '作业中'}), filters: [['docstatus', '<', 2], ['status', '=', 'Work In Progress']]},
+        {key: 'completed', label: intl.formatMessage({id: 'erp.completed', defaultMessage: 'Completed'}), filters: [['docstatus', '=', 1], ['status', '=', 'Completed']]},
+    ];
+
+    const handlePress = useCallback(async (item: any) => {
+        navigation.navigate('ErpJobCardDetail', {name: item.name});
+    }, [navigation]);
+
+    return (
+        <ErpListScreen
+            navigation={navigation}
+            title={intl.formatMessage({id: 'erp.job_cards', defaultMessage: '作业卡'})}
+            fetchFn={fetchJobCards}
+            tabs={tabs}
+            fields={[
+                {key: 'operation', label: intl.formatMessage({id: 'erp.job_card.field.operation', defaultMessage: '工序'})},
+                {key: 'workstation', label: intl.formatMessage({id: 'erp.ssr.field.workstation', defaultMessage: '机台'})},
+                {key: 'work_order', label: intl.formatMessage({id: 'erp.ssr.field.work_order', defaultMessage: '工单'})},
+                {key: 'total_completed_qty', label: intl.formatMessage({id: 'erp.job_card.field.completed_qty', defaultMessage: '完成数量'}), format: (val: any, item: any) => (val != null || item?.for_quantity != null) ? `${val ?? 0} / ${item?.for_quantity ?? '-'}` : '-'},
+                {key: 'total_time_in_mins', label: intl.formatMessage({id: 'erp.job_card.field.total_time', defaultMessage: '总工时(分)'}), format: (val: any) => val != null ? String(val) : '-'},
+            ]}
+            searchPlaceholder={intl.formatMessage({id: 'erp.placeholder.search_job_cards', defaultMessage: '搜索工序/机台/工单...'})}
             onItemPress={handlePress}
         />
     );

@@ -3,6 +3,11 @@
 
 import React from 'react';
 import {useIntl} from 'react-intl';
+import {Text, TouchableOpacity} from 'react-native';
+
+import CompassIcon from '@components/compass_icon';
+import {useTheme} from '@context/theme';
+import {makeStyleSheetFromTheme} from '@utils/theme';
 
 import {
     fetchCustomerDetail, fetchCustomerOrders,
@@ -18,6 +23,8 @@ import {
     fetchStockBalances,
     fetchQualityInspectionDetail,
     fetchSubcontractingOrderDetail,
+    fetchSpinningStartupRecordDetail,
+    fetchJobCardDetail,
 } from '../erp_api';
 
 import ErpDetailScreen from './erp_detail_screen';
@@ -30,6 +37,31 @@ const formatDate = (val: any) => {
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     } catch {return val;}
 };
+
+const formatDateTime = (val: any) => {
+    if (!val) {return '-';}
+    try {
+        const d = new Date(val);
+        return `${formatDate(val)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    } catch {return val;}
+};
+
+// 工单详情「开机单」跳转入口按钮（extraRender 用）
+const getExtraStyles = makeStyleSheetFromTheme((theme: Theme) => ({
+    ssrEntryButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: theme.buttonBg,
+        borderRadius: 10,
+        padding: 14,
+        marginBottom: 12,
+    },
+    ssrEntryText: {
+        color: theme.buttonColor,
+        fontWeight: '600',
+    },
+}));
 
 const formatMoney = (val: any, item?: any) => {
     if (val == null) {return '-';}
@@ -295,6 +327,8 @@ export const PurchaseOrderDetailScreen = (props: any) => {
 
 export const WorkOrderDetailScreen = (props: any) => {
     const intl = useIntl();
+    const theme = useTheme();
+    const styles = getExtraStyles(theme);
     return (
         <ErpDetailScreen
             {...props}
@@ -314,6 +348,35 @@ export const WorkOrderDetailScreen = (props: any) => {
                 {key: 'wip_warehouse', label: intl.formatMessage({id: 'erp.field.wip_warehouse', defaultMessage: 'WIP Warehouse'})},
                 {key: 'fg_warehouse', label: intl.formatMessage({id: 'erp.field.fg_warehouse', defaultMessage: 'Finished Goods Warehouse'})},
             ]}
+            // 工序计划子表：operations 数组随工单明细一次返回（dataKey 直取）
+            subLists={[{
+                title: intl.formatMessage({id: 'erp.work_order.operations', defaultMessage: '工序计划'}),
+                dataKey: 'operations',
+                fields: [
+                    {key: 'operation', label: intl.formatMessage({id: 'erp.job_card.field.operation', defaultMessage: '工序'})},
+                    {key: 'workstation', label: intl.formatMessage({id: 'erp.ssr.field.workstation', defaultMessage: '机台'})},
+                    {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                    {key: 'completed_qty', label: intl.formatMessage({id: 'erp.job_card.field.completed_qty', defaultMessage: '完成数量'}), format: (val: any) => val != null ? String(val) : '-'},
+                    {key: 'planned_start_time', label: intl.formatMessage({id: 'erp.field.planned_start', defaultMessage: 'Planned Start'}), format: formatDateTime},
+                    {key: 'planned_end_time', label: intl.formatMessage({id: 'erp.field.planned_end', defaultMessage: 'Planned End'}), format: formatDateTime},
+                ],
+            }]}
+            // 开机单入口：工单上有关联单号时显示跳转按钮
+            extraRender={(data: any, navigation: any) => {
+                if (!data?.spinning_startup_record) {return null;}
+                return (
+                    <TouchableOpacity
+                        style={styles.ssrEntryButton}
+                        onPress={() => navigation.navigate('ErpSsrDetail', {name: data.spinning_startup_record})}
+                        activeOpacity={0.7}
+                    >
+                        <Text style={styles.ssrEntryText}>
+                            {`${intl.formatMessage({id: 'erp.ssr', defaultMessage: '开机单'})}: ${data.spinning_startup_record}`}
+                        </Text>
+                        <CompassIcon name='chevron-right' size={18} color='#FFFFFF'/>
+                    </TouchableOpacity>
+                );
+            }}
             canEdit={true}
             editScreen='ErpWorkOrderDetailForm'
         />
@@ -461,6 +524,143 @@ export const SubcontractingDetailScreen = (props: any) => {
                 {key: 'per_received', label: intl.formatMessage({id: 'erp.field.received', defaultMessage: '% Received'}), format: (val: any) => val != null ? `${val}%` : '-'},
                 {key: 'supplier_warehouse', label: intl.formatMessage({id: 'erp.field.supplier_warehouse', defaultMessage: 'Job Worker Warehouse'})},
             ]}
+        />
+    );
+};
+
+// ─── Spinning Startup Record Detail（生产开机单详情） ───
+
+// 开机单生产阶段配色（statusKey=startup_phase，中文阶段）
+const SSR_STATUS_COLORS: Record<string, string> = {
+    '待上机': '#9ca3af',
+    '上机中': '#3b82f6',
+    '生产中': '#22c55e',
+    '已完成': '#16a34a',
+};
+
+export const SpinningStartupRecordDetailScreen = (props: any) => {
+    const intl = useIntl();
+    return (
+        <ErpDetailScreen
+            {...props}
+            title={intl.formatMessage({id: 'erp.detail.ssr', defaultMessage: '开机单详情'})}
+            fetchDetailFn={fetchSpinningStartupRecordDetail}
+            statusKey='startup_phase'
+            statusColors={SSR_STATUS_COLORS}
+            fields={[
+                {key: 'work_order', label: intl.formatMessage({id: 'erp.ssr.field.work_order', defaultMessage: '工单'})},
+                {key: 'production_item', label: intl.formatMessage({id: 'erp.field.product', defaultMessage: 'Product'})},
+                {key: 'workstation', label: intl.formatMessage({id: 'erp.ssr.field.workstation', defaultMessage: '机台'})},
+                {key: 'batch_no', label: intl.formatMessage({id: 'erp.ssr.field.batch_no', defaultMessage: '生产批次'})},
+                {key: 'startup_date', label: intl.formatMessage({id: 'erp.ssr.field.startup_date', defaultMessage: '开机日期'}), format: formatDate},
+                {key: 'attempt_count', label: intl.formatMessage({id: 'erp.ssr.field.attempt_count', defaultMessage: '尝试次数'})},
+                {key: 'env_air_temp', label: intl.formatMessage({id: 'erp.ssr.field.env_air_temp', defaultMessage: '风温(°C)'})},
+                {key: 'env_air_speed', label: intl.formatMessage({id: 'erp.ssr.field.env_air_speed', defaultMessage: '风速(m/s)'})},
+                {key: 'env_check_result', label: intl.formatMessage({id: 'erp.ssr.field.env_check_result', defaultMessage: '环境检测结果'})},
+                {key: 'oil_observation', label: intl.formatMessage({id: 'erp.ssr.field.oil_observation', defaultMessage: '油剂观察'})},
+                {key: 'first_qc_count', label: intl.formatMessage({id: 'erp.ssr.field.first_qc_count', defaultMessage: '质检轮次'})},
+                {key: 'first_check_result', label: intl.formatMessage({id: 'erp.ssr.field.first_check_result', defaultMessage: '首检结果'})},
+                {key: 'first_qc_inspection', label: intl.formatMessage({id: 'erp.ssr.field.first_qc_inspection', defaultMessage: '首批质检单'})},
+                {key: 'actual_mb_ratio', label: intl.formatMessage({id: 'erp.ssr.field.actual_mb_ratio', defaultMessage: '母粒添加比(%)'})},
+                {key: 'actual_spin_temp_zone1', label: intl.formatMessage({id: 'erp.ssr.field.actual_spin_temp_zone1', defaultMessage: '纺温一区(°C)'})},
+                {key: 'actual_spin_temp_zone2', label: intl.formatMessage({id: 'erp.ssr.field.actual_spin_temp_zone2', defaultMessage: '纺温二区(°C)'})},
+                {key: 'actual_spin_temp_zone3', label: intl.formatMessage({id: 'erp.ssr.field.actual_spin_temp_zone3', defaultMessage: '纺温三区(°C)'})},
+                {key: 'actual_spin_speed', label: intl.formatMessage({id: 'erp.ssr.field.actual_spin_speed', defaultMessage: '纺速(m/min)'})},
+                {key: 'actual_roll_weight', label: intl.formatMessage({id: 'erp.ssr.field.actual_roll_weight', defaultMessage: '定重(kg)'})},
+            ]}
+            subLists={[
+                {
+                    title: intl.formatMessage({id: 'erp.ssr.sublist.attempts', defaultMessage: '上机尝试记录'}),
+                    dataKey: 'attempt_logs',
+                    fields: [
+                        {key: 'attempt_no', label: intl.formatMessage({id: 'erp.ssr.field.attempt_no', defaultMessage: '序号'})},
+                        {key: 'result', label: intl.formatMessage({id: 'erp.field.result', defaultMessage: '结果'})},
+                        {key: 'duration', label: intl.formatMessage({id: 'erp.ssr.field.duration', defaultMessage: '耗时(分钟)'}), format: (val: any) => val != null ? String(val) : '-'},
+                        {key: 'start_time', label: intl.formatMessage({id: 'erp.ssr.field.start_time', defaultMessage: '开始时间'}), format: formatDateTime},
+                        {key: 'end_time', label: intl.formatMessage({id: 'erp.ssr.field.end_time', defaultMessage: '结束时间'}), format: formatDateTime},
+                        {key: 'adjustment', label: intl.formatMessage({id: 'erp.ssr.field.adjustment', defaultMessage: '调整措施'})},
+                        {key: 'report_note', label: intl.formatMessage({id: 'erp.ssr.field.report_note', defaultMessage: '汇报说明'})},
+                    ],
+                },
+                {
+                    title: intl.formatMessage({id: 'erp.ssr.sublist.ratio_logs', defaultMessage: '配比微调记录'}),
+                    dataKey: 'ratio_logs',
+                    fields: [
+                        {key: 'item_code', label: intl.formatMessage({id: 'erp.field.item_code', defaultMessage: 'Item Code'})},
+                        {key: 'std_ratio', label: intl.formatMessage({id: 'erp.ssr.field.std_ratio', defaultMessage: '标准比例(%)'}), format: (val: any) => val != null ? String(val) : '-'},
+                        {key: 'actual_ratio', label: intl.formatMessage({id: 'erp.ssr.field.actual_ratio', defaultMessage: '实际比例(%)'}), format: (val: any) => val != null ? String(val) : '-'},
+                        {key: 'reason', label: intl.formatMessage({id: 'erp.ssr.field.reason', defaultMessage: '微调原因'})},
+                        {key: 'adjusted_by', label: intl.formatMessage({id: 'erp.ssr.field.adjusted_by', defaultMessage: '调整人'})},
+                    ],
+                },
+                {
+                    title: intl.formatMessage({id: 'erp.ssr.sublist.color_logs', defaultMessage: '对色记录'}),
+                    dataKey: 'color_logs',
+                    fields: [
+                        {key: 'round_no', label: intl.formatMessage({id: 'erp.ssr.field.round_no', defaultMessage: '轮次'})},
+                        {key: 'result', label: intl.formatMessage({id: 'erp.field.result', defaultMessage: '结果'})},
+                        {key: 'colorist', label: intl.formatMessage({id: 'erp.ssr.field.colorist', defaultMessage: '对色人'})},
+                        {key: 'match_time', label: intl.formatMessage({id: 'erp.ssr.field.match_time', defaultMessage: '对色时间'}), format: formatDateTime},
+                        {key: 'notes', label: intl.formatMessage({id: 'erp.ssr.field.notes', defaultMessage: '备注'})},
+                    ],
+                },
+                {
+                    title: intl.formatMessage({id: 'erp.ssr.sublist.first_qc_logs', defaultMessage: '首批质检记录'}),
+                    dataKey: 'first_qc_logs',
+                    fields: [
+                        {key: 'qc_round', label: intl.formatMessage({id: 'erp.ssr.field.qc_round', defaultMessage: '质检轮次'})},
+                        {key: 'check_result', label: intl.formatMessage({id: 'erp.ssr.field.check_result', defaultMessage: '本轮结果'})},
+                        {key: 'quality_inspection', label: intl.formatMessage({id: 'erp.ssr.field.first_qc_inspection', defaultMessage: '首批质检单'})},
+                        {key: 'remarks', label: intl.formatMessage({id: 'erp.ssr.field.notes', defaultMessage: '备注'})},
+                    ],
+                },
+                {
+                    title: intl.formatMessage({id: 'erp.ssr.sublist.incident_logs', defaultMessage: '生产异常记录'}),
+                    dataKey: 'incident_logs',
+                    fields: [
+                        {key: 'incident_type', label: intl.formatMessage({id: 'erp.ssr.field.incident_type', defaultMessage: '异常类型'})},
+                        {key: 'result', label: intl.formatMessage({id: 'erp.field.result', defaultMessage: '处理结果'})},
+                        {key: 'incident_time', label: intl.formatMessage({id: 'erp.ssr.field.incident_time', defaultMessage: '发生时间'}), format: formatDateTime},
+                        {key: 'phenomenon', label: intl.formatMessage({id: 'erp.ssr.field.phenomenon', defaultMessage: '现象'})},
+                        {key: 'action_taken', label: intl.formatMessage({id: 'erp.ssr.field.action_taken', defaultMessage: '处理措施'})},
+                    ],
+                },
+            ]}
+        />
+    );
+};
+
+// ─── Job Card Detail（作业卡详情） ───
+
+export const JobCardDetailScreen = (props: any) => {
+    const intl = useIntl();
+    return (
+        <ErpDetailScreen
+            {...props}
+            title={intl.formatMessage({id: 'erp.detail.job_card', defaultMessage: '作业卡详情'})}
+            fetchDetailFn={fetchJobCardDetail}
+            fields={[
+                {key: 'work_order', label: intl.formatMessage({id: 'erp.ssr.field.work_order', defaultMessage: '工单'})},
+                {key: 'operation', label: intl.formatMessage({id: 'erp.job_card.field.operation', defaultMessage: '工序'})},
+                {key: 'workstation', label: intl.formatMessage({id: 'erp.ssr.field.workstation', defaultMessage: '机台'})},
+                {key: 'production_item', label: intl.formatMessage({id: 'erp.field.product', defaultMessage: 'Product'})},
+                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                {key: 'for_quantity', label: intl.formatMessage({id: 'erp.field.planned_qty', defaultMessage: 'Planned Qty'}), format: (val: any) => val != null ? String(val) : '-'},
+                {key: 'total_completed_qty', label: intl.formatMessage({id: 'erp.job_card.field.completed_qty', defaultMessage: '完成数量'}), format: (val: any) => val != null ? String(val) : '-'},
+                {key: 'total_time_in_mins', label: intl.formatMessage({id: 'erp.job_card.field.total_time', defaultMessage: '总工时(分)'}), format: (val: any) => val != null ? String(val) : '-'},
+                {key: 'posting_date', label: intl.formatMessage({id: 'erp.field.date', defaultMessage: 'Date'}), format: formatDate},
+            ]}
+            subLists={[{
+                title: intl.formatMessage({id: 'erp.job_card.sublist.time_logs', defaultMessage: '工时记录'}),
+                dataKey: 'time_logs',
+                fields: [
+                    {key: 'from_time', label: intl.formatMessage({id: 'erp.ssr.field.start_time', defaultMessage: '开始时间'}), format: formatDateTime},
+                    {key: 'to_time', label: intl.formatMessage({id: 'erp.ssr.field.end_time', defaultMessage: '结束时间'}), format: formatDateTime},
+                    {key: 'time_in_mins', label: intl.formatMessage({id: 'erp.ssr.field.duration', defaultMessage: '耗时(分钟)'}), format: (val: any) => val != null ? String(val) : '-'},
+                    {key: 'completed_qty', label: intl.formatMessage({id: 'erp.job_card.field.completed_qty', defaultMessage: '完成数量'}), format: (val: any) => val != null ? String(val) : '-'},
+                    {key: 'employee', label: intl.formatMessage({id: 'erp.job_card.field.employee', defaultMessage: '操作员'})},
+                ],
+            }]}
         />
     );
 };

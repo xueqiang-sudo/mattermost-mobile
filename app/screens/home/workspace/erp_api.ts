@@ -266,6 +266,47 @@ export async function fetchWarehouses(serverUrl: string): Promise<any[]> {
     );
 }
 
+// ─── Spinning Startup Records (生产开机单) ───
+
+export async function fetchSpinningStartupRecords(serverUrl: string, filtersOrOffset?: any, offset = 0): Promise<any[]> {
+    const filters = Array.isArray(filtersOrOffset) ? filtersOrOffset : [];
+    const start = Array.isArray(filtersOrOffset) ? offset : (filtersOrOffset || 0);
+    return erpList(serverUrl, 'Spinning Startup Record',
+        ['name', 'work_order', 'production_item', 'workstation', 'batch_no', 'startup_date', 'startup_phase', 'first_check_result', 'attempt_count', 'first_qc_count', 'modified'],
+        filters, 50, start,
+    );
+}
+
+export async function fetchSpinningStartupRecordDetail(serverUrl: string, name: string): Promise<any> {
+    return erpGet(serverUrl, 'Spinning Startup Record', name);
+}
+
+// ─── Job Cards (工序作业卡) ───
+
+export async function fetchJobCards(serverUrl: string, filtersOrOffset?: any, offset = 0): Promise<any[]> {
+    const filters = Array.isArray(filtersOrOffset) ? filtersOrOffset : [];
+    const start = Array.isArray(filtersOrOffset) ? offset : (filtersOrOffset || 0);
+    return erpList(serverUrl, 'Job Card',
+        ['name', 'work_order', 'operation', 'workstation', 'production_item', 'status', 'for_quantity', 'total_completed_qty', 'total_time_in_mins', 'modified'],
+        filters, 50, start,
+    );
+}
+
+export async function fetchJobCardDetail(serverUrl: string, name: string): Promise<any> {
+    return erpGet(serverUrl, 'Job Card', name);
+}
+
+// ─── Workstations (机台) ───
+
+export async function fetchWorkstations(serverUrl: string, filtersOrOffset?: any, offset = 0): Promise<any[]> {
+    const filters = Array.isArray(filtersOrOffset) ? filtersOrOffset : [];
+    const start = Array.isArray(filtersOrOffset) ? offset : (filtersOrOffset || 0);
+    return erpList(serverUrl, 'Workstation',
+        ['name', 'workstation_name', 'plant_floor', 'workstation_type', 'modified'],
+        filters, 200, start,
+    );
+}
+
 // ─── Quality Inspection ───
 
 export async function fetchQualityInspections(serverUrl: string, filtersOrOffset?: any, offset = 0): Promise<any[]> {
