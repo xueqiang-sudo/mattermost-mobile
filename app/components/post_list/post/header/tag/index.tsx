@@ -4,20 +4,26 @@
 import React from 'react';
 import {defineMessage} from 'react-intl';
 
-import Tag, {BotTag, GuestTag} from '@components/tag';
+import Tag, {AiTag, BotTag, GuestTag} from '@components/tag';
 
 type HeaderTagProps = {
     isAutomation?: boolean;
     isAutoResponder?: boolean;
+    isAiGenerated?: boolean;
     showGuestTag?: boolean;
 }
 
 const autoResponderMessage = defineMessage({id: 'post_info.auto_responder', defaultMessage: 'Automatic Reply'});
 
 const HeaderTag = ({
-    isAutomation, isAutoResponder, showGuestTag,
+    isAutomation, isAutoResponder, isAiGenerated, showGuestTag,
 }: HeaderTagProps) => {
-    if (isAutomation) {
+    if (isAiGenerated) {
+        // AI 生成标识优先于 BOT 标签（OpenSquilla 机器人回复 props.ai_generated）
+        return (
+            <AiTag testID='post_header.ai.tag'/>
+        );
+    } else if (isAutomation) {
         return (
             <BotTag testID='post_header.bot.tag'/>
         );

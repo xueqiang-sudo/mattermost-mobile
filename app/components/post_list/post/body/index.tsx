@@ -10,6 +10,7 @@ import CompassIcon from '@components/compass_icon';
 import Files from '@components/files';
 import FormattedText from '@components/formatted_text';
 import JumboEmoji from '@components/jumbo_emoji';
+import AiTag from '@components/tag/ai_tag';
 import {Events, Screens} from '@constants';
 import {PostTypes} from '@constants/post';
 import {PROFILE_PICTURE_SIZE} from '@constants/view';
@@ -357,6 +358,8 @@ const Body = ({
         displayMessage = displayMessage.replace(/^@\w+\s*/, '').trim();
     }
     const quotedPostId = post.props?.quoted_post_id;
+    // AI 生成标识（微信风格私聊）：昵称行被隐藏，AI 徽章改在气泡下方显示
+    const showAiTagOnBubble = weChatStyleActive && channel?.type === 'D' && Boolean(post.props?.ai_generated) && !hasBeenDeleted;
     const hasTextMessage = Boolean(displayMessage.length || (isEdited && !hasFiles));
     const isMediaOnlyWeChat = weChatStyleActive && !hasBeenDeleted && hasFiles && !hasTextMessage && !hasContent;
     const isSystemPost = isSystemMessage(post);
@@ -614,6 +617,11 @@ const Body = ({
                 {body}
                 {weChatStyleActive && filesSection}
                 {quotedSection}
+                {showAiTagOnBubble &&
+                    <View style={{alignSelf: 'flex-start', marginTop: 2}}>
+                        <AiTag size='xs' testID='post_body.ai.tag'/>
+                    </View>
+                }
             </>
         );
     } else if (weChatStyleActive && chatBubbleSurface) {
@@ -646,6 +654,12 @@ const Body = ({
                         />
                     )}
                 </View>
+                {/* AI 生成标识：私聊昵称行隐藏，徽章显示在气泡下方 */}
+                {showAiTagOnBubble &&
+                    <View style={{alignSelf: 'flex-start', marginTop: 2}}>
+                        <AiTag size='xs' testID='post_body.ai.tag'/>
+                    </View>
+                }
                 {/* 文件渲染在气泡外，不带背景色 */}
                 {showFilesOutsideBubble && filesSection}
                 {/* 引用预览渲染在气泡外（下方），不带背景色 */}
