@@ -24,7 +24,7 @@ import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {stripScheduleMentionPrefix} from './schedule_display';
+import {buildScheduleDisplayText} from './schedule_display';
 
 type Schedule = {
     id: string;
@@ -69,6 +69,16 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
+    },
+    titleRow: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginRight: 8,
+    },
+    titleIcon: {
+        marginTop: 1,
     },
     cardTitle: {
         flex: 1,
@@ -203,7 +213,7 @@ const SchedulesScreen = () => {
             intl.formatMessage({id: 'schedules.delete_title', defaultMessage: '删除日程'}),
             intl.formatMessage(
                 {id: 'schedules.delete_confirm', defaultMessage: '确定删除「{name}」吗？'},
-                {name: schedule.name},
+                {name: buildScheduleDisplayText(schedule.next_run, schedule.name || schedule.message)},
             ),
             [
                 {
@@ -324,14 +334,26 @@ const SchedulesScreen = () => {
                 {schedules.length === 0 ? null : (
                     schedules.map((schedule) => {
                         const statusStyle = getStatusStyle(schedule.status, schedule.enabled);
-                        // 标题去掉 @用户名 前缀；去掉后为空时兜底显示原始 name
-                        const displayName = stripScheduleMentionPrefix(schedule.name) || schedule.name;
+                        // 单行「提醒: 今天 16:00 开会」：时间取 next_run，摘要清洗 name/message
+                        // （去 @手机号、⏰/提醒： 前缀、前导时间词，口径与 opensquilla 一致）
+                        const displayText = buildScheduleDisplayText(
+                            schedule.next_run,
+                            schedule.name || schedule.message,
+                        );
                         return (
                             <View key={schedule.id} style={styles.card}>
                                 <View style={styles.cardHeader}>
-                                    <Text style={styles.cardTitle} numberOfLines={2}>
-                                        {displayName}
-                                    </Text>
+                                    <View style={styles.titleRow}>
+                                        <CompassIcon
+                                            name='bell-ring-outline'
+                                            size={16}
+                                            color={theme.buttonBg}
+                                            style={styles.titleIcon}
+                                        />
+                                        <Text style={styles.cardTitle} numberOfLines={1}>
+                                            {displayText}
+                                        </Text>
+                                    </View>
                                     <View style={styles.cardFooterRight}>
                                         <View style={[styles.statusBadge, {backgroundColor: statusStyle.bg}]}>
                                             <Text style={[styles.statusText, {color: statusStyle.color}]}>
