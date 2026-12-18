@@ -2806,6 +2806,7 @@
   "post_draft.voice.too_short": "Recording too short",
   "post_draft.voice.upload_failed": "Failed to upload voice",
   "post_header.visible_message": "(Only visible to you)",
+  "post_info.ai": "AI Generated",
   "post_info.auto_responder": "Automatic Reply",
   "post_info.bot": "Bot",
   "post_info.consult_expert": "Consult Expert",

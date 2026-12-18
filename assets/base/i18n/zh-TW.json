@@ -2406,6 +2406,7 @@
   "post_draft.voice.too_short": "錄音時間太短",
   "post_draft.voice.upload_failed": "上傳語音文件失敗",
   "post_header.visible_message": "(僅對您可見)",
+  "post_info.ai": "由AI生成",
   "post_info.auto_responder": "自動回覆",
   "post_info.bot": "Bot",
   "post_info.consult_expert": "諮詢專家",

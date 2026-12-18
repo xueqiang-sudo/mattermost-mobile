@@ -2852,6 +2852,7 @@
   "post_draft.voice.too_short": "录音时间太短",
   "post_draft.voice.upload_failed": "上传语音文件失败",
   "post_header.visible_message": "(仅对您可见)",
+  "post_info.ai": "由AI生成",
   "post_info.auto_responder": "自动回复",
   "post_info.bot": "Bot",
   "post_info.consult_expert": "咨询专家",

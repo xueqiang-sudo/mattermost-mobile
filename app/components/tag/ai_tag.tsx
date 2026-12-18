@@ -8,7 +8,7 @@ import Tag from './base_tag';
 
 const aiMessage = defineMessage({
     id: 'post_info.ai',
-    defaultMessage: 'AI',
+    defaultMessage: '由AI生成',
 });
 
 type AiTagProps = Omit<ComponentProps<typeof Tag>, 'message' | 'icon' | 'type'>;
