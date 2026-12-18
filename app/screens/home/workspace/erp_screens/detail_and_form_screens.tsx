@@ -355,7 +355,7 @@ export const WorkOrderDetailScreen = (props: any) => {
                 fields: [
                     {key: 'operation', label: intl.formatMessage({id: 'erp.job_card.field.operation', defaultMessage: '工序'})},
                     {key: 'workstation', label: intl.formatMessage({id: 'erp.ssr.field.workstation', defaultMessage: '机台'})},
-                    {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                    {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
                     {key: 'completed_qty', label: intl.formatMessage({id: 'erp.job_card.field.completed_qty', defaultMessage: '完成数量'}), format: (val: any) => val != null ? String(val) : '-'},
                     {key: 'planned_start_time', label: intl.formatMessage({id: 'erp.field.planned_start', defaultMessage: 'Planned Start'}), format: formatDateTime},
                     {key: 'planned_end_time', label: intl.formatMessage({id: 'erp.field.planned_end', defaultMessage: 'Planned End'}), format: formatDateTime},
@@ -377,7 +377,8 @@ export const WorkOrderDetailScreen = (props: any) => {
                     </TouchableOpacity>
                 );
             }}
-            canEdit={true}
+            // 暂时隐藏编辑按钮（工单编辑功能待定，恢复改回 canEdit={true} 即可）
+            canEdit={false}
             editScreen='ErpWorkOrderDetailForm'
         />
     );
@@ -644,7 +645,7 @@ export const JobCardDetailScreen = (props: any) => {
                 {key: 'operation', label: intl.formatMessage({id: 'erp.job_card.field.operation', defaultMessage: '工序'})},
                 {key: 'workstation', label: intl.formatMessage({id: 'erp.ssr.field.workstation', defaultMessage: '机台'})},
                 {key: 'production_item', label: intl.formatMessage({id: 'erp.field.product', defaultMessage: 'Product'})},
-                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'})},
+                {key: 'status', label: intl.formatMessage({id: 'erp.field.status', defaultMessage: 'Status'}), format: (val: any) => formatOrderStatus(val, intl)},
                 {key: 'for_quantity', label: intl.formatMessage({id: 'erp.field.planned_qty', defaultMessage: 'Planned Qty'}), format: (val: any) => val != null ? String(val) : '-'},
                 {key: 'total_completed_qty', label: intl.formatMessage({id: 'erp.job_card.field.completed_qty', defaultMessage: '完成数量'}), format: (val: any) => val != null ? String(val) : '-'},
                 {key: 'total_time_in_mins', label: intl.formatMessage({id: 'erp.job_card.field.total_time', defaultMessage: '总工时(分)'}), format: (val: any) => val != null ? String(val) : '-'},

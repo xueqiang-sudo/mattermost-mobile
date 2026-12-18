@@ -186,6 +186,15 @@ function getStatusColor(status: string, theme: Theme): string {
     return (theme as any)[config.key] || theme.buttonBg;
 }
 
+// 状态文案走 i18n（erp.status.*，与 erp_screens formatOrderStatus 同口径，未知状态回退原文）
+const formatStatus = (val: any, intl: any) => {
+    if (!val) {
+        return '-';
+    }
+    const key = `erp.status.${String(val).toLowerCase().replace(/\s+/g, '_')}`;
+    return intl.formatMessage({id: key, defaultMessage: String(val)});
+};
+
 const formatDate = (val: any) => {
     if (!val) {
         return '-';
@@ -294,7 +303,7 @@ const ManufacturingPlanScreen = ({navigation}: Props) => {
                     </Text>
                     {item.status && (
                         <View style={[styles.statusBadge, {backgroundColor: changeOpacity(statusColor, 0.12)}]}>
-                            <Text style={[styles.statusText, {color: statusColor}]}>{item.status}</Text>
+                            <Text style={[styles.statusText, {color: statusColor}]}>{formatStatus(item.status, intl)}</Text>
                         </View>
                     )}
                 </TouchableOpacity>

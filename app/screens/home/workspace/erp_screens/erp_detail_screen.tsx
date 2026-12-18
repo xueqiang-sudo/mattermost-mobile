@@ -202,6 +202,15 @@ const STATUS_COLORS: Record<string, string> = {
     Stopped: '#f59e0b',
 };
 
+// 状态徽标文案走 i18n（erp.status.*，与 formatOrderStatus 同口径；SSR 中文阶段等未知值回退原文）
+const formatStatusBadge = (val: any, intl: any) => {
+    if (!val) {
+        return '';
+    }
+    const key = `erp.status.${String(val).toLowerCase().replace(/\s+/g, '_')}`;
+    return intl.formatMessage({id: key, defaultMessage: String(val)});
+};
+
 const ErpDetailScreen = ({
     navigation,
     route,
@@ -336,7 +345,7 @@ const ErpDetailScreen = ({
             >
                 {status && !hideStatusBadge && (
                     <View style={[styles.statusBadge, {backgroundColor: changeOpacity(statusColor, 0.12)}]}>
-                        <Text style={[styles.statusText, {color: statusColor}]}>{status}</Text>
+                        <Text style={[styles.statusText, {color: statusColor}]}>{formatStatusBadge(status, intl)}</Text>
                     </View>
                 )}
 
