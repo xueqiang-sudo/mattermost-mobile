@@ -6,12 +6,16 @@ import {Platform} from 'react-native';
 import EphemeralStore from '@store/ephemeral_store';
 
 const mockDeleteTags = jest.fn();
+const mockDeleteAlias = jest.fn();
+const mockSetAlias = jest.fn();
+const mockUpdateTags = jest.fn();
 const mockStopPush = jest.fn();
 const mockClearLocalNotifications = jest.fn();
 const mockClearAllNotifications = jest.fn();
 const mockSetBadge = jest.fn();
 const mockAddConnectEventListener = jest.fn();
 const mockAddNotificationListener = jest.fn();
+const mockAddTagAliasListener = jest.fn();
 
 jest.mock('jcore-react-native', () => ({
     __esModule: true,
@@ -22,12 +26,16 @@ jest.mock('jpush-react-native', () => ({
     __esModule: true,
     default: {
         deleteTags: (...args: unknown[]) => mockDeleteTags(...args),
+        deleteAlias: (...args: unknown[]) => mockDeleteAlias(...args),
+        setAlias: (...args: unknown[]) => mockSetAlias(...args),
+        updateTags: (...args: unknown[]) => mockUpdateTags(...args),
         stopPush: (...args: unknown[]) => mockStopPush(...args),
         clearLocalNotifications: (...args: unknown[]) => mockClearLocalNotifications(...args),
         clearAllNotifications: (...args: unknown[]) => mockClearAllNotifications(...args),
         setBadge: (...args: unknown[]) => mockSetBadge(...args),
         addConnectEventListener: (...args: unknown[]) => mockAddConnectEventListener(...args),
         addNotificationListener: (...args: unknown[]) => mockAddNotificationListener(...args),
+        addTagAliasListener: (...args: unknown[]) => mockAddTagAliasListener(...args),
         init: jest.fn(),
         setBackgroundEnable: jest.fn(),
         setLoggerEnable: jest.fn(),
@@ -128,6 +136,7 @@ describe('JPushManager logout cleanup', () => {
         JPushManager.resetForLogout('terminateSession');
 
         expect(mockDeleteTags).toHaveBeenCalledWith(expect.objectContaining({sequence: expect.any(Number)}));
+        expect(mockDeleteAlias).toHaveBeenCalledWith(expect.objectContaining({sequence: expect.any(Number)}));
         expect(mockStopPush).toHaveBeenCalled();
 
         Platform.OS = originalOS;
@@ -139,7 +148,20 @@ describe('JPushManager logout cleanup', () => {
         JPushManager.resetForLogout('terminateSession');
 
         expect(mockDeleteTags).not.toHaveBeenCalled();
+        expect(mockDeleteAlias).not.toHaveBeenCalled();
         expect(mockStopPush).not.toHaveBeenCalled();
+    });
+
+    it('setUserBinding binds both alias and tag with distinct sequences', () => {
+        (JPushManager as unknown as JPushManagerInternals).initialized = true;
+        (JPushManager as unknown as {registerId: string}).registerId = '1507bfd3f69c0000000';
+
+        JPushManager.setUserBinding('user-1');
+
+        expect(mockSetAlias).toHaveBeenCalledWith({sequence: expect.any(Number), alias: 'user-1'});
+        expect(mockUpdateTags).toHaveBeenCalledWith({sequence: expect.any(Number), tags: ['user-1']});
+
+        (JPushManager as unknown as {registerId: string}).registerId = '';
     });
 
     it('markAppReady keeps pending cold start notification until login is restored', () => {

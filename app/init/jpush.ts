@@ -15,6 +15,7 @@ import {
     resolveJPushServerUrl,
 } from '@init/jpush_notification';
 import {handleInAppNotification} from '@init/push_notifications';
+import NetworkManager from '@managers/network_manager';
 import EphemeralStore from '@store/ephemeral_store';
 import NavigationStore from '@store/navigation_store';
 import {debugLog} from '@store/debug_log';
@@ -54,8 +55,10 @@ class JPushManager {
     private lastNotifyPush: UserNotifyPropsPush | string | undefined;
     private lastUserId = '';
 
-    /** 待 Registration 连接成功后设置的标签（userId，tag 无设备数上限，避免 alias 10 台绑定限制） */
+    /** 待 Registration 连接成功后设置的别名+标签（userId；alias 与 tag 双绑定，服务端默认推 alias） */
     private pendingUserId = '';
+    /** 6027（alias 绑定超限）自愈重试次数，成功或重新绑定后清零 */
+    private aliasRebindAttempts = 0;
     private appLifecycleAttached = false;
     private appStateSubscription: ReturnType<typeof AppState.addEventListener> | null = null;
     private lastAppState: AppStateStatus = AppState.currentState;
@@ -287,8 +290,9 @@ class JPushManager {
 
         if (this.initialized) {
             const sequence = Date.now();
-            debugLog(TAG, '清除设备全部标签', {sequence, source});
+            debugLog(TAG, '清除设备别名与标签', {sequence, source});
             JPush.deleteTags({sequence});
+            JPush.deleteAlias({sequence: sequence + 1});
             this.stopPush();
         }
     }
@@ -321,12 +325,18 @@ class JPushManager {
         }
         this.listenersAttached = true;
 
-        JPush.addTagAliasListener((result: {code: number; sequence: number; tags?: string[]}) => {
+        JPush.addTagAliasListener((result: {code: number; sequence: number; alias?: string; tags?: string[]}) => {
             if (result.code === 0) {
-                debugLog(TAG, '标签操作成功', {tags: result.tags, sequence: result.sequence});
+                this.aliasRebindAttempts = 0;
+                debugLog(TAG, '绑定操作成功', {alias: result.alias, tags: result.tags, sequence: result.sequence});
+            } else if (result.code === 6027 && result.alias) {
+                // 别名绑定超限（一个 alias 最多绑 10 台，卸载残留占满名额）：
+                // 请插件调极光 Device API 清空该别名全部绑定，成功后重试 setAlias
+                debugLog(TAG, '别名绑定超限(6027)，请求服务端清理后重试', {alias: result.alias, sequence: result.sequence, attempts: this.aliasRebindAttempts});
+                void this.rebindAliasAfterCleanup(result.alias);
             } else {
                 // 失败（含 6014 频率限制等）只记录：回前台/下次启动时 syncForNotifyPush 会重试绑定
-                debugLog(TAG, '标签操作失败', {code: result.code, sequence: result.sequence, tags: result.tags});
+                debugLog(TAG, '绑定操作失败', {code: result.code, sequence: result.sequence, alias: result.alias, tags: result.tags});
             }
         });
 
@@ -625,36 +635,65 @@ class JPushManager {
     }
 
     /**
-     * Registration 连接成功（已取得 RegistrationID）后再设置标签
+     * Registration 连接成功（已取得 RegistrationID）后再设置别名与标签
      */
     private applyPendingUserTags() {
         if (!this.pendingUserId || !this.initialized) {
             return;
         }
         if (!this.registerId) {
-            debugLog(TAG, '等待 Registration 连接成功后再设置标签', {userId: this.pendingUserId});
+            debugLog(TAG, '等待 Registration 连接成功后再设置绑定', {userId: this.pendingUserId});
             return;
         }
-        this.setUserTags(this.pendingUserId);
+        this.setUserBinding(this.pendingUserId);
     }
 
     /**
-     * 设置用户标签（覆盖式），用于定向推送：tag = userId
-     * tag 无设备数上限（alias 每个最多绑 10 台，卸载残留会撞 6027）
+     * 设置用户绑定（覆盖式）：alias = userId + tag = userId 双绑定。
+     * 服务端插件默认推 alias；tag 作为降级目标（alias 撞 6027 名额时设备仍可收推送）。
      * @param userId 用户 ID
      */
-    setUserTags(userId: string) {
+    setUserBinding(userId: string) {
         if (!this.initialized) {
-            debugLog(TAG, 'setUserTags 跳过，JPush 尚未初始化');
+            debugLog(TAG, 'setUserBinding 跳过，JPush 尚未初始化');
             return;
         }
         if (!this.registerId) {
-            debugLog(TAG, 'setUserTags 跳过，Registration 尚未连接成功');
+            debugLog(TAG, 'setUserBinding 跳过，Registration 尚未连接成功');
             return;
         }
+        this.aliasRebindAttempts = 0;
         const sequence = Date.now();
-        debugLog(TAG, '设置用户标签', {tag: userId, sequence, registerId: this.registerId});
-        JPush.updateTags({sequence, tags: [userId]});
+        debugLog(TAG, '设置用户别名与标签', {alias: userId, tag: userId, sequence, registerId: this.registerId});
+        JPush.setAlias({sequence, alias: userId});
+        JPush.updateTags({sequence: sequence + 1, tags: [userId]});
+    }
+
+    /**
+     * 6027 自愈：请求插件清空该别名的全部设备绑定（清掉卸载残留的死绑定），稍候重试 setAlias。
+     * 最多重试 2 次，避免清理不生效时无限循环；下次 setUserBinding 会重置计数。
+     */
+    private async rebindAliasAfterCleanup(alias: string) {
+        if (this.aliasRebindAttempts >= 2) {
+            debugLog(TAG, '别名重绑已达上限，等待下次启动/前台同步再试', {alias, attempts: this.aliasRebindAttempts});
+            return;
+        }
+        this.aliasRebindAttempts++;
+
+        try {
+            const serverUrl = await resolveJPushServerUrl();
+            if (!serverUrl) {
+                debugLog(TAG, '别名清理跳过：无法解析 serverUrl', {alias});
+                return;
+            }
+            const client = NetworkManager.getClient(serverUrl);
+            await client.doFetch('/plugins/com.mattermost.jpush/api/alias-cleanup', {method: 'POST'});
+            debugLog(TAG, '服务端别名清理完成，2 秒后重试绑定', {alias, attempts: this.aliasRebindAttempts});
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+            JPush.setAlias({sequence: Date.now(), alias});
+        } catch (error) {
+            debugLog(TAG, '别名清理/重绑失败', {alias, error});
+        }
     }
 
     /**
