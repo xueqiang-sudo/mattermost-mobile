@@ -2,7 +2,71 @@
 
 按你们的惯例：Claude 准备好部署包，部署由你自己执行。
 
-## 部署步骤
+两种部署形态，按目标机器现状选：
+
+- **宿主机 nginx**（少见）：见下面「部署步骤」，用 `dedalix-updates.service` + `nginx-updates.conf`
+- **nginx 跑在 docker 容器里**（当前选择）：Node 服务也跑容器，与 nginx 同网络。
+  用 `docker-compose.yml` + `nginx-updates-docker.conf`，步骤见「docker 部署步骤」。
+
+## docker 部署步骤（nginx 为容器的机器）
+
+### 1. 传文件
+
+把仓库 `updates-server/` 目录放到目标机器（示例 `/opt/dedalix-updates-server`）：
+
+```bash
+scp -r updates-server root@目标机器:/opt/dedalix-updates-server
+```
+
+### 2. 建存储目录
+
+```bash
+ssh root@目标机器
+mkdir -p /var/opt/dedalix-updates/{manifests,bundles,assets}
+```
+
+### 3. 找到 nginx 容器的 docker 网络名，改 docker-compose.yml
+
+```bash
+docker ps                       # 找到 nginx 容器名
+docker inspect <nginx容器名> --format '{{json .NetworkSettings.Networks}}'
+```
+
+把 `docker-compose.yml` 里的 `name: nginx-net` 改成实际网络名，然后：
+
+```bash
+cd /opt/dedalix-updates-server && docker compose up -d
+docker logs dedalix-updates     # 应显示「服务已启动 ... 监听 7788」
+```
+
+### 4. DNS + 证书
+
+- DNS 把 `update.optibot.cn` A 记录指到这台机器
+- 签证书（如果宿主机有 certbot）：`certbot certonly --standalone` 需要 80 端口空闲时短暂停 nginx 容器；
+  或用你机器上现有的签证书方式。证书文件要能被 nginx 容器读到（保持现有挂载习惯，挂新域名证书进容器）。
+
+### 5. nginx 容器加 server block
+
+把 `nginx-updates-docker.conf` 复制到 nginx 容器挂载的 conf.d 目录（按你现有挂载路径，典型是宿主机
+`/etc/nginx/conf.d/` 或 compose 里 volumes 挂的目录），确认其中证书路径改成容器内实际路径，然后：
+
+```bash
+docker exec <nginx容器名> nginx -t
+docker exec <nginx容器名> nginx -s reload
+```
+
+### 6. 验证（在任意机器）
+
+```bash
+curl -i https://update.optibot.cn/ \
+  -H 'Expo-Platform: android' \
+  -H 'Expo-Runtime-Version: 2.40.0' \
+  -H 'expo-channel-name: production'
+# 无更新时：HTTP 204 + 头 expo-protocol-version: 1
+# 发布过更新后：HTTP 200 + manifest JSON
+```
+
+## 宿主机 nginx 部署步骤（备选）
 
 ### 1. 传文件到目标机器
 

@@ -1,0 +1,32 @@
+# dedalix 热更新服务（docker 版）
+#
+# 用法：
+#   1. 修改下面 networks.default.name 为你 nginx 容器所在的 docker 网络名
+#      （docker inspect <nginx容器> | grep -A5 NetworkMode / docker network ls）
+#   2. docker compose up -d
+#   3. nginx 容器的配置里加 update.optibot.cn server block（见 nginx-updates-docker.conf），
+#      proxy_pass http://dedalix-updates:7788，reload 生效
+#
+# 存储 /var/opt/dedalix-updates 也挂给本容器；静态文件直接由本服务提供，
+# 不需要再挂给 nginx 容器。
+
+services:
+  dedalix-updates:
+    image: node:20-alpine
+    container_name: dedalix-updates
+    restart: always
+    command: node /app/server.js
+    working_dir: /app
+    volumes:
+      - ./server.js:/app/server.js:ro
+      - /var/opt/dedalix-updates:/var/opt/dedalix-updates
+    environment:
+      UPDATES_ROOT: /var/opt/dedalix-updates
+    networks:
+      default:
+        # 必须与 nginx 容器同网络，proxy_pass 才能用容器名解析
+        name: nginx-net
+
+networks:
+  default:
+    name: nginx-net
