@@ -97,16 +97,19 @@ function handleStaticRequest(req, res, urlPath) {
     // 去掉前导斜杠，避免 path.resolve 把 url 当绝对路径跳出 ROOT；拒绝目录回溯
     const relative = urlPath.replace(/^\/+/, '');
     if (relative.split('/').some((seg) => seg === '..')) {
+        console.log(`[static] 拒绝路径回溯: ${urlPath}`);
         res.writeHead(404, {'Content-Type': 'text/plain'});
         res.end('not found');
         return;
     }
     const filePath = safeJoin(ROOT, relative);
     if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+        console.log(`[static] 404: ${urlPath}`);
         res.writeHead(404, {'Content-Type': 'text/plain'});
         res.end('not found');
         return;
     }
+    console.log(`[static] 200: ${urlPath} (${fs.statSync(filePath).size} bytes)`);
     res.writeHead(200, {
         'Content-Type': 'application/octet-stream',
         'Cache-Control': 'public, max-age=31536000, immutable',

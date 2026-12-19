@@ -11,6 +11,7 @@ import {getAllServerCredentials} from '@init/credentials';
 import JPushManager from '@init/jpush';
 import ManagedApp from '@init/managed_app';
 import {requestPermissionIfNeeded} from '@init/push_notifications';
+import {logUpdatesDiagnostics} from '@init/updates_diagnostics';
 import GlobalEventHandler from '@managers/global_event_handler';
 import NetworkManager from '@managers/network_manager';
 import SecurityManager from '@managers/security_manager';
@@ -48,6 +49,9 @@ Promise.allSettled = Promise.allSettled || (<T>(promises: Array<Promise<T>>) => 
 export async function initialize() {
     if (!baseAppInitialized) {
         baseAppInitialized = true;
+
+        // 热更新诊断：打当前启动状态 + expo-updates 原生日志尾部（排查期临时）
+        logUpdatesDiagnostics();
 
         serverCredentials = await getAllServerCredentials();
         const serverUrls = serverCredentials.map((credential) => credential.serverUrl);
