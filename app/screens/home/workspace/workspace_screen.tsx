@@ -67,7 +67,6 @@ const CARDS: WorkspaceCard[] = [
     {key: 'approvals', icon: 'check-circle-outline', labelId: 'workspace.card.approvals', defaultLabel: 'Approvals', screen: Screens.APPS_APPROVALS},
     {key: 'hot_products', icon: 'fire', labelId: 'erp.module.hot_products', defaultLabel: 'Hot Products', screen: Screens.APPS_HOT_PRODUCTS, analyticsDoctypes: ['Sales Order', 'Sales Invoice']},
     {key: 'work_orders', icon: 'cog-outline', labelId: 'erp.module.work_orders', defaultLabel: 'Manufacturing', screen: Screens.ERP_WORK_ORDERS, doctype: 'Work Order'},
-    {key: 'manufacturing', icon: 'layers-outline', labelId: 'erp.module.manufacturing', defaultLabel: 'MES', screen: Screens.ERP_MANUFACTURING, doctype: 'Spinning Startup Record'},
     {key: 'customers', icon: 'account-multiple-outline', labelId: 'erp.module.customers', defaultLabel: 'Customers', screen: Screens.ERP_CUSTOMERS, doctype: 'Customer'},
     {key: 'suppliers', icon: 'car-outline', labelId: 'erp.module.suppliers', defaultLabel: 'Suppliers', screen: Screens.ERP_SUPPLIERS, doctype: 'Supplier'},
     {key: 'sales_orders', icon: 'file-text-outline', labelId: 'erp.module.sales_orders', defaultLabel: 'Sales Orders', screen: Screens.ERP_SALES_ORDERS, doctype: 'Sales Order'},
