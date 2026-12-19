@@ -1,7 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 日程安排显示工具 — 日程管理页（schedules_screen）使用。
+// 日程安排显示工具 — 日程管理页（schedules_screen）与首页跑马灯
+// （workspace_screen）共用。
 // 时间格式化与清洗逻辑移植自 opensquilla scheduler/display.py +
 // scheduler/handlers.py（_clean_reminder_raw_text），保证客户端展示口径一致。
 
@@ -12,9 +13,26 @@ const LEADING_TIME_RE = /^(?:[⏰\s]*提醒[：:]\s*)?(?:今天|明天|后天|�
 
 const WEEKDAY_NAMES = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
 
+// 网关返回的 next_run 是 UTC 时间；不带时区标记的字符串按 UTC 解析（补 'Z'，
+// 与 webapp schedule_display.ts 同口径）
+const ISO_TZ_SUFFIX = /(Z|[+-]\d{2}:?\d{2})$/;
+
 /** 去掉日程名称里的「@用户名/@手机号」（网关为@通知写入的，展示时不需要） */
 export const stripScheduleMentionPrefix = (name: string): string => {
     return (name || '').replace(/^@\S+\s*/, '').trim();
+};
+
+/** next_run ISO 时间 → 毫秒时间戳（无时区后缀按 UTC 补 'Z'）；无效返回 null */
+export const parseNextRunTime = (nextRun: string | null): number | null => {
+    if (!nextRun) {
+        return null;
+    }
+    let s = nextRun.trim().replace(' ', 'T');
+    if (!ISO_TZ_SUFFIX.test(s)) {
+        s += 'Z';
+    }
+    const t = new Date(s).getTime();
+    return isNaN(t) ? null : t;
 };
 
 const sameDay = (a: Date, b: Date) =>
@@ -28,13 +46,11 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
  * 无法解析返回 null。
  */
 export const formatNextRunDisplay = (nextRun: string | null): string | null => {
-    if (!nextRun) {
+    const t = parseNextRunTime(nextRun);
+    if (t === null) {
         return null;
     }
-    const dt = new Date(nextRun);
-    if (isNaN(dt.getTime())) {
-        return null;
-    }
+    const dt = new Date(t);
     const now = new Date();
     const hm = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
 

@@ -23,6 +23,7 @@ import {fetchAnnouncements} from '../channel_list/company_announcements/announce
 
 import {fetchItemNames, fetchWorkOrders} from './erp_api';
 import MarqueeList from './marquee_list';
+import {buildScheduleDisplayText, parseNextRunTime} from './schedule_display';
 
 import type {Announcement} from '../channel_list/company_announcements/types';
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -916,8 +917,15 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         load();
     }, [serverUrl, woReadAllowed]);
 
-    // 日程安排（所有用户；数据与日程页同源）
+    // 日程安排条目（与日程列表卡片同口径：单行「提醒: 今天 16:00 开会」）。
+    // 自动刷新：日程到点提醒完毕后网关会删除条目，跑马灯不能继续显示已删条目——
+    // 按最早 next_run + 缓冲安排下次拉取（60s~5min 夹取，到点后约 30~60s 内收敛）
     useEffect(() => {
+        let cancelled = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const REFRESH_MIN_MS = 60 * 1000;
+        const REFRESH_MAX_MS = 5 * 60 * 1000;
+        const FIRE_BUFFER_MS = 30 * 1000;
         const load = async () => {
             try {
                 const client = NetworkManager.getClient(serverUrl);
@@ -925,17 +933,37 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                     '/plugins/com.mattermost.fact-extractor/api/schedules',
                     {method: 'get'},
                 );
+                if (cancelled) {
+                    return;
+                }
                 const list = data?.result || data || [];
-                setScheduleItems((Array.isArray(list) ? list : []).slice(0, 8).map((s: any, idx: number) => ({
+                const schedules = Array.isArray(list) ? list : [];
+                setScheduleItems(schedules.slice(0, 8).map((s: any, idx: number) => ({
                     key: s.id || String(idx),
-                    text: s.name || '',
-                    subText: s.next_run ? String(s.next_run).replace('T', ' ').slice(0, 16) : '',
+                    text: buildScheduleDisplayText(s.next_run, s.name || s.message),
+                    subText: '',
                 })));
+                const nextTimes = schedules.map((s: any) => parseNextRunTime(s.next_run)).filter(Boolean) as number[];
+                let delay = REFRESH_MAX_MS;
+                if (nextTimes.length > 0) {
+                    const earliest = Math.min(...nextTimes) + FIRE_BUFFER_MS;
+                    delay = Math.min(Math.max(earliest - Date.now(), REFRESH_MIN_MS), REFRESH_MAX_MS);
+                }
+                timer = setTimeout(load, delay);
             } catch {
-                setScheduleItems([]);
+                if (!cancelled) {
+                    setScheduleItems([]);
+                    timer = setTimeout(load, REFRESH_MAX_MS);
+                }
             }
         };
         load();
+        return () => {
+            cancelled = true;
+            if (timer) {
+                clearTimeout(timer);
+            }
+        };
     }, [serverUrl]);
 
     // 待办（与消息 Tab 右上角待办按钮同源）：聚合该团队所有频道里与当前用户相关的待办
