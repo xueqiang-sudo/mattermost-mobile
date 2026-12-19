@@ -1,0 +1,6 @@
+{
+  "domain": "https://update.optibot.cn",
+  "sshHost": "root@你的服务器IP",
+  "remoteRoot": "/var/opt/dedalix-updates",
+  "channel": "production"
+}

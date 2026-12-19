@@ -46,6 +46,13 @@
     <application android:name=".MainApplication" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:fullBackupContent="false" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@style/AppTheme" android:installLocation="auto" android:networkSecurityConfig="@xml/network_security_config" android:resizeableActivity="true" android:requestLegacyExternalStorage="true" android:usesCleartextTraffic="true">
         <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true"/>
         <meta-data android:name="android.content.APP_RESTRICTIONS" android:resource="@xml/app_restrictions"/>
+        <!-- expo-updates 热更新配置（与 app.json / ios Expo.plist 保持一致） -->
+        <meta-data android:name="expo.modules.updates.ENABLED" android:value="true"/>
+        <meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="ALWAYS"/>
+        <meta-data android:name="expo.modules.updates.EXPO_UPDATES_LAUNCH_WAIT_MS" android:value="0"/>
+        <meta-data android:name="expo.modules.updates.EXPO_UPDATE_URL" android:value="https://update.optibot.cn"/>
+        <meta-data android:name="expo.modules.updates.EXPO_RUNTIME_VERSION" android:value="@string/expo_runtime_version"/>
+        <meta-data android:name="expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY" android:value="{&quot;expo-channel-name&quot;:&quot;production&quot;}"/>
       <!-- 隐私合规：PrivacyConsentActivity 作为启动入口，用户同意后才启动 MainActivity -->
       <activity android:name=".PrivacyConsentActivity" android:exported="true" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" android:noHistory="true">
         <intent-filter>

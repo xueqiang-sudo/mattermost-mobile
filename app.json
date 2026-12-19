@@ -1,4 +1,15 @@
 {
   "name": "Dedalix",
-  "displayName": "Dedalix"
+  "displayName": "Dedalix",
+  "expo": {
+    "name": "Dedalix",
+    "slug": "dedalix",
+    "jsEngine": "hermes",
+    "updates": {
+      "url": "https://update.optibot.cn",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "runtimeVersion": "2.40.0"
+  }
 }

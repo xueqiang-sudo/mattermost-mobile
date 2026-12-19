@@ -85,7 +85,15 @@
 
   // JPush 初始化由 JS JPush.init() 触发；AppDelegate 负责 APNs/JPush 系统回调转发至 RCTJPushModule
   os_log(OS_LOG_DEFAULT, "Dedalix started!!");
+#if DEBUG
   [ReactNativeNavigation bootstrapWithDelegate:self launchOptions:launchOptions];
+#else
+  // expo-updates：等热更新启动流程就绪（回调或 2s 兜底，见 UpdatesBootstrap.swift）
+  // 再创建 RNN bridge，sourceURLForBridge 才能返回缓存更新的 bundle
+  [UpdatesBootstrap.shared startWithLaunchOptions:launchOptions bootstrapHandler:^{
+    [ReactNativeNavigation bootstrapWithDelegate:self launchOptions:launchOptions];
+  }];
+#endif
 
 #if INTUNE_AVAILABLE
   // Restore enrollments if needed (silent, non-blocking)
@@ -226,6 +234,11 @@
   #if DEBUG
     return [[RCTBundleURLProvider sharedSettings] jsBundleURLForBundleRoot:@"index"];
   #else
+    // expo-updates：优先用缓存的热更新 bundle，不可用回退内置 main.jsbundle
+    NSURL *launchAssetUrl = [UpdatesBootstrap launchAssetUrl];
+    if (launchAssetUrl) {
+      return launchAssetUrl;
+    }
     return [[NSBundle mainBundle] URLForResource:@"main" withExtension:@"jsbundle"];
   #endif
 }

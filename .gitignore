@@ -1,6 +1,8 @@
 assets/override
 dist
+dist-update
 build-ios
+scripts/updates.config.json
 *.zip
 server.PID
 mattermost.keystore

@@ -53,8 +53,14 @@ target 'Dedalix' do
 
   use_expo_modules!
 
+  # expo.jsEngine 由 Podfile.properties.json 控制（expo-updates 热更新导出需要
+  # app.json / Podfile / Podfile.properties.json 三处 JS 引擎声明一致）
+  require 'json'
+  podfile_properties = JSON.parse(File.read(File.join(__dir__, 'Podfile.properties.json'))) rescue {}
+
   use_react_native!(
     :path => config[:reactNativePath],
+    :hermes_enabled => podfile_properties['expo.jsEngine'] == nil || podfile_properties['expo.jsEngine'] == 'hermes',
     # An absolute path to your application root.
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )

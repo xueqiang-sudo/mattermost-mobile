@@ -1,0 +1,16 @@
+[Unit]
+Description=Dedalix expo-updates update server
+After=network.target
+
+[Service]
+Type=simple
+# 部署时把仓库里 updates-server/ 目录放到服务器（示例 /opt/dedalix-updates-server）
+ExecStart=/usr/bin/node /opt/dedalix-updates-server/server.js
+Restart=always
+RestartSec=3
+Environment=UPDATES_ROOT=/var/opt/dedalix-updates
+Environment=UPDATES_HOST=127.0.0.1
+Environment=UPDATES_PORT=7788
+
+[Install]
+WantedBy=multi-user.target
