@@ -1174,7 +1174,7 @@
   "erp.module.finance": "Finance",
   "erp.module.hot_products": "Hot Products",
   "erp.module.inventory": "Inventory",
-  "erp.module.manufacturing": "Manufacturing",
+  "erp.module.manufacturing": "MES",
   "erp.module.orders": "My Orders",
   "erp.module.overview": "Overview",
   "erp.module.price_list": "Price List",

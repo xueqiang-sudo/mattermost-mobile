@@ -1209,7 +1209,7 @@
   "erp.module.finance": "流水账",
   "erp.module.hot_products": "热销榜",
   "erp.module.inventory": "库存分析",
-  "erp.module.manufacturing": "生产制造",
+  "erp.module.manufacturing": "MES",
   "erp.module.orders": "我的订单",
   "erp.module.overview": "总览",
   "erp.module.price_list": "价格表",
