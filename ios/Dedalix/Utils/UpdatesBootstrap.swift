@@ -18,12 +18,18 @@ import EXUpdates
     回调 AppDelegate 去 bootstrap RNN，此时 sourceURLForBridge 返回缓存更新
     的 bundle 路径（见 AppDelegate.mm）；
  3. 兜底：回调 2 秒未到也放行，用内置 bundle 启动，保证不因更新流程卡死启动。
+
+ 实现说明：AppControllerDelegate 的遵从放在 private 类里——public 类若直接
+ 遵从 expo-updates 的 ObjC 协议，会出现在自动生成的 Dedalix-Swift.h 中，
+ 导致导入该头的 .mm 文件报「cannot find protocol declaration
+ EXUpdatesAppControllerDelegate」。
  */
 @objcMembers
-public final class UpdatesBootstrap: NSObject, AppControllerDelegate {
+public final class UpdatesBootstrap: NSObject {
 
     @objc public static let shared = UpdatesBootstrap()
 
+    private let delegateProxy = BootstrapDelegate()
     private var bootstrapHandler: (() -> Void)?
     private var didBootstrap = false
 
@@ -44,18 +50,9 @@ public final class UpdatesBootstrap: NSObject, AppControllerDelegate {
             finishBootstrap()
             return
         }
-        controller.delegate = self
+        controller.delegate = delegateProxy
         controller.start()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-            self?.finishBootstrap()
-        }
-    }
-
-    // MARK: AppControllerDelegate
-
-    public func appController(_ appController: AppControllerInterface, didStartWithSuccess success: Bool) {
-        // controllerQueue 回调线程 → 切回主线程做启动收尾
-        DispatchQueue.main.async { [weak self] in
             self?.finishBootstrap()
         }
     }
@@ -76,7 +73,7 @@ public final class UpdatesBootstrap: NSObject, AppControllerDelegate {
 
     // MARK: Private
 
-    private func finishBootstrap() {
+    fileprivate func finishBootstrap() {
         guard !didBootstrap else {
             return
         }
@@ -84,5 +81,17 @@ public final class UpdatesBootstrap: NSObject, AppControllerDelegate {
         let handler = bootstrapHandler
         bootstrapHandler = nil
         handler?()
+    }
+}
+
+/// AppControllerDelegate 遵从者（private，不进 Dedalix-Swift.h）。
+/// controller.delegate 是 weak，由 UpdatesBootstrap.shared 强持有本实例。
+private final class BootstrapDelegate: NSObject, AppControllerDelegate {
+
+    public func appController(_ appController: AppControllerInterface, didStartWithSuccess success: Bool) {
+        // controllerQueue 回调线程 → 切回主线程做启动收尾
+        DispatchQueue.main.async {
+            UpdatesBootstrap.shared.finishBootstrap()
+        }
     }
 }
