@@ -153,6 +153,9 @@ function buildManifest(platform, outDir) {
         assets.push({
             hash: sha256Base64Url(file),
             key: name,
+            // iOS 客户端解析 assets 时 fileExtension 为必填字段（ExpoUpdatesUpdate.swift
+            // requiredValue），缺失会导致 manifest 解析崩溃；type 为 Android/协议侧字段
+            fileExtension: asset.ext || 'bin',
             type: asset.ext || 'bin',
             url: `${publicUrl}/assets/${name}`,
         });
