@@ -2,13 +2,88 @@
 
 按你们的惯例：Claude 准备好部署包，部署由你自己执行。
 
-两种部署形态，按目标机器现状选：
+三种部署形态，**当前选择第一种**：
 
-- **宿主机 nginx**（少见）：见下面「部署步骤」，用 `dedalix-updates.service` + `nginx-updates.conf`
-- **nginx 跑在 docker 容器里**（当前选择）：Node 服务也跑容器，与 nginx 同网络。
-  用 `docker-compose.yml` + `nginx-updates-docker.conf`，步骤见「docker 部署步骤」。
+- **独立镜像 + 自带 HTTPS（当前方案）**：不依赖目标机器任何 nginx，独占 9443 端口。
+  镜像已在本机构建导出，见「独立镜像部署步骤」。
+- nginx 跑在 docker 容器里（复用其反代）：用 `docker-compose.yml` + `nginx-updates-docker.conf`（备选）
+- 宿主机 nginx（少见）：用 `dedalix-updates.service` + `nginx-updates.conf`（备选）
 
-## docker 部署步骤（nginx 为容器的机器）
+## 独立镜像部署步骤（当前方案：证书已打进镜像）
+
+服务地址：`https://update.optibot.cn:9443`（已写死进 App，见 app.json / AndroidManifest / Expo.plist）
+
+### 0. 准备
+
+本机已产出（dist-update/ 已 gitignore）：
+- 镜像包：`dist-update/dedalix-updates-1.1.tar.gz`（node:20-alpine + server.js + 内置证书）
+
+目标机器要求：装有 docker，9443 端口空闲。
+
+### 1. 传到目标机器（只需一个文件）
+
+```bash
+scp dist-update/dedalix-updates-1.1.tar.gz root@目标机器:/opt/
+```
+
+### 2. 目标机器上执行
+
+```bash
+ssh root@目标机器
+docker load < /opt/dedalix-updates-1.1.tar.gz
+
+# 存储目录（发布脚本会 rsync 到这里）
+mkdir -p /var/opt/dedalix-updates/{manifests,bundles,assets}
+
+docker run -d --name dedalix-updates --restart always \
+  -p 9443:9443 \
+  -v /var/opt/dedalix-updates:/var/opt/dedalix-updates \
+  dedalix-updates:1.1
+
+docker logs dedalix-updates   # 应显示「HTTPS 已启动: https://0.0.0.0:9443」
+```
+
+### 3. DNS
+
+`update.optibot.cn` A 记录 → 目标机器公网 IP。
+
+### 4. 验证（任意机器）
+
+```bash
+curl -i https://update.optibot.cn:9443/ \
+  -H 'Expo-Platform: android' \
+  -H 'Expo-Runtime-Version: 2.40.0' \
+  -H 'expo-channel-name: production'
+# 无更新：HTTP 204 + 头 expo-protocol-version: 1
+# 发布过更新后：HTTP 200 + manifest JSON
+```
+
+### 5. 证书续期（有效期至 2027-03-19）
+
+内置证书到期/换新后二选一：
+
+```bash
+# 方式A：重新构建镜像（在开发机，然后照步骤 1-2 重传重跑）
+cd updates-server && docker build -t dedalix-updates:1.2 . && docker save dedalix-updates:1.2 | gzip > ../dist-update/dedalix-updates-1.2.tar.gz
+
+# 方式B：不重做镜像，运行时挂载覆盖内置证书
+docker rm -f dedalix-updates
+mkdir -p /opt/dedalix-certs
+# 新证书放成 fullchain.pem / privkey.pem
+docker run -d --name dedalix-updates --restart always \
+  -p 9443:9443 \
+  -v /var/opt/dedalix-updates:/var/opt/dedalix-updates \
+  -v /opt/dedalix-certs:/certs:ro \
+  dedalix-updates:1.1
+# 两种方式换证书后都需保证容器（重新）启动，Node 在启动时读证书
+```
+
+### 安全注意
+
+- 镜像内含私钥：镜像 tar 只走 scp 等加密通道，不要放公开可下载的地方
+- 证书源目录 `updates-server/update.optibot.cn_nginx/` 已加入 .gitignore，**不要提交到 git**
+
+## docker 部署步骤（备选：复用 nginx 容器反代，不占用独立端口）
 
 ### 1. 传文件
 
@@ -58,7 +133,7 @@ docker exec <nginx容器名> nginx -s reload
 ### 6. 验证（在任意机器）
 
 ```bash
-curl -i https://update.optibot.cn/ \
+curl -i https://update.optibot.cn:9443/ \
   -H 'Expo-Platform: android' \
   -H 'Expo-Runtime-Version: 2.40.0' \
   -H 'expo-channel-name: production'
@@ -105,7 +180,7 @@ nginx -t && systemctl reload nginx
 
 ```bash
 # 无更新时应返回 204 + expo-protocol-version: 1
-curl -i https://update.optibot.cn/ \
+curl -i https://update.optibot.cn:9443/ \
   -H 'Expo-Platform: android' \
   -H 'Expo-Runtime-Version: 2.40.0' \
   -H 'expo-channel-name: production'

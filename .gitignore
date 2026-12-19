@@ -3,6 +3,7 @@ dist
 dist-update
 build-ios
 scripts/updates.config.json
+updates-server/update.optibot.cn_nginx/
 *.zip
 server.PID
 mattermost.keystore

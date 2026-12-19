@@ -29,12 +29,15 @@
 'use strict';
 
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = process.env.UPDATES_ROOT || '/var/opt/dedalix-updates';
-const HOST = process.env.UPDATES_HOST || '127.0.0.1';
-const PORT = parseInt(process.env.UPDATES_PORT || '7788', 10);
+const HOST = process.env.UPDATES_HOST || '0.0.0.0';
+const PORT = parseInt(process.env.UPDATES_PORT || '9443', 10);
+const TLS_CERT = process.env.UPDATES_TLS_CERT || '';
+const TLS_KEY = process.env.UPDATES_TLS_KEY || '';
 const PROTOCOL_VERSION = '1';
 
 /** 防路径穿越：确保解析后的路径仍在 ROOT 内 */
@@ -111,7 +114,7 @@ function handleStaticRequest(req, res, urlPath) {
     fs.createReadStream(filePath).pipe(res);
 }
 
-const server = http.createServer((req, res) => {
+const handler = (req, res) => {
     const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
     try {
         if (urlPath === '/' || urlPath === '/manifest' || urlPath === '/manifest/') {
@@ -128,9 +131,21 @@ const server = http.createServer((req, res) => {
             sendNoUpdate(res);
         }
     }
-});
+};
 
-server.listen(PORT, HOST, () => {
-    console.log(`dedalix-updates 服务已启动: http://${HOST}:${PORT}`);
-    console.log(`存储目录: ${ROOT}`);
-});
+// HTTPS 模式（独立部署、无 nginx 时）：设置 UPDATES_TLS_CERT / UPDATES_TLS_KEY 即启用，
+// 此时 PORT 上跑 https。注意：证书续期后需 docker restart 重新加载（Node 启动时读取证书）。
+if (TLS_CERT && TLS_KEY) {
+    https.createServer(
+        {cert: fs.readFileSync(TLS_CERT), key: fs.readFileSync(TLS_KEY)},
+        handler
+    ).listen(PORT, HOST, () => {
+        console.log(`dedalix-updates HTTPS 已启动: https://${HOST}:${PORT}`);
+        console.log(`存储目录: ${ROOT}`);
+    });
+} else {
+    http.createServer(handler).listen(PORT, HOST, () => {
+        console.log(`dedalix-updates 服务已启动: http://${HOST}:${PORT}`);
+        console.log(`存储目录: ${ROOT}`);
+    });
+}
