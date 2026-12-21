@@ -12,14 +12,17 @@ import {resetToHome} from '@screens/navigation';
 import type {AvailableScreens} from '@typings/screens/navigation';
 
 type Props = {
-    componentId: AvailableScreens;
+    componentId?: AvailableScreens;
+    // react-navigation 传入（应用tab内作为普通stack页打开时）；RNN root 模式无此 prop
+    navigation?: {goBack: () => void};
 };
 
-const DebugScreen = ({componentId}: Props) => {
+const DebugScreen = ({componentId, navigation}: Props) => {
     const [refreshKey, setRefreshKey] = useState(0);
     const [showFileLog, setShowFileLog] = useState(false);
     const [fileLogContent, setFileLogContent] = useState('');
     const entries = getDebugEntries();
+    const inStack = Boolean(navigation);
 
     const handleCopy = useCallback(() => {
         const text = entries.map((e) => `[${e.time}] [${e.tag}] ${e.message}`).join('\n');
@@ -42,19 +45,25 @@ const DebugScreen = ({componentId}: Props) => {
     }, []);
 
     const handleClose = useCallback(() => {
-        resetToHome();
-    }, []);
+        if (navigation) {
+            navigation.goBack();
+        } else {
+            resetToHome();
+        }
+    }, [navigation]);
 
     useAndroidHardwareBackHandler(componentId, handleClose);
 
     return (
-        <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+        <SafeAreaView style={styles.container} edges={inStack ? ['bottom'] : ['top', 'bottom']}>
             <View style={styles.header}>
-                <Text style={styles.title}>🔍 Debug Log ({entries.length})</Text>
+                {!inStack && <Text style={styles.title}>🔍 Debug Log ({entries.length})</Text>}
                 <View style={styles.buttons}>
-                    <TouchableOpacity style={[styles.button, styles.closeButton]} onPress={handleClose}>
-                        <Text style={styles.buttonText}>✕ Close</Text>
-                    </TouchableOpacity>
+                    {!inStack && (
+                        <TouchableOpacity style={[styles.button, styles.closeButton]} onPress={handleClose}>
+                            <Text style={styles.buttonText}>✕ Close</Text>
+                        </TouchableOpacity>
+                    )}
                     <TouchableOpacity style={styles.button} onPress={handleShowFileLog}>
                         <Text style={styles.buttonText}>文件日志</Text>
                     </TouchableOpacity>

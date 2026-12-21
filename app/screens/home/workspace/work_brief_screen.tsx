@@ -67,11 +67,20 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         borderBottomColor: changeOpacity(theme.centerChannelColor, 0.08),
     },
     headerBtn: {padding: 8},
+    headerTitleWrap: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
+        // 左右留白避开返回键，长标题省略号截断，仍保持视觉居中
+        paddingHorizontal: 48,
+    },
     headerTitle: {
         ...typography('Heading', 200, 'SemiBold'),
         color: theme.centerChannelColor,
-        marginLeft: 4,
-        flex: 1,
     },
     periodTabs: {
         flexDirection: 'row',
@@ -392,6 +401,17 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
 
     const renderHeader = () => (
         <View style={styles.header}>
+            <View
+                style={styles.headerTitleWrap}
+                pointerEvents='none'
+            >
+                <Text
+                    style={styles.headerTitle}
+                    numberOfLines={1}
+                >
+                    {selectedMember ? getDisplayName(selectedMember) : (memberName || intl.formatMessage({id: 'work_brief.title', defaultMessage: '工作简报'}))}
+                </Text>
+            </View>
             <TouchableOpacity
                 style={styles.headerBtn}
                 onPress={() => popTopScreen()}
@@ -402,12 +422,6 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
                     color={theme.centerChannelColor}
                 />
             </TouchableOpacity>
-            <Text
-                style={styles.headerTitle}
-                numberOfLines={1}
-            >
-                {selectedMember ? getDisplayName(selectedMember) : (memberName || intl.formatMessage({id: 'work_brief.title', defaultMessage: '工作简报'}))}
-            </Text>
         </View>
     );
 

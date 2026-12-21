@@ -11,6 +11,7 @@ import AppsScreen from './apps';
 import AppWebView from './app_webview';
 import AppsRepoScreen from './apps_repo_screen';
 import AppsStatsScreen from './apps_stats_screen';
+import DebugScreen from '@screens/debug/debug_screen';
 import CloudDriveScreen from './cloud_drive/cloud_drive_screen';
 import ConversationsScreen from './conversations/conversations_screen';
 import KnowledgeBaseScreen from './knowledge_base/knowledge_base_screen';
@@ -77,6 +78,7 @@ export function AppsStack({currentUser, currentTeam, rnnHomeComponentId}: AppsSt
                 <Stack.Screen name={Screens.APPS_ROLE_MANAGEMENT} component={RoleManagementScreen} options={{title: '角色管理'}}/>
                 <Stack.Screen name={Screens.APPS_REPO} component={AppsRepoScreen} options={{title: '资料库'}}/>
                 <Stack.Screen name={Screens.APPS_STATS} component={AppsStatsScreen} options={{title: '统计日志'}}/>
+                <Stack.Screen name={Screens.DEBUG} component={DebugScreen} options={{title: '调试日志'}}/>
                 <Stack.Screen name={Screens.APPS_LEGACY_STOCK} component={LegacyStockInScreen} options={{title: '老库存入库'}}/>
             </Stack.Navigator>
         </AppsRnnHomeComponentIdContext.Provider>

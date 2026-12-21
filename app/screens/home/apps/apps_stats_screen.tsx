@@ -13,7 +13,6 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
 import {useTheme} from '@context/theme';
-import {resetToDebug} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -79,7 +78,7 @@ const AppsStatsScreen = () => {
             color: '#607D8B',
             title: intl.formatMessage({id: 'apps.debug_log', defaultMessage: '调试日志'}),
             desc: intl.formatMessage({id: 'apps.debug_log_desc', defaultMessage: '查看和导出调试信息'}),
-            onPress: () => resetToDebug(),
+            onPress: () => navigation.navigate(Screens.DEBUG),
         },
     ];
 

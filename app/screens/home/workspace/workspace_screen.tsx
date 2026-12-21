@@ -14,7 +14,6 @@ import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import NetworkManager from '@managers/network_manager';
 import {goToScreen} from '@screens/navigation';
-import {debugLog} from '@store/debug_log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -58,7 +57,6 @@ const CARD_DOCTYPE_MAP: Record<string, string> = {
     inventory: 'Stock Entry',
     customers: 'Customer',
     suppliers: 'Supplier',
-    work_orders: 'Work Order',
     projects: 'Project',
     purchase_orders: 'Purchase Order',
 };
@@ -66,7 +64,7 @@ const CARD_DOCTYPE_MAP: Record<string, string> = {
 const CARDS: WorkspaceCard[] = [
     {key: 'approvals', icon: 'check-circle-outline', labelId: 'workspace.card.approvals', defaultLabel: 'Approvals', screen: Screens.APPS_APPROVALS},
     {key: 'hot_products', icon: 'fire', labelId: 'erp.module.hot_products', defaultLabel: 'Hot Products', screen: Screens.APPS_HOT_PRODUCTS, analyticsDoctypes: ['Sales Order', 'Sales Invoice']},
-    {key: 'work_orders', icon: 'cog-outline', labelId: 'erp.module.work_orders', defaultLabel: 'Manufacturing', screen: Screens.ERP_WORK_ORDERS, doctype: 'Work Order'},
+    {key: 'manufacturing', icon: 'layers-outline', labelId: 'erp.module.manufacturing', defaultLabel: 'MES', screen: Screens.ERP_MANUFACTURING, doctype: 'Spinning Startup Record'},
     {key: 'customers', icon: 'account-multiple-outline', labelId: 'erp.module.customers', defaultLabel: 'Customers', screen: Screens.ERP_CUSTOMERS, doctype: 'Customer'},
     {key: 'suppliers', icon: 'car-outline', labelId: 'erp.module.suppliers', defaultLabel: 'Suppliers', screen: Screens.ERP_SUPPLIERS, doctype: 'Supplier'},
     {key: 'sales_orders', icon: 'file-text-outline', labelId: 'erp.module.sales_orders', defaultLabel: 'Sales Orders', screen: Screens.ERP_SALES_ORDERS, doctype: 'Sales Order'},
@@ -590,7 +588,6 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         const checkErpTeam = async () => {
             try {
                 const teamId = currentTeamId;
-                debugLog('[WorkspaceScreen] checkErpTeam: teamId=', teamId, ' teamName=', currentTeam?.display_name);
                 if (!teamId) {
                     setIsErpTeam(false);
                     return;
@@ -603,7 +600,6 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                         method: 'get',
                     });
                     const isErp = access?.is_erp_synced_team === true;
-                    debugLog('[WorkspaceScreen] dashboard/access response: is_erp_synced_team=', isErp);
                     setIsErpTeam(isErp);
 
                     // 工作简报权限：角色可见 conversations tab 或管理员
@@ -612,12 +608,10 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                 } catch {
                     // Fallback: check erp_address field
                     const fallback = Boolean((currentTeam as any)?.erp_address);
-                    debugLog('[WorkspaceScreen] dashboard/access failed, fallback erp_address=', fallback);
                     setIsErpTeam(fallback);
                     setWorkBriefAllowed(false);
                 }
-            } catch (e) {
-                debugLog('[WorkspaceScreen] checkErpTeam error:', e);
+            } catch {
             } finally {
                 // ERP 团队判定完成前不渲染卡片区，避免 ERP 用户看到非 ERP 卡片闪现
                 setErpChecked(true);
@@ -664,30 +658,15 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     // ---- Load ERP permissions (on focus, uses cache if fresh) ----
     useFocusEffect(useCallback(() => {
         const loadPermissions = async () => {
-            debugLog('[WorkspaceScreen] loadPermissions: isErpTeam=', isErpTeam, ' currentTeamId=', currentTeamId);
             if (!isErpTeam) {
-                debugLog('[WorkspaceScreen] Not ERP team, skip permissions load');
                 setErpPermissions(null);
                 return;
             }
 
             try {
-                debugLog('[WorkspaceScreen] Calling getErpPermissions (cache-aware)');
                 const permissions = await getErpPermissions(serverUrl);
-                debugLog('[WorkspaceScreen] ERP permissions loaded:', JSON.stringify({
-                    doctypes_count: permissions?.doctypes ? Object.keys(permissions.doctypes).length : 0,
-                    roles: permissions?.roles,
-                }));
-                // Log detailed per-doctype permissions for debugging
-                if (permissions?.doctypes) {
-                    for (const [dt, perm] of Object.entries(permissions.doctypes)) {
-                        debugLog('[WorkspaceScreen] DocPerm:', dt, ' → read=', (perm as any).read,
-                            ' write=', (perm as any).write, ' create=', (perm as any).create);
-                    }
-                }
                 setErpPermissions(permissions);
-            } catch (error) {
-                debugLog('[WorkspaceScreen] Failed to load ERP permissions:', error);
+            } catch {
                 setErpPermissions(null);
             }
         };
@@ -720,7 +699,6 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         if (requiredRoles) {
             const hasRole = erpPermissions.roles.some((role) => requiredRoles.includes(role));
             if (!hasRole) {
-                debugLog('[Workspace] isButtonEnabled: ', card.key, ' role restricted. Required:', requiredRoles, ' User roles:', erpPermissions.roles);
                 return false;
             }
         }
@@ -731,12 +709,9 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
             const perms = erpPermissions.doctypes[doctype];
             if (!perms) {
                 // DocType not in matrix → disabled (matrix should include all workspace doctypes)
-                debugLog('[Workspace] isButtonEnabled: ', card.key, ' doctype=', doctype, ' NOT in matrix → disabled');
                 return false;
             }
-            const enabled = perms.read === true;
-            debugLog('[Workspace] isButtonEnabled: ', card.key, ' doctype=', doctype, ' read=', perms.read, ' → ', enabled);
-            return enabled;
+            return perms.read === true;
         }
 
         // No DocType mapped (e.g. smart notebook, AI) → allow

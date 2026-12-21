@@ -189,10 +189,7 @@ export async function getErpPermissions(
         const userId = await getCurrentUserId(database);
         const teamId = await getCurrentTeamId(database);
 
-        debugLog('[getErpPermissions] start: userId=', userId, ' teamId=', teamId, ' forceRefresh=', forceRefresh);
-
         if (!userId || !teamId) {
-            debugLog('[getErpPermissions] missing userId or teamId, returning null');
             return null;
         }
 
@@ -200,30 +197,22 @@ export async function getErpPermissions(
         if (!forceRefresh) {
             const cached = await getErpPermissionsCache(database, userId, teamId);
             if (cached) {
-                debugLog('[getErpPermissions] cache HIT, roles=', cached.roles,
-                    ' doctypes_count=', Object.keys(cached.doctypes || {}).length);
                 return {
                     doctypes: cached.doctypes,
                     roles: cached.roles,
                 };
             }
-            debugLog('[getErpPermissions] cache MISS, fetching from server');
         }
 
         // Fetch from server
         const permissions = await fetchErpPermissions(serverUrl, teamId);
         if (permissions) {
-            debugLog('[getErpPermissions] server response: roles=', permissions.roles,
-                ' doctypes=', JSON.stringify(permissions.doctypes));
             // Save to cache
             await saveErpPermissionsCache(database, userId, teamId, permissions);
-        } else {
-            debugLog('[getErpPermissions] server returned null/empty permissions');
         }
 
         return permissions;
     } catch (error: any) {
-        debugLog('[getErpPermissions] FAILED:', error?.message || error);
         console.warn('[getErpPermissions] Failed to get ERP permissions:', error);
         return null;
     }
