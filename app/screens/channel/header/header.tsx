@@ -1,16 +1,14 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo} from 'react';
 import {useIntl} from 'react-intl';
-import {Alert, Keyboard, Platform, Text, View} from 'react-native';
+import {Keyboard, Platform, Text, View} from 'react-native';
 
 import {getCallsConfig} from '@calls/state';
 import CompassIcon from '@components/compass_icon';
 import CustomStatusEmoji from '@components/custom_status/custom_status_emoji';
 import NavigationHeader from '@components/navigation_header';
-import SlideUpPanelItem, {ITEM_HEIGHT} from '@components/slide_up_panel_item';
-import {switchToChannelById} from '@actions/remote/channel';
 import {General, Screens} from '@constants';
 import {type PlusMenuEntry, usePlusMenu} from '@context/plus_menu';
 import {useServerUrl} from '@context/server';
@@ -20,13 +18,11 @@ import useHeaderHeight from '@hooks/header';
 import {usePreventDoubleTap} from '@hooks/utils';
 import {fetchPlaybookRunsForChannel} from '@playbooks/actions/remote/runs';
 import {goToCreateQuickChecklist, goToPlaybookRun, goToPlaybookRuns} from '@playbooks/screens/navigation';
-import {type BotInfo, getChannelBots, openDirectChannelWithBot} from '@screens/channel/ai_actions/ai_api';
 import ChannelAnnouncementBar from '@screens/channel/header/channel_announcement_bar';
 import ChannelBanner from '@screens/channel/header/channel_banner';
-import {bottomSheet, goToScreen, popTopScreen} from '@screens/navigation';
+import {goToScreen, popTopScreen} from '@screens/navigation';
 import EphemeralStore from '@store/ephemeral_store';
 import {isTypeDMorGM, usesDiscussionGroupChannelCopy} from '@utils/channel';
-import {bottomSheetSnapPoint} from '@utils/helpers';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -141,23 +137,6 @@ const ChannelHeader = ({
     }
 
     const isDMorGM = isTypeDMorGM(channelType);
-    const isGM = channelType === General.GM_CHANNEL;
-
-    // Pre-fetch bots for GM channels to conditionally show AI Customer Service
-    const [channelBots, setChannelBots] = useState<BotInfo[]>([]);
-    useEffect(() => {
-        if (!isGM) {
-            setChannelBots([]);
-            return;
-        }
-        let cancelled = false;
-        getChannelBots(serverUrl, channelId).then((bots) => {
-            if (!cancelled) {
-                setChannelBots(bots);
-            }
-        }).catch(() => {/* ignore */});
-        return () => { cancelled = true; };
-    }, [serverUrl, channelId, isGM]);
 
     const onBackPress = useCallback(() => {
         Keyboard.dismiss();
@@ -173,72 +152,6 @@ const ChannelHeader = ({
         // 使用 goToScreen (Push) 替代 showModal，统一为右→左滑入导航
         goToScreen(Screens.CHANNEL_INFO, title, {channelId});
     }), [channelId, channelName, channelType, intl]));
-
-    const openBotChat = useCallback(async (bot: BotInfo) => {
-        try {
-            const result = await openDirectChannelWithBot(serverUrl, bot.botId, bot.teamId);
-            if (result.data) {
-                switchToChannelById(serverUrl, result.data.id);
-            } else {
-                const errMsg = result.error ? String(result.error) : 'unknown error';
-                Alert.alert('Error', `Failed to create bot channel: ${errMsg}`);
-            }
-        } catch (err) {
-            Alert.alert('Error', `openBotChat failed: ${err}`);
-        }
-    }, [serverUrl]);
-
-    const openAICustomerService = useCallback(async () => {
-        try {
-            const bots = await getChannelBots(serverUrl, channelId);
-
-            if (bots.length === 0) {
-                Alert.alert(
-                    intl.formatMessage({id: 'ai_customer_service.no_bots', defaultMessage: 'No AI assistants available'}),
-                    intl.formatMessage({id: 'ai_customer_service.no_bots_detail', defaultMessage: 'Please contact your administrator to add AI assistants.'})
-                );
-                return;
-            }
-
-            if (bots.length === 1) {
-                await openBotChat(bots[0]);
-                return;
-            }
-
-            // Multiple bots: show bottom sheet for selection
-            const CLOSE_BUTTON_ID = 'close-bot-selection';
-            const snapPoint = bottomSheetSnapPoint(bots.length, ITEM_HEIGHT);
-
-            const renderContent = () => (
-                <View>
-                    {bots.map((bot) => (
-                        <SlideUpPanelItem
-                            key={bot.botId}
-                            leftIcon='robot-happy-outline'
-                            onPress={async () => {
-                                await openBotChat(bot);
-                            }}
-                            text={bot.label}
-                            testID={`bot_selection.${bot.botId}`}
-                        />
-                    ))}
-                </View>
-            );
-
-            bottomSheet({
-                closeButtonId: CLOSE_BUTTON_ID,
-                title: intl.formatMessage({id: 'ai_customer_service.select_bot', defaultMessage: 'Select AI Assistant'}),
-                snapPoints: [1, snapPoint],
-                renderContent,
-                theme,
-            });
-        } catch (error) {
-            Alert.alert(
-                intl.formatMessage({id: 'ai_customer_service.error', defaultMessage: 'Failed to load AI assistants'}),
-                intl.formatMessage({id: 'ai_customer_service.error_detail', defaultMessage: 'Please try again later.'}) + `\n\n${error}`
-            );
-        }
-    }, [channelId, serverUrl, intl, theme, openBotChat]);
 
     const openConsultation = useCallback(() => {
         const title = intl.formatMessage({id: 'consultation.title', defaultMessage: 'Consult Expert'});
@@ -275,14 +188,8 @@ const ChannelHeader = ({
         // Show overflow menu dropdown below the "..." button
         const menuItems: PlusMenuEntry[] = [];
 
-        // 在所有频道类型都显示 AI 助手（不限于 GM）
-        // 如果 channelBots 尚未加载，在点击时动态获取
-        menuItems.push({
-            labelId: 'channel_header.ai_customer_service',
-            defaultLabel: 'AI Assistant',
-            onPress: openAICustomerService,
-            testID: 'channel_header.overflow.ai_customer_service',
-        });
+        // 统一 DM 架构：AI 助手入口收敛到首页卡片/聊天窗（全局 DM），
+        // 频道菜单不再提供 AI 客服项（曾按 botTeamId 建 per-team GM）
 
         menuItems.push({
             labelId: 'consultation.title',
@@ -325,7 +232,7 @@ const ChannelHeader = ({
             anchorTop: (pageY || 0) + buttonHeight + 4, // 4px gap below button
             items: menuItems,
         });
-    }, [channelType, isGM, channelBots, isSmartNotebookChannel, openAICustomerService, openConsultation, openAIAssistant, openKnowledgeNotes, onTitlePress, openPlusMenu]);
+    }, [channelType, isSmartNotebookChannel, openConsultation, openAIAssistant, openKnowledgeNotes, onTitlePress, openPlusMenu]);
 
     const openPlaybooksRuns = useCallback(() => {
         // If no active runs, create a new one instead

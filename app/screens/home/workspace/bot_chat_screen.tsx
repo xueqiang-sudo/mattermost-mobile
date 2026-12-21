@@ -9,7 +9,7 @@
 //     日程提醒由 OpenSquilla 按消息语义自动识别（消息不带 props.ai_skill）
 // 供应商会话：同一 bot，但按供应商 teamId 建群（每个供应商独立群组）
 
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
@@ -40,7 +40,7 @@ import {typography} from '@utils/typography';
 import ChannelPostList from '../../channel/channel_post_list';
 
 import {fetchMySuppliers, type SupplierInfo} from '../apps/api';
-import {buildHintConfig, BotChatHints, type HintItem} from './bot_chat_hints';
+import {BotChatBanner} from './bot_chat_banner';
 
 type BotChatProps = {
 
@@ -97,26 +97,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         textAlign: 'center',
     },
 
-    // ---- 提示卡区（渲染在所有消息之后，可收起） ----
-    hintsFooter: {
-        maxHeight: '42%',
-        borderTopWidth: StyleSheet.hairlineWidth,
-        borderTopColor: changeOpacity(theme.centerChannelColor, 0.08),
-    },
-    hintsContent: {paddingBottom: 16},
-    hintClose: {
-        position: 'absolute',
-        right: 8,
-        top: 8,
-        padding: 8,
-        borderRadius: 16,
-    },
-    hintToggle: {
-        alignSelf: 'flex-end',
-        padding: 8,
-        marginVertical: 2,
-    },
-
     // ---- 供应商选择条（DM 模式输入框上方） ----
     supplierBar: {
         flexGrow: 0,
@@ -163,13 +143,8 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
     const [suppliers, setSuppliers] = useState<SupplierInfo[]>([]);
     const [selectedSupplier, setSelectedSupplier] = useState('');
 
-    // ---- 欢迎提示卡（小薇式）：身份判定 + 收起态 ----
-    // 卡片区固定渲染在消息流之后（chatArea 下方），每次进入页面默认展开，
-    // 用户可点 X 收起（灯泡重新展开）。
+    // ---- 能力说明横幅（群公告式）+ 供应商胶囊：身份判定 ----
     const [isErp, setIsErp] = useState<boolean | null>(null);
-    const [showHints, setShowHints] = useState(true);
-    const [preset, setPreset] = useState<{text: string; token: number} | undefined>();
-    const presetTokenRef = useRef(0);
 
     useEffect(() => {
         if (!direct) {
@@ -178,7 +153,7 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
         fetchMySuppliers(serverUrl).then(setSuppliers).catch(() => setSuppliers([]));
 
         // 身份判定：dashboard/access 的 is_erp_synced_team（当前团队），
-        // 决定提示卡内容（ERP=ERP数据助手 / 非ERP=台账+供应商）
+        // 决定横幅内容（ERP=ERP数据查询 / 非ERP=台账+供应商）
         const loadIdentity = async () => {
             try {
                 const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
@@ -265,42 +240,37 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
         };
     }, [serverUrl]);
 
-    // ---- 欢迎提示卡：配置构建 + 点击处理 ----
-    const hintConfig = useMemo(() => {
-        if (!direct || isErp === null) {
-            return null;
-        }
-        return buildHintConfig({isErp, suppliers}, intl);
-    }, [direct, isErp, suppliers, intl]);
-
-    const handleHintPress = useCallback(async (item: HintItem) => {
-        if (item.mode === 'prefill') {
-            // 录入模板：预填输入框（占位字段用户改完再发）
-            presetTokenRef.current += 1;
-            setPreset({text: item.text, token: presetTokenRef.current});
+    // ---- 供应商胶囊：选中即查（自动发一条带 erp_context_team 的查询消息，
+    // bot 直接回订单和项目进度）；取消选中不发消息 ----
+    const handleSupplierChipPress = useCallback(async (s: SupplierInfo) => {
+        const active = selectedSupplier === s.team_id;
+        if (active) {
+            setSelectedSupplier('');
             return;
         }
-        // 问句卡：直接发送；供应商卡同时选中对应胶囊（props.erp_context_team
-        // 由 createPost 的 props 携带，服务端校验成员后按该团队注入凭证）
-        if (item.teamId) {
-            setSelectedSupplier(item.teamId);
+        setSelectedSupplier(s.team_id);
+        if (!channelId) {
+            return;
         }
         try {
             const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
             const userId = await getCurrentUserId(database);
+            const message = intl.formatMessage(
+                {id: 'bot_chat.query.sup', defaultMessage: '查询我在{company}的订单和项目进度'},
+                {company: s.team_name},
+            );
             const post = {
                 user_id: userId,
                 channel_id: channelId,
                 root_id: '',
-                message: item.text,
-                props: item.teamId ? {erp_context_team: item.teamId} : {},
-            } as Post;
+                message,
+                props: {erp_context_team: s.team_id},
+            } as unknown as Post;
             await createPost(serverUrl, post);
-            setShowHints(false);
         } catch {
-            // 发送失败静默（与 PostDraft 失败提示不同层级，这里低频）
+            // 发送失败静默：胶囊已选中，用户可手动发问
         }
-    }, [serverUrl, channelId]);
+    }, [selectedSupplier, channelId, serverUrl, intl]);
 
     const renderHeader = () => (
         <View style={style.header}>
@@ -363,6 +333,11 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
         >
             {renderHeader()}
 
+            {/* 能力说明横幅（群公告式）：固定在 header 下方，点标题折叠 */}
+            {direct && isErp !== null && (
+                <BotChatBanner isErp={isErp}/>
+            )}
+
             <View style={style.contentArea}>
                 <ExtraKeyboardProvider>
                     <View style={style.channelContent}>
@@ -372,47 +347,6 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
                                 nativeID={channelId}
                             />
                         </View>
-                        {direct && showHints && hintConfig && (
-                            // 提示卡区（小薇式）：固定渲染在所有消息之后，
-                            // 每次进入默认展开；高度有界，内部可滚动
-                            <View>
-                                <ScrollView
-                                    style={style.hintsFooter}
-                                    contentContainerStyle={style.hintsContent}
-                                    keyboardShouldPersistTaps="handled"
-                                >
-                                    <BotChatHints
-                                        config={hintConfig}
-                                        onPress={handleHintPress}
-                                    />
-                                </ScrollView>
-                                <TouchableOpacity
-                                    style={style.hintClose}
-                                    activeOpacity={0.7}
-                                    onPress={() => setShowHints(false)}
-                                >
-                                    <CompassIcon
-                                        name='close'
-                                        size={18}
-                                        color={changeOpacity(theme.centerChannelColor, 0.56)}
-                                    />
-                                </TouchableOpacity>
-                            </View>
-                        )}
-                        {direct && !showHints && hintConfig && (
-                            // 收起态：灯泡入口，点击重新展开
-                            <TouchableOpacity
-                                style={style.hintToggle}
-                                activeOpacity={0.7}
-                                onPress={() => setShowHints(true)}
-                            >
-                                <CompassIcon
-                                    name='lightbulb-outline'
-                                    size={18}
-                                    color={changeOpacity(theme.centerChannelColor, 0.56)}
-                                />
-                            </TouchableOpacity>
-                        )}
                         {direct && suppliers.length > 0 && (
                             <ScrollView
                                 style={style.supplierBar}
@@ -428,7 +362,7 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
                                             key={s.team_id}
                                             style={[style.chip, active && style.chipActive]}
                                             onPress={() => {
-                                                setSelectedSupplier(active ? '' : s.team_id);
+                                                handleSupplierChipPress(s);
                                             }}
                                             activeOpacity={0.7}
                                         >
@@ -449,7 +383,6 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
                             canShowPostPriority={false}
                             location={Screens.CHANNEL}
                             postProps={selectedSupplier ? {erp_context_team: selectedSupplier} : undefined}
-                            presetMessage={preset}
                         />
                     </View>
                 </ExtraKeyboardProvider>
