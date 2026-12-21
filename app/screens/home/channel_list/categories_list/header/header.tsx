@@ -345,7 +345,7 @@ const ChannelListHeader = ({
         marginLeft.value = iconPad ? 50 : 0;
     }, [iconPad]);
 
-    const isErpTeam = Boolean((currentTeam as any)?.erp_address);
+    const isErpTeam = Boolean((currentTeam as any)?.erp_address) && !(currentTeam as any)?.is_collab;
 
     const openGroupChat = useCallback(() => {
         const title = intl.formatMessage({id: 'plus_menu.open_group_chat.title', defaultMessage: 'Create group chat'});

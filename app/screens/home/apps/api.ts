@@ -38,6 +38,8 @@ export type DashboardAccess = {
     contact_scope?: string;
     allowed_contact_types?: string[];
     erp_address?: string;
+    is_collab?: boolean;
+    is_erp_synced_team?: boolean;
     conversations_enabled?: boolean;
     team_mes_enabled?: boolean;
     sidebar_admin_enabled?: boolean;
@@ -269,6 +271,7 @@ export async function getDashboardAccess(serverUrl: string, teamId?: string): Pr
         const team = await teamPromise;
         if (team) {
             data.erp_address = (team as any).erp_address || '';
+            data.is_collab = Boolean((team as any).is_collab);
             data.conversations_enabled = Boolean((team as any).conversations_enabled);
             data.team_mes_enabled = Boolean((team as any).mes_enabled);
             data.sidebar_admin_enabled = Boolean((team as any).sidebar_admin_enabled);
@@ -287,6 +290,7 @@ export async function getDashboardAccess(serverUrl: string, teamId?: string): Pr
             configurable: false,
             mes_enabled: true,
             erp_address: (team as any)?.erp_address || '',
+            is_collab: Boolean((team as any)?.is_collab),
             conversations_enabled: Boolean((team as any)?.conversations_enabled),
             team_mes_enabled: Boolean((team as any)?.mes_enabled),
             sidebar_admin_enabled: Boolean((team as any)?.sidebar_admin_enabled),

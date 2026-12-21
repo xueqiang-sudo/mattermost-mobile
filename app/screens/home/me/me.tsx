@@ -133,7 +133,11 @@ const MeScreen = ({currentUser}: Props) => {
                     const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
                     const teamId = await getCurrentTeamId(database);
                     const access = await getDashboardAccess(serverUrl, teamId || undefined);
-                    setIsErpTeam(Boolean(access?.erp_address));
+                    // 统一 DM 后 collab 团队的 erp_address 存的是 collab 站点凭证（非空），
+                    // 不能再单看 erp_address 判 ERP：优先 is_erp_synced_team，降级才看
+                    // erp_address && !is_collab（与插件 dashboard_access 同口径）
+                    setIsErpTeam(access?.is_erp_synced_team ??
+                        (Boolean(access?.erp_address) && !access?.is_collab) ?? false);
                 } catch { setIsErpTeam(false); }
             };
             checkErpTeam();

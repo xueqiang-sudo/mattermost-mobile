@@ -606,8 +606,9 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                     const tabs: string[] = Array.isArray(access?.tabs) ? access.tabs : [];
                     setWorkBriefAllowed(access?.is_admin === true || tabs.includes('conversations'));
                 } catch {
-                    // Fallback: check erp_address field
-                    const fallback = Boolean((currentTeam as any)?.erp_address);
+                    // Fallback: check erp_address field（统一 DM 后 collab 团队
+                    // 的 erp_address 存 collab 凭证，须排除 is_collab）
+                    const fallback = Boolean((currentTeam as any)?.erp_address) && !(currentTeam as any)?.is_collab;
                     setIsErpTeam(fallback);
                     setWorkBriefAllowed(false);
                 }

@@ -46,6 +46,12 @@ type Team = {
     scheme_id: string;
     group_constrained: boolean|null;
     last_team_icon_update: number;
+    /** fork 自定义：ERP 实例凭证（collab 团队存的是 collab 共享站点凭证） */
+    erp_address?: string;
+    erp_api_key?: string;
+    erp_api_secret?: string;
+    /** fork 自定义：团队后端是 collab 共享站点（判定 ERP 团队时必须排除） */
+    is_collab?: boolean;
 };
 
 type TeamsState = {
