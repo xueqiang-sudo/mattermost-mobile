@@ -11,6 +11,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
+import {goToScreen} from '@screens/navigation';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
@@ -264,17 +265,21 @@ const MyLedgerScreen = () => {
         }, [serverUrl]),
     );
 
-    /** 右上角 + 号：打开 记一笔 表单页 */
-    const openCreateForm = useCallback(() => {
-        navigation.navigate(Screens.MY_CRM_LEDGER_FORM, {mode: 'create'});
-    }, [navigation]);
+    /** 右上角 + 号：进 AI 助手 DM（不预填），语音/文字直接说，插件自动入库 collab site */
+    const openAssistantChat = useCallback(() => {
+        goToScreen(Screens.WORKSPACE_BOT_CHAT, 'AI助手', {
+            botUsername: 'huaxian_bot',
+            title: 'AI助手',
+            direct: true,
+        }, {topBar: {visible: false}});
+    }, []);
 
     useLayoutEffect(() => {
         navigation.setOptions({
             headerRight: () => (
                 <TouchableOpacity
                     style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={openCreateForm}
+                    onPress={openAssistantChat}
                     testID='my_ledger.add_button'
                 >
                     <CompassIcon
@@ -285,7 +290,7 @@ const MyLedgerScreen = () => {
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, openCreateForm, theme]);
+    }, [navigation, openAssistantChat, theme]);
 
     const handlePress = useCallback((entry: CrmLedgerEntry) => {
         navigation.navigate(Screens.MY_CRM_LEDGER_FORM, {mode: 'edit', entry});

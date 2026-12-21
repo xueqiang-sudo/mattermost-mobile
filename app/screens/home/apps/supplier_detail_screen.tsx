@@ -257,13 +257,14 @@ const SupplierDetailScreen = () => {
 
     return (
         <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
-            {/* 联系供应商机器人（huaxian_bot，按供应商团队建群） */}
+            {/* 联系供应商机器人：进全局 AI 助手 DM（供应商选择条可选定本供应商；
+                不选则按消息语义消歧或走自己的台账） */}
             <TouchableOpacity
                 style={styles.contactBotButton}
-                onPress={() => goToScreen(Screens.WORKSPACE_BOT_CHAT, teamName, {
+                onPress={() => goToScreen(Screens.WORKSPACE_BOT_CHAT, 'AI助手', {
                     botUsername: 'huaxian_bot',
-                    title: teamName,
-                    teamId,
+                    title: 'AI助手',
+                    direct: true,
                 }, {topBar: {visible: false}})}
                 activeOpacity={0.7}
             >

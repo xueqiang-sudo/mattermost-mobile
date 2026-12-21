@@ -248,7 +248,7 @@ const SchedulesScreen = () => {
         goToScreen(
             Screens.WORKSPACE_BOT_CHAT,
             'AI助手',
-            {botUsername: 'huaxian_bot', title: 'AI助手'},
+            {botUsername: 'huaxian_bot', title: 'AI助手', direct: true},
             {topBar: {visible: false}},
         );
     }, []);

@@ -11,6 +11,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
+import {goToScreen} from '@screens/navigation';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
@@ -121,10 +122,14 @@ const MyCrmListScreen = () => {
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
 
-    /** 右上角 + 号：打开 添加客户/供应商 表单页 */
-    const openCreateForm = useCallback(() => {
-        navigation.navigate(Screens.MY_CRM_CONTACT_FORM, {mode: 'create', type});
-    }, [navigation, type]);
+    /** 右上角 + 号：进 AI 助手 DM（不预填），语音/文字直接说，插件自动入库 collab site */
+    const openAssistantChat = useCallback(() => {
+        goToScreen(Screens.WORKSPACE_BOT_CHAT, 'AI助手', {
+            botUsername: 'huaxian_bot',
+            title: 'AI助手',
+            direct: true,
+        }, {topBar: {visible: false}});
+    }, []);
 
     useLayoutEffect(() => {
         navigation.setOptions({
@@ -132,7 +137,7 @@ const MyCrmListScreen = () => {
             headerRight: () => (
                 <TouchableOpacity
                     style={{paddingHorizontal: 12, paddingVertical: 6}}
-                    onPress={openCreateForm}
+                    onPress={openAssistantChat}
                     testID='my_crm_contacts.add_button'
                 >
                     <CompassIcon
@@ -143,7 +148,7 @@ const MyCrmListScreen = () => {
                 </TouchableOpacity>
             ),
         });
-    }, [navigation, intl, type, openCreateForm, theme]);
+    }, [navigation, intl, type, openAssistantChat, theme]);
 
     // 每次进入页面都刷新（编辑/新增返回后立即反映）
     useFocusEffect(
