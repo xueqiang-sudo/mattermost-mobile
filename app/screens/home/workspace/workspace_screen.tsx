@@ -17,7 +17,7 @@ import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {checkErpSuppliers, fetchApprovals, fetchHotProducts, fetchUserTodos, getDashboardAccess} from '../apps/api';
+import {fetchApprovals, fetchHotProducts, fetchUserTodos, getDashboardAccess} from '../apps/api';
 import {fetchAnnouncements} from '../channel_list/company_announcements/announcement_api';
 
 import {fetchItemNames, fetchWorkOrders} from './erp_api';
@@ -126,16 +126,6 @@ const COMMON_CARDS: CommonCard[] = [
         rnn: SCHEDULES_RNN,
     },
 ];
-
-// 供应商卡片（仅 ERP 客户显示）：进供应商列表（含机器人会话/订单/项目）
-// key 不能与 CARDS 里 ERP 团队的 'suppliers' 卡片相同，否则 renderRowItem 按 key 分流时冲突
-const SUPPLIER_CARD: CommonCard = {
-    key: 'my_suppliers',
-    icon: 'account-multiple-outline',
-    labelId: 'home.grid.suppliers',
-    defaultLabel: '供应商',
-    rnn: {name: Screens.MY_SUPPLIERS, title: '我的供应商'},
-};
 
 // 工作简报卡片（角色含 conversations tab 或管理员显示）：老板看团队工作汇总
 const WORK_BRIEF_CARD: CommonCard = {
@@ -571,9 +561,6 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     // 首页按钮网格折叠：按钮超过两行（numColumns * 2）时折叠为前两行 + 「更多」
     const [gridExpanded, setGridExpanded] = useState(false);
 
-    // ERP 客户（不属于 ERP 团队但关联了供应商）：首页显示供应商卡片
-    const [isErpClient, setIsErpClient] = useState(false);
-
     // 工作简报权限（角色含 conversations tab 或管理员）：显示工作简报卡片
     const [workBriefAllowed, setWorkBriefAllowed] = useState(false);
     const [approvalCount, setApprovalCount] = useState(0);
@@ -620,23 +607,6 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         };
         checkErpTeam();
     }, [serverUrl, currentTeamId, currentTeam]);
-
-    // ---- ERP 客户判定（关联供应商，首页显示供应商卡片） ----
-    useEffect(() => {
-        const checkClient = async () => {
-            try {
-                // ERP 团队成员不是"供应商视角客户"，无需供应商入口
-                if (isErpTeam) {
-                    setIsErpClient(false);
-                    return;
-                }
-                setIsErpClient(await checkErpSuppliers(serverUrl));
-            } catch {
-                setIsErpClient(false);
-            }
-        };
-        checkClient();
-    }, [serverUrl, isErpTeam]);
 
     // ---- Fetch pending approvals（卡片角标数量 + 首页滚动区条目） ----
     useEffect(() => {
@@ -1064,7 +1034,6 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
             MY_ORDERS_CARD,
             MY_LEDGER_CARD,
             MY_DOCS_CARD,
-            SUPPLIER_CARD,
             WORK_BRIEF_CARD,
         ].map((c) => c.key)),
         [],
@@ -1114,13 +1083,11 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         return renderRowItem(item);
     };
 
-    // 常驻卡片（AI助手/智能笔记/日程）永远显示；ERP 客户加供应商卡片；
+    // 常驻卡片（AI助手/智能笔记/日程）永远显示；
     // ERP 团队再拼上有权限的 ERP 卡片
     // 工作简报卡片放第一位（角色含 conversations tab 或管理员可见）
+    // （原 ERP 客户的「我的供应商」首页卡片已删——入口统一走「我的」以外不再保留）
     const items: Array<WorkspaceCard | CommonCard> = [...(workBriefAllowed ? [WORK_BRIEF_CARD] : []), ...COMMON_CARDS];
-    if (isErpClient) {
-        items.push(SUPPLIER_CARD);
-    }
     items.push(...(isErpTeam ? visibleErpCards : [...MY_CRM_CARDS, MY_PRODUCTS_CARD, MY_SAMPLES_CARD, MY_ORDERS_CARD, MY_LEDGER_CARD, MY_DOCS_CARD, ...NON_ERP_PLACEHOLDER_CARDS]));
 
     // 两行放不下（> numColumns * 2）时折叠：前两行 + 末格「更多」；展开后全部显示 + 末尾「收起」

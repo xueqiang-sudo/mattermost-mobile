@@ -247,12 +247,13 @@ const MySamplesScreen = () => {
         loadSamples();
     }, [loadSamples]);
 
-    /** 右上角 + 号：进 AI 助手 DM（不预填），语音/文字直接说，插件自动入库 collab site */
+    /** 右上角 + 号：进 AI 助手 DM，自动选中对应胶囊并预填提示词（对齐 webapp） */
     const openAssistantChat = useCallback(() => {
         goToScreen(Screens.WORKSPACE_BOT_CHAT, 'AI助手', {
             botUsername: 'huaxian_bot',
             title: 'AI助手',
             direct: true,
+            presetChip: 'sample',
         }, {topBar: {visible: false}});
     }, []);
 

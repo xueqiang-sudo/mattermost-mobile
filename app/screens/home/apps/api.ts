@@ -65,7 +65,6 @@ export const APPS: AppDef[] = [
     {key: 'schedules', labelId: 'workspace.card.schedules', defaultLabel: '日程安排', iconName: 'calendar-outline', erpOnly: false, noPermission: true},
     {key: 'conversations', labelId: 'workbench.tab.conversations', defaultLabel: '会话查询', iconName: 'forum-outline', erpOnly: false, noPermission: false},
     {key: 'promotion', labelId: 'sidebar.tab.promotion', defaultLabel: '邀请统计', iconName: 'share-variant-outline', erpOnly: false, noPermission: true},
-    {key: 'my_suppliers', labelId: 'apps.my_suppliers', defaultLabel: '我的供应商', iconName: 'account-multiple-outline', erpOnly: false, noPermission: true},
     // ERP-only apps
     {key: 'mes', labelId: 'sidebar.tab.mes', defaultLabel: '生产管理', iconName: 'monitor', erpOnly: true, noPermission: false},
     // Debug
@@ -1124,19 +1123,6 @@ export type SupplierInfo = {
     order_count: number;
     project_count: number;
 };
-
-export async function checkErpSuppliers(serverUrl: string): Promise<boolean> {
-    try {
-        const client = NetworkManager.getClient(serverUrl);
-        const result = await client.doFetch(
-            '/plugins/com.mattermost.frappe-sync/api/my-suppliers/check',
-            {method: 'GET'},
-        );
-        return result?.has_suppliers || false;
-    } catch {
-        return false;
-    }
-}
 
 export async function fetchMySuppliers(serverUrl: string): Promise<SupplierInfo[]> {
     try {

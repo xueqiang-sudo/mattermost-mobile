@@ -125,7 +125,6 @@ export const APPS_INVENTORY = 'AppsInventory';
 export const APPS_WAREHOUSE_INOUT = 'AppsWarehouseInout';
 /** 老库存入库（应用 Tab 内，仅 ERP 企业显示） */
 export const APPS_LEGACY_STOCK = 'AppsLegacyStock';
-export const MY_SUPPLIERS = 'MySuppliers';
 
 /** 个人客户/供应商管理（my-crm 插件，非 ERP 用户；type 参数区分客户/供应商） */
 export const MY_CRM_CONTACTS = 'MyCrmContacts';
@@ -368,7 +367,6 @@ export default {
     APPS_INVENTORY,
     APPS_WAREHOUSE_INOUT,
     APPS_LEGACY_STOCK,
-    MY_SUPPLIERS,
     MY_CRM_CONTACTS,
     MY_COLLAB_STACK,
     MY_CRM_CONTACT_DETAIL,

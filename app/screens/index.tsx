@@ -96,9 +96,6 @@ Navigation.setLazyComponentRegistrator((screenName) => {
         case Screens.WORK_BRIEF:
             screen = withServerDatabase(require('@screens/home/workspace/work_brief_screen').default);
             break;
-        case Screens.MY_SUPPLIERS:
-            screen = withServerDatabase(require('@screens/home/apps/my_suppliers_wrapper').default);
-            break;
         case Screens.MY_COLLAB_STACK:
             screen = withServerDatabase(require('@screens/home/apps/my_crm/my_collab_wrapper').default);
             break;

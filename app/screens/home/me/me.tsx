@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useMemo} from 'react';
 import {Freeze} from 'react-freeze';
 import {Alert} from 'react-native';
 import {useIntl} from 'react-intl';
@@ -19,14 +19,11 @@ import {useTheme} from '@context/theme';
 import {usePreventDoubleTap} from '@hooks/utils';
 import {alertServerLogout} from '@utils/server';
 import {goToScreen} from '@screens/navigation';
-import {checkErpSuppliers, getDashboardAccess} from '../apps/api';
 import {changeOpacity, getChatListBackdropColor, makeStyleSheetFromTheme} from '@utils/theme';
 import {useDefaultHeaderHeight} from '@hooks/header';
 import {typography} from '@utils/typography';
 import {formatFullName} from '@utils/display_name';
 import {useUserLocale} from '@context/user_locale';
-import {getCurrentTeamId, getCurrentUserId} from '@queries/servers/system';
-import DatabaseManager from '@database/manager';
 import {ClientError} from '@client/rest/error';
 
 import type UserModel from '@typings/database/models/servers/user';
@@ -121,28 +118,6 @@ const MeScreen = ({currentUser}: Props) => {
     const locale = useUserLocale();
     const isFocused = useIsFocused();
     const styles = getStyleSheet(theme);
-    const [hasSuppliers, setHasSuppliers] = useState(false);
-    const [isErpTeam, setIsErpTeam] = useState(false);
-
-    useEffect(() => {
-        if (serverUrl) {
-            checkErpSuppliers(serverUrl).then(setHasSuppliers).catch(() => setHasSuppliers(false));
-            // ERP 团队不显示供应商条目
-            const checkErpTeam = async () => {
-                try {
-                    const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-                    const teamId = await getCurrentTeamId(database);
-                    const access = await getDashboardAccess(serverUrl, teamId || undefined);
-                    // 统一 DM 后 collab 团队的 erp_address 存的是 collab 站点凭证（非空），
-                    // 不能再单看 erp_address 判 ERP：优先 is_erp_synced_team，降级才看
-                    // erp_address && !is_collab（与插件 dashboard_access 同口径）
-                    setIsErpTeam(access?.is_erp_synced_team ??
-                        (Boolean(access?.erp_address) && !access?.is_collab) ?? false);
-                } catch { setIsErpTeam(false); }
-            };
-            checkErpTeam();
-        }
-    }, [serverUrl]);
 
     const fullName = useMemo(() => {
         if (!currentUser) {
@@ -182,11 +157,6 @@ const MeScreen = ({currentUser}: Props) => {
     const openContacts = usePreventDoubleTap(useCallback(() => {
         const title = intl.formatMessage({id: 'me.contacts', defaultMessage: '通讯录'});
         goToScreen(Screens.CONTACTS, title);
-    }, [intl]));
-
-    const openSuppliers = usePreventDoubleTap(useCallback(() => {
-        const title = intl.formatMessage({id: 'me.my_suppliers', defaultMessage: '供应商'});
-        goToScreen(Screens.MY_SUPPLIERS, title, {});
     }, [intl]));
 
     const handleLogout = usePreventDoubleTap(useCallback(() => {
@@ -343,32 +313,6 @@ const MeScreen = ({currentUser}: Props) => {
                                 style={styles.menuChevron}
                             />
                         </TouchableOpacity>
-                        {hasSuppliers && !isErpTeam && (
-                        <>
-                            <View style={styles.divider}/>
-                            <TouchableOpacity
-                                style={styles.menuItem}
-                                onPress={openSuppliers}
-                                activeOpacity={0.7}
-                                testID='me.suppliers'
-                            >
-                                <CompassIcon
-                                    name='account-multiple-outline'
-                                    size={24}
-                                    color={theme.centerChannelColor}
-                                    style={styles.menuIcon}
-                                />
-                                <Text style={styles.menuLabel}>
-                                    {intl.formatMessage({id: 'me.my_suppliers', defaultMessage: '供应商'})}
-                                </Text>
-                                <CompassIcon
-                                    name='chevron-right'
-                                    size={20}
-                                    style={styles.menuChevron}
-                                />
-                            </TouchableOpacity>
-                        </>
-                    )}
                         <View style={styles.divider}/>
                         <TouchableOpacity
                             style={styles.menuItem}

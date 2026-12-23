@@ -3,17 +3,19 @@
 
 // 机器人聊天页 — 与指定 bot 的两人群组（复用 makeBotGroupChannel）
 // RNN 推送页（无底部导航条），props 由 goToScreen 的 passProps 传入：
-//   {botUsername, title, teamId}
+//   {botUsername, title, teamId, direct, presetChip}
 // 统一 AI 助手（huaxian_bot）：
-//   - 2026-12-11 起无技能胶囊——六类台账已全部改为列表页表单手动增删改，
-//     日程提醒由 OpenSquilla 按消息语义自动识别（消息不带 props.ai_skill）
+//   - DM 模式（direct）技能胶囊条（bot_chat_skill_bar，对齐 webapp 2026-12-23
+//     决策）：六台账+询价为选中态技能（消息带 props.ai_skill），外部订单
+//     即点即查（插件聚合回帖）；询价/外部订单仅 ERP 团队客户显示；
+//     能力横幅仅 ERP 用户显示；presetChip 供首页 +号进入自动选中技能
+//   - 2026-12-22 起录入/查询走 LLM + mcp-collab 写入工具（mm_ 块协议已下线）
 // 供应商会话：同一 bot，但按供应商 teamId 建群（每个供应商独立群组）
 
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
-    ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -23,7 +25,6 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {markChannelAsViewed} from '@actions/local/channel';
 import {makeBotGroupChannel, makeDirectChannel, markChannelAsRead} from '@actions/remote/channel';
-import {createPost} from '@actions/remote/post';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
 import {Screens} from '@constants';
@@ -32,7 +33,7 @@ import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
-import {getCurrentTeamId, getCurrentUserId, setCurrentChannelId} from '@queries/servers/system';
+import {getCurrentTeamId, setCurrentChannelId} from '@queries/servers/system';
 import {popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
@@ -40,7 +41,7 @@ import {typography} from '@utils/typography';
 import ChannelPostList from '../../channel/channel_post_list';
 
 import {fetchMySuppliers, type SupplierInfo} from '../apps/api';
-import {BotChatBanner} from './bot_chat_banner';
+import BotChatSkillBar, {type SkillId} from './bot_chat_skill_bar';
 
 type BotChatProps = {
 
@@ -54,10 +55,15 @@ type BotChatProps = {
     teamId?: string;
 
     /** DM 模式：与 bot 建全局私聊（跨团队唯一），不再按团队建两人群。
-     *  上下文（collab/ERP/供应商选择）由消息级解析：OpenSquilla 调插件
-     *  /api/ai/user-context；输入框上方供应商选择条把所选团队写进
-     *  post.props.erp_context_team 随消息发出。 */
+     *  上下文由消息级解析：选中技能后消息带 props.ai_skill（gateway 转
+     *  [skill:xxx] 前缀，LLM 按技能路由），有供应商时带
+     *  props.mm_supplier_teams（询价遍历各团队价格表）。 */
     direct?: boolean;
+
+    /** 进入时自动选中的技能 key（customer/supplier/product/sample/
+     *  order/ledger，非ERP用户）：胶囊高亮 + 字段引导行直接可见。
+     *  首页台账列表页 + 号进入时传（对齐 webapp consumePendingAiSkill）。 */
+    presetChip?: string;
 };
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -97,36 +103,25 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         textAlign: 'center',
     },
 
-    // ---- 供应商选择条（DM 模式输入框上方） ----
-    supplierBar: {
-        flexGrow: 0,
-        borderTopWidth: StyleSheet.hairlineWidth,
-        borderTopColor: changeOpacity(theme.centerChannelColor, 0.08),
+    // ---- 欢迎词（仅 ERP 用户，header 下方纯文本，无盒子无折叠） ----
+    welcome: {
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 4,
     },
-    supplierBarContent: {
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        gap: 8,
+    welcomeTitle: {
+        ...typography('Body', 100, 'SemiBold'),
+        color: theme.centerChannelColor,
+        marginBottom: 4,
     },
-    chip: {
-        paddingHorizontal: 14,
-        paddingVertical: 6,
-        borderRadius: 16,
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
-    },
-    chipActive: {
-        backgroundColor: theme.buttonBg,
-    },
-    chipText: {
-        ...typography('Body', 75, 'SemiBold'),
-        color: changeOpacity(theme.centerChannelColor, 0.64),
-    },
-    chipTextActive: {
-        color: theme.buttonColor,
+    welcomeLine: {
+        ...typography('Body', 75, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.72),
+        lineHeight: 20,
     },
 }));
 
-const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
+const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChatProps) => {
     const theme = useTheme();
     const intl = useIntl();
     const serverUrl = useServerUrl();
@@ -139,12 +134,64 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
     const [initError, setInitError] = useState(false);
     const channelIdRef = useRef('');
 
-    // ---- 供应商选择条（仅 DM 模式）：选中后 post.props.erp_context_team 随消息发出 ----
-    const [suppliers, setSuppliers] = useState<SupplierInfo[]>([]);
-    const [selectedSupplier, setSelectedSupplier] = useState('');
-
-    // ---- 能力说明横幅（群公告式）+ 供应商胶囊：身份判定 ----
+    // ---- 身份判定（横幅/胶囊均依赖）：dashboard/access 的 is_erp_synced_team ----
     const [isErp, setIsErp] = useState<boolean | null>(null);
+
+    // ---- 供应商列表（ERP 团队客户判定 + 询价/外部订单数据源）----
+    const [suppliers, setSuppliers] = useState<SupplierInfo[]>([]);
+
+    // ---- 欢迎词（仅 ERP 用户）：原能力横幅的十行内容改成纯文本欢迎词
+    // 展示（无盒子无折叠），文案沿用 bot_chat.banner.erp.* 键 ----
+    const welcomeLines = useMemo(() => {
+        const lines: Array<[string, string]> = [
+            ['erp.l1', '价格：颜色编号+规格报价（003雪花白 中弹多少钱）'],
+            ['erp.l2', '经营：销售额、毛利、应收应付、逾期发票、现金流、损益'],
+            ['erp.l3', '分析：营收趋势、账龄分布、热销排行、待发货'],
+            ['erp.l4', '库存：批次库存与可用量（0009 还剩多少）'],
+            ['erp.l5', '找料：按规格颜色匹配（帮我找 75D高弹米白）'],
+            ['erp.l6', '销售/采购：订单、发票、报价单、送货单、采购单、供应商'],
+            ['erp.l7', '客户：档案、下单数、欠款风险'],
+            ['erp.l8', '项目：项目与任务进展'],
+            ['erp.l9', '人事：考勤、请假、薪资'],
+            ['erp.l10', '提醒：明天9点提醒我开会'],
+        ];
+        return lines.map(([id, def]) => intl.formatMessage({id: `bot_chat.banner.${id}`, defaultMessage: def}));
+    }, [intl]);
+
+    // ---- 技能胶囊条（非ERP用户，对齐 webapp bot_chat_skill_bar）----
+    const [selectedSkill, setSelectedSkill] = useState<SkillId | ''>('');
+    const [preset, setPreset] = useState<{text: string; token: number} | undefined>();
+    const presetTokenRef = useRef(0);
+
+    // 供应商团队 id 列表（逗号分隔）：随消息 props.mm_supplier_teams 发出，
+    // 询价时 LLM 遍历各团队价格表
+    const supplierTeamIds = useMemo(
+        () => suppliers.map((s) => s.team_id).filter(Boolean).join(','),
+        [suppliers],
+    );
+
+    // 技能选中/取消/切换：选中后本频道消息带 props.ai_skill
+    const handleSkillChange = useCallback((skill: SkillId | '') => {
+        setSelectedSkill(skill);
+    }, []);
+
+    // 示例句点击：填入输入框（PostDraft presetMessage）
+    const handlePrefill = useCallback((text: string) => {
+        presetTokenRef.current += 1;
+        setPreset({text, token: presetTokenRef.current});
+    }, []);
+
+    // 发帖 props：选中技能带 ai_skill；有供应商带 mm_supplier_teams
+    const postProps = useMemo(() => {
+        const props: Record<string, unknown> = {};
+        if (selectedSkill) {
+            props.ai_skill = selectedSkill;
+        }
+        if (supplierTeamIds) {
+            props.mm_supplier_teams = supplierTeamIds;
+        }
+        return Object.keys(props).length > 0 ? props : undefined;
+    }, [selectedSkill, supplierTeamIds]);
 
     useEffect(() => {
         if (!direct) {
@@ -153,7 +200,7 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
         fetchMySuppliers(serverUrl).then(setSuppliers).catch(() => setSuppliers([]));
 
         // 身份判定：dashboard/access 的 is_erp_synced_team（当前团队），
-        // 决定横幅内容（ERP=ERP数据查询 / 非ERP=台账+供应商）
+        // 决定横幅内容（仅 ERP 显示）与非ERP技能胶囊条
         const loadIdentity = async () => {
             try {
                 const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
@@ -170,6 +217,18 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
         };
         loadIdentity();
     }, [serverUrl, direct]);
+
+    // ---- 入口预选：首页台账列表页 + 号进入时传 presetChip → 自动选中
+    // 对应技能胶囊（六实体 1:1 映射，胶囊高亮 + 字段引导行直接可见，
+    // 对齐 webapp consumePendingAiSkill） ----
+    useEffect(() => {
+        if (!presetChip || isErp !== false) {
+            return;
+        }
+        setSelectedSkill(presetChip as SkillId);
+        // 仅进入时执行一次
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [presetChip, isErp]);
 
     useEffect(() => {
         const init = async () => {
@@ -240,38 +299,6 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
         };
     }, [serverUrl]);
 
-    // ---- 供应商胶囊：选中即查（自动发一条带 erp_context_team 的查询消息，
-    // bot 直接回订单和项目进度）；取消选中不发消息 ----
-    const handleSupplierChipPress = useCallback(async (s: SupplierInfo) => {
-        const active = selectedSupplier === s.team_id;
-        if (active) {
-            setSelectedSupplier('');
-            return;
-        }
-        setSelectedSupplier(s.team_id);
-        if (!channelId) {
-            return;
-        }
-        try {
-            const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-            const userId = await getCurrentUserId(database);
-            const message = intl.formatMessage(
-                {id: 'bot_chat.query.sup', defaultMessage: '查询我在{company}的订单和项目进度'},
-                {company: s.team_name},
-            );
-            const post = {
-                user_id: userId,
-                channel_id: channelId,
-                root_id: '',
-                message,
-                props: {erp_context_team: s.team_id},
-            } as unknown as Post;
-            await createPost(serverUrl, post);
-        } catch {
-            // 发送失败静默：胶囊已选中，用户可手动发问
-        }
-    }, [selectedSupplier, channelId, serverUrl, intl]);
-
     const renderHeader = () => (
         <View style={style.header}>
             <TouchableOpacity
@@ -333,9 +360,22 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
         >
             {renderHeader()}
 
-            {/* 能力说明横幅（群公告式）：固定在 header 下方，点标题折叠 */}
-            {direct && isErp !== null && (
-                <BotChatBanner isErp={isErp}/>
+            {/* 欢迎词（仅 ERP 用户，header 下方纯文本，无盒子无折叠）：
+                非ERP用户不显示，技能胶囊条在输入框上方（见下方 BotChatSkillBar） */}
+            {direct && isErp === true && (
+                <View style={style.welcome}>
+                    <Text style={style.welcomeTitle}>
+                        {intl.formatMessage({id: 'bot_chat.welcome.title', defaultMessage: '你好，我可以帮你：'})}
+                    </Text>
+                    {welcomeLines.map((l) => (
+                        <Text
+                            key={l}
+                            style={style.welcomeLine}
+                        >
+                            {`· ${l}`}
+                        </Text>
+                    ))}
+                </View>
             )}
 
             <View style={style.contentArea}>
@@ -347,42 +387,27 @@ const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
                                 nativeID={channelId}
                             />
                         </View>
-                        {direct && suppliers.length > 0 && (
-                            <ScrollView
-                                style={style.supplierBar}
-                                contentContainerStyle={style.supplierBarContent}
-                                horizontal={true}
-                                showsHorizontalScrollIndicator={false}
-                                keyboardShouldPersistTaps="handled"
-                            >
-                                {suppliers.map((s) => {
-                                    const active = selectedSupplier === s.team_id;
-                                    return (
-                                        <TouchableOpacity
-                                            key={s.team_id}
-                                            style={[style.chip, active && style.chipActive]}
-                                            onPress={() => {
-                                                handleSupplierChipPress(s);
-                                            }}
-                                            activeOpacity={0.7}
-                                        >
-                                            <Text
-                                                style={[style.chipText, active && style.chipTextActive]}
-                                                numberOfLines={1}
-                                            >
-                                                {s.team_name}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    );
-                                })}
-                            </ScrollView>
+                        {/* 技能胶囊条（非ERP用户，输入框上方，对齐 webapp
+                            bot_chat_skill_bar）：六台账+询价为选中态技能
+                            （消息带 props.ai_skill），外部订单即点即查；
+                            询价/外部订单仅 ERP 团队客户（有供应商）显示 */}
+                        {direct && isErp === false && (
+                            <BotChatSkillBar
+                                channelId={channelId}
+                                serverUrl={serverUrl}
+                                selectedSkill={selectedSkill}
+                                onSkillChange={handleSkillChange}
+                                onPrefill={handlePrefill}
+                                hasSuppliers={suppliers.length > 0}
+                            />
                         )}
                         <PostDraft
                             channelId={channelId}
                             isChannelScreen={true}
                             canShowPostPriority={false}
                             location={Screens.CHANNEL}
-                            postProps={selectedSupplier ? {erp_context_team: selectedSupplier} : undefined}
+                            postProps={postProps}
+                            presetMessage={preset}
                         />
                     </View>
                 </ExtraKeyboardProvider>
