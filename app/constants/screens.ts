@@ -45,6 +45,7 @@ export const CONTACTS_BATCH_MOVE_MEMBERS = 'ContactsBatchMoveMembers';
 export const DEPARTMENT_ADD_MEMBERS = 'DepartmentAddMembers';
 export const CONTACTS_EXTERNAL = 'ContactsExternal';
 export const CONTACTS_EXTERNAL_ADD = 'ContactsExternalAdd';
+export const CONTACTS_SUPPLIER_ERP = 'ContactsSupplierErp';
 export const INTERNAL_MEMBER_ADD = 'InternalMemberAdd';
 export const TRANSFER_OWNERSHIP = 'TransferOwnership';
 export const TEAM_MANAGER = 'TeamManager';
@@ -282,6 +283,7 @@ export default {
     DEPARTMENT_ADD_MEMBERS,
     CONTACTS_EXTERNAL,
     CONTACTS_EXTERNAL_ADD,
+    CONTACTS_SUPPLIER_ERP,
     INTERNAL_MEMBER_ADD,
     TRANSFER_OWNERSHIP,
     TEAM_MANAGER,

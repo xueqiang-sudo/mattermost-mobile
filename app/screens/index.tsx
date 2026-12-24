@@ -81,6 +81,9 @@ Navigation.setLazyComponentRegistrator((screenName) => {
         case Screens.CONTACTS_EXTERNAL:
             screen = withServerDatabase(require('@screens/home/contacts/external_contacts_wrapper').default);
             break;
+        case Screens.CONTACTS_SUPPLIER_ERP:
+            screen = withServerDatabase(require('@screens/home/contacts/supplier_orders_screen').default);
+            break;
         case Screens.WORKSPACE_TODOS:
             screen = withServerDatabase(require('@screens/home/workspace/todos_wrapper').default);
             break;

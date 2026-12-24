@@ -1115,6 +1115,35 @@ export async function fetchUserTodos(serverUrl: string, teamId?: string): Promis
 
 // ─── My Suppliers API ───
 
+/** ERP 来源联系人（对标 webapp address_book/api.ts ErpContact） */
+export type ErpContact = {
+    id: string;
+    team_id: string;
+    company: string;
+    contact_name: string;
+    contact_phone: string;
+    contact_email: string;
+    entity_type: 'Company' | 'Individual';
+    erp_doctype: 'Customer' | 'Supplier' | 'Sales Partner';
+    owner_id: string;
+    source: 'erp';
+    department_name?: string;
+};
+
+/** 拉取 ERP 来源外部联系人：GET /api/v4/teams/{teamId}/erp-contacts?scope=own|team */
+export async function fetchErpContacts(serverUrl: string, teamId: string, scope: string, page = 0, perPage = 100): Promise<ErpContact[]> {
+    try {
+        const client = NetworkManager.getClient(serverUrl);
+        const result = await client.doFetch(
+            `/api/v4/teams/${teamId}/erp-contacts?scope=${encodeURIComponent(scope)}&page=${page}&per_page=${perPage}`,
+            {method: 'GET'},
+        );
+        return Array.isArray(result) ? result : [];
+    } catch {
+        return [];
+    }
+}
+
 export type SupplierInfo = {
     team_id: string;
     team_name: string;

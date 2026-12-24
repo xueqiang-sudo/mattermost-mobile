@@ -20,7 +20,7 @@ export const fetchEmployeeContacts = async (
     serverUrl: string,
     employeeId: string,
     contactType: MMEmployeeContactType,
-    opts?: {page?: number; perPage?: number; granularity?: 1 | 2},
+    opts?: {page?: number; perPage?: number; granularity?: 1 | 2; scope?: string; teamId?: string},
 ): Promise<FetchRemoteResult<MMEmployeeContact[] | MMEmployeeContactSimple[] | MMEmployeeContactDetail[]>> => {
     try {
         const granularity = opts?.granularity ?? 2;

@@ -229,7 +229,7 @@ export interface ClientTeamDepartmentMix {
     batchMoveDepartmentMembers: (teamId: string, body: MMBatchMoveDepartmentMembersRequest) => Promise<MMStatusOK>;
     getUserDepartments: (userId: string, teamId: string) => Promise<MMDepartment[]>;
     getDepartmentStats: (teamId: string, departmentId?: number) => Promise<MMDepartmentStats>;
-    getEmployeeContacts: (userId: string, opts?: {contactType?: MMEmployeeContactType; granularity?: 1 | 2; page?: number; perPage?: number}) => Promise<MMEmployeeContact[] | MMEmployeeContactSimple[] | MMEmployeeContactDetail[]>;
+    getEmployeeContacts: (userId: string, opts?: {contactType?: MMEmployeeContactType; granularity?: 1 | 2; page?: number; perPage?: number; scope?: string; teamId?: string}) => Promise<MMEmployeeContact[] | MMEmployeeContactSimple[] | MMEmployeeContactDetail[]>;
     addEmployeeContact: (userId: string, body: MMUpsertEmployeeContactRequest) => Promise<MMStatusOK>;
     updateEmployeeContact: (userId: string, body: MMUpsertEmployeeContactRequest) => Promise<MMStatusOK>;
     deleteEmployeeContact: (userId: string, body: MMDeleteEmployeeContactRequest) => Promise<MMStatusOK>;
@@ -617,7 +617,7 @@ const ClientTeamDepartment = <TBase extends Constructor<ClientBase>>(superclass:
         return this.#doRequestTeamStructureGet<MMDepartmentStats>(teamId, path);
     };
 
-    getEmployeeContacts = (userId: string, opts?: {contactType?: MMEmployeeContactType; granularity?: 1 | 2; page?: number; perPage?: number}) => {
+    getEmployeeContacts = (userId: string, opts?: {contactType?: MMEmployeeContactType; granularity?: 1 | 2; page?: number; perPage?: number; scope?: string; teamId?: string}) => {
         const page = opts?.page ?? 0;
         const perPage = opts?.perPage ?? PER_PAGE_DEFAULT;
         const q: Record<string, string | number> = {page, per_page: perPage};
@@ -627,6 +627,14 @@ const ClientTeamDepartment = <TBase extends Constructor<ClientBase>>(superclass:
         if (opts?.granularity) {
             // granularity	integer	控制返回的 contact 粒度。 不传 – 不返回详细信息（仅返回 id, contact_id, contact_type）  1 – 完整 contact 用户信息   2 – 简洁 contact 用户信息（仅核心字段）
             q.granularity = opts.granularity;
+        }
+
+        // scope（team/department/sub_department）团队范围查询，需 team_id（对齐 webapp AddressBook）
+        if (opts?.scope && opts.scope !== 'own') {
+            q.scope = opts.scope;
+            if (opts.teamId) {
+                q.team_id = opts.teamId;
+            }
         }
         const path = `${this.getUserRoute(userId)}/contacts${buildQueryString(q)}`;
         return this.#doRequestUserContactsGet<MMEmployeeContact[] | MMEmployeeContactSimple[] | MMEmployeeContactDetail[]>(userId, path).then((res) => res || []);
