@@ -120,7 +120,7 @@ export function useVoiceRecorder(
             return;
         }
 
-        let startingTs = Date.now();
+        const startingTs = Date.now();
         startingTsRef.current = startingTs;
         isGlobalRecorderBusy = true;
 
@@ -159,22 +159,19 @@ export function useVoiceRecorder(
                 return;
             }
 
-
             if (startingTsRef.current !== startingTs) {
-                setState('idle');  // Trigger cleanup in parent component
+                // 启动过程中被取消（stopRecordingAndSend 置空了 startingTs）：
+                // 静默中止，必须复位 busy 标志否则语音功能永久卡死
+                setState('idle');
+                await safeResetRecordingState();
                 return;
             }
 
             const proceed = optionsRef.current?.shouldProceedAfterPermission?.() ?? true;
             if (!proceed) {
                 startingTsRef.current = null;
-                setState('idle');  // Trigger cleanup in parent component
+                setState('idle');
                 await safeResetRecordingState();
-                return;
-            }
-
-            if (startingTsRef.current !== startingTs) {
-                setState('idle');  // Trigger cleanup in parent component
                 return;
             }
 
@@ -189,9 +186,18 @@ export function useVoiceRecorder(
                 await new Promise((resolve) => setTimeout(resolve, 200));
             }
 
-            const replaceBeforeTs = startingTsRef.current;
-            startingTs = Date.now();
-            startingTsRef.current = startingTs;
+            // 等待期间松手/被取消：静默中止（微信语义：录音未开始时松手 = 取消，不弹错误）
+            if (startingTsRef.current !== startingTs) {
+                setState('idle');
+                await safeResetRecordingState();
+                return;
+            }
+            if (!(optionsRef.current?.shouldProceedAfterPermission?.() ?? true)) {
+                startingTsRef.current = null;
+                setState('idle');
+                await safeResetRecordingState();
+                return;
+            }
 
             const format = Platform.select({
                 ios: IOS_RECORDING_EXTENSION,
@@ -223,6 +229,13 @@ export function useVoiceRecorder(
                         const delay = 300 * Math.pow(2, retryCount - 1);
                         await new Promise((resolve) => setTimeout(resolve, delay));
 
+                        // 重试等待期间松手/被取消：静默中止
+                        if (startingTsRef.current !== startingTs) {
+                            setState('idle');
+                            await safeResetRecordingState();
+                            return;
+                        }
+
                         // 再次检查用户是否还按着
                         const stillProceed = optionsRef.current?.shouldProceedAfterPermission?.() ?? true;
                         if (!stillProceed) {
@@ -250,6 +263,21 @@ export function useVoiceRecorder(
                 return;
             }
 
+            // 【关键修复·幽灵录音】native 启动成功时用户早已松手（启动期间
+            // stop 已置空 startingTs）：丢弃本次录音并静默取消。否则会出现
+            // 无人按住却录音、HUD 卡住 60 秒后自动发送的场景（首次安装权限
+            // 弹窗打断手势必现）
+            if (startingTsRef.current !== startingTs) {
+                setState('idle');
+                await safeResetRecordingState();
+                try {
+                    await VoiceRecorder.cancelRecording();
+                } catch (cancelErr) {
+                    logError('[useVoiceRecorder.startRecording] 丢弃幽灵录音失败', cancelErr);
+                }
+                return;
+            }
+
             recordStartTimeRef.current = Date.now();
             isRecordingGlobally = true;
 
@@ -270,7 +298,6 @@ export function useVoiceRecorder(
 
     const stopRecordingAndSend = useCallback(async () => {
 
-        const startingTs = startingTsRef.current;
         let filePathToClean: string | null = null;
 
         // 【防御】确保全局状态一定会被重置
@@ -280,6 +307,19 @@ export function useVoiceRecorder(
             isRecordingGlobally = false;
             isGlobalRecorderBusy = false;
         };
+
+        // 【微信语义】录音尚未启动就松手（权限弹窗打断手势的典型场景）：
+        // 静默取消——置空 startingTs 让 startRecording 中止，不调原生 stop、
+        // 不弹「处理语音失败」。同理无录音在途时（极短点击）也静默忽略
+        if (startingTsRef.current) {
+            startingTsRef.current = null;
+            resetState();
+            return;
+        }
+        if (!isRecordingGlobally) {
+            resetState();
+            return;
+        }
 
         try {
             // 【关键修复】添加超时保护（5秒），防止 stopRecording 卡死（首次安装可能更慢）
@@ -302,7 +342,8 @@ export function useVoiceRecorder(
             resetState();
 
             if (!stopResult.success || !stopResult.filePath) {
-                onError?.(startingTs && (Date.now() - startingTs) < MIN_RECORDING_DURATION_MS ? 'too_short' : 'process_failed');
+                const elapsed = recordStartTimeRef.current ? Date.now() - recordStartTimeRef.current : 0;
+                onError?.(elapsed < MIN_RECORDING_DURATION_MS ? 'too_short' : 'process_failed');
                 return;
             }
 

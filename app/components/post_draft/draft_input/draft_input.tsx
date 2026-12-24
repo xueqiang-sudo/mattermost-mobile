@@ -887,36 +887,13 @@ function DraftInput({
     const handleVoiceGestureEnd = useCallback((shouldCancel: boolean) => {
         console.log('[handleVoiceGestureEnd] ========== 结束录音 ==========');
         console.log('[handleVoiceGestureEnd] shouldCancel:', shouldCancel);
-        console.log('[handleVoiceGestureEnd] 当前 voiceFingerDownRef:', voiceFingerDownRef.current);
-        console.log('[handleVoiceGestureEnd] 当前 getIsRecordingGlobally():', getIsRecordingGlobally());
-        console.log('[handleVoiceGestureEnd] 当前 getIsRecorderBusy():', getIsRecorderBusy());
 
-        // 【关键修复】不要立即重置 voiceFingerDownRef，让 startRecording 完成权限检查
-        // 只重置 voiceCancelZone，保留 voiceFingerDownRef 和 voicePressActive
-        setVoiceCancelZone(false);
-
-        // 如果录音器正在忙（可能是正在启动中），需要等待启动完成
-        if (getIsRecorderBusy()) {
-            console.log('[handleVoiceGestureEnd] 录音器正在启动中，等待启动完成后再停止');
-            // 等待一小段时间让录音启动完成
-            setTimeout(() => {
-                console.log('[handleVoiceGestureEnd] 等待完成，准备停止录音');
-                // 现在可以安全地重置 fingerDownRef
-                voiceFingerDownRef.current = false;
-                if (shouldCancel) {
-                    console.log('[handleVoiceGestureEnd] 取消录音');
-                    cancelRecording();
-                } else {
-                    console.log('[handleVoiceGestureEnd] 停止录音并发送');
-                    stopRecordingAndSend();
-                }
-            }, 200);
-            return;
-        }
-        
-        // 录音器不忙，可以直接操作
-        // 现在可以安全地重置 fingerDownRef
+        // 【微信语义】手指已离开（松手或系统弹窗打断触摸）：立即如实记录并收起 HUD。
+        // 录音启动期间松手由 useVoiceRecorder 静默取消（不弹错误）；
+        // 录音中松手则正常停止并发送/取消
         voiceFingerDownRef.current = false;
+        setVoiceCancelZone(false);
+        setVoicePressActive(false);
 
         if (shouldCancel) {
             console.log('[handleVoiceGestureEnd] 取消录音');
@@ -925,7 +902,6 @@ function DraftInput({
         }
         console.log('[handleVoiceGestureEnd] 停止录音并发送');
         stopRecordingAndSend();
-        console.log('[handleVoiceGestureEnd] 结束录音处理完成');
     }, [cancelRecording, stopRecordingAndSend]);
 
     useEffect(() => {
