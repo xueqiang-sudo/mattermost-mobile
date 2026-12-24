@@ -37,7 +37,7 @@ import {useOnComponentWillAppear} from '@hooks/use_on_component_will_appear';
 import {usePreventDoubleTap} from '@hooks/utils';
 import NetworkManager from '@managers/network_manager';
 import {QR_SCAN_CONTEXT_JOIN_ENTERPRISE, showQrScannerModal} from '@screens/qr_scanner/show_modal';
-import {bottomSheet, dismissBottomSheet, dismissModal, dismissModals, goToScreen, popScreens, popToRoot, popTopScreen, resetToLogin, resetToTeams, showModal, showModalWithBackButton} from '@screens/navigation';
+import {bottomSheet, dismissBottomSheet, dismissModal, dismissModals, goToScreen, popScreens, popTo, popToRoot, popTopScreen, resetToLogin, resetToTeams, showModal, showModalWithBackButton} from '@screens/navigation';
 import {setCachedEmployee} from '@screens/home/contacts/employee_profile/employee_cache';
 import {getContactListDisplayName} from '@utils/contact_section';
 import {getNavigationalPathView, NAV_PATH_MAX_VISIBLE} from '@utils/department_path';
@@ -463,6 +463,7 @@ const ContactsDepartmentDetail = ({
                     currentUserId: resolvedCurrentUserId,
                     initialManageMode: manageMode,
                 },
+                {stackable: true},
             );
         } else {
             goToScreen(
@@ -480,7 +481,7 @@ const ContactsDepartmentDetail = ({
                     currentUserId: resolvedCurrentUserId,
                     initialManageMode: manageMode,
                 },
-                {useBackIcon: true},
+                {useBackIcon: true, stackable: true},
             );
         }
     }, [baseBreadcrumb, companyId, companyName, intl, isStackScreen, manageMode, onNavigateToDepartment, resolvedManagerIds, resolvedOwnerId, resolvedCurrentUserId]));
@@ -581,8 +582,11 @@ const ContactsDepartmentDetail = ({
             } else {
                 popScreens(toDismiss);
             }
+        } else if (index === 0) {
+            // 面包屑首段（企业通讯录根）：pop 回部门根屏（id 为屏名本体）
+            popTo(Screens.CONTACTS_DEPARTMENT_DETAIL);
         } else {
-            dismissModals(toDismiss);
+            popScreens(toDismiss);
         }
     }, [depth, isStackScreen, onBreadcrumbPress]));
 

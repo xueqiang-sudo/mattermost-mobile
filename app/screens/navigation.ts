@@ -543,7 +543,10 @@ export function resetToDebug() {
     });
 }
 
-export function goToScreen(name: AvailableScreens, title: string, passProps = {}, options: Options = {}) {
+/** 可堆叠同名屏自增序号：生成唯一 componentId，避免 RNN id 冲突 */
+let stackableScreenSeq = 0;
+
+export function goToScreen(name: AvailableScreens, title: string, passProps = {}, options: Options & {stackable?: boolean} = {}) {
     if (!isScreenRegistered(name)) {
         return '';
     }
@@ -555,6 +558,8 @@ export function goToScreen(name: AvailableScreens, title: string, passProps = {}
         logError('Trying to go to screen without any screen on the navigation store');
         return '';
     }
+
+    const {stackable, ...navOptions} = options;
 
     const defaultOptions: Options = {
         layout: {
@@ -591,19 +596,24 @@ export function goToScreen(name: AvailableScreens, title: string, passProps = {}
 
     DeviceEventEmitter.emit(Events.TAB_BAR_VISIBLE, false);
 
-    if (NavigationStore.getScreensInStack().includes(name)) {
-        Navigation.updateProps(name, passProps);
-        return Navigation.popTo(name, merge(defaultOptions, options));
+    const mergedOptions = merge(defaultOptions, navOptions);
+
+    // stackable（如通讯录部门层级）：同名屏需多层并存，不做去重复用，
+    // 否则 updateProps+popTo 会改造栈内已有同名屏，返回时丢失上一层级
+    if (stackable || !NavigationStore.getScreensInStack().includes(name)) {
+        const pushId = stackable ? `${name}-${++stackableScreenSeq}` : name;
+        return Navigation.push(componentId, {
+            component: {
+                id: pushId,
+                name,
+                passProps,
+                options: mergedOptions,
+            },
+        });
     }
 
-    return Navigation.push(componentId, {
-        component: {
-            id: name,
-            name,
-            passProps,
-            options: merge(defaultOptions, options),
-        },
-    });
+    Navigation.updateProps(name, passProps);
+    return Navigation.popTo(name, mergedOptions);
 }
 
 export async function popTopScreen(screenId?: AvailableScreens) {
