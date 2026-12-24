@@ -212,19 +212,20 @@ const ChannelPostList = ({
         });
     }, [posts, selectedNoteId, isNewNote]);
 
-    // 标准频道 Intro 之上叠加调用方的额外列表头（随消息滚动，不占固定区域）
-    const intro = (
-        <>
-            {headerContent}
-            <Intro channelId={channelId}/>
-        </>
-    );
+    // 标准频道 Intro（当前为空实现）
+    const intro = (<Intro channelId={channelId}/>);
+
+    // 【倒序列表】PostList inverted=true：ListHeaderComponent 在视觉底部
+    // （输入框上方），ListFooterComponent 才是视觉顶部。调用方的额外列表头
+    // （如 AI 助手欢迎词）须走 footer 才能显示在消息顶部并随消息滚动
+    const footerHeader = headerContent;
 
     const postList = (
         <PostList
             channelId={channelId}
             contentContainerStyle={[contentContainerStyle, !isCRTEnabled && styles.containerStyle]}
             isCRTEnabled={isCRTEnabled}
+            footer={footerHeader}
             header={intro}
             lastViewedAt={lastViewedAt}
             location={Screens.CHANNEL}

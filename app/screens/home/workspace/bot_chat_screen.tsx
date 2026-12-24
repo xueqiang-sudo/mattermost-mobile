@@ -23,24 +23,26 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
+import {addChannelToDefaultCategory} from '@actions/local/category';
 import {markChannelAsViewed} from '@actions/local/channel';
 import {makeBotGroupChannel, makeDirectChannel, markChannelAsRead} from '@actions/remote/channel';
+import {savePreference} from '@actions/remote/preference';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
-import {Screens} from '@constants';
+import {Preferences, Screens} from '@constants';
 import {ExtraKeyboardProvider} from '@context/extra_keyboard';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
-import {getCurrentTeamId, setCurrentChannelId} from '@queries/servers/system';
+import {getCurrentTeamId, getCurrentUserId, setCurrentChannelId} from '@queries/servers/system';
 import {popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
 import ChannelPostList from '../../channel/channel_post_list';
-
 import {fetchMySuppliers, type SupplierInfo} from '../apps/api';
+
 import BotChatSkillBar, {type SkillId} from './bot_chat_skill_bar';
 
 type BotChatProps = {
@@ -257,8 +259,9 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
             return;
         }
         setSelectedSkill(presetChip as SkillId);
+
         // 仅进入时执行一次
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+
     }, [presetChip, isErp]);
 
     useEffect(() => {
@@ -305,6 +308,39 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
                     markChannelAsViewed(serverUrl, result.data.id);
                     const {operator} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
                     await setCurrentChannelId(operator, result.data.id);
+
+                    // 【消息 tab 可见性修复】AI 助手 DM（跨团队）在 mobile 消息 tab
+                    // 内部群分类显示需要三个本地条件，频道已存在的路径不会全部具备
+                    // （webapp 服务端渲染恒可见；参照智能笔记本频道的「打开时自愈」
+                    // 模式，每次打开 AI 助手补齐）：
+                    // 1. direct_messages 分类的 category_channel 行：createDirectChannel
+                    //    在本地已有频道时提前返回不补分类 → DM 不进列表候选
+                    // 2. bot 用户记录入库：classifyChannel 靠它把 bot DM 判为内部群，
+                    //    缺失时掉到外部群或无法显示
+                    // 3. DIRECT_CHANNEL_SHOW 偏好：曾被置 false 的 DM 被列表隐藏
+                    try {
+                        const currentUserId = await getCurrentUserId(database);
+                        const userModels = await operator.handleUsers({users: [bot], prepareRecordsOnly: true}) || [];
+                        const prefModels = await savePreference(serverUrl, [{
+                            user_id: currentUserId || '',
+                            category: Preferences.CATEGORIES.DIRECT_CHANNEL_SHOW,
+                            name: bot.id,
+                            value: 'true',
+                        }], true);
+                        const models = [...userModels, ...(prefModels.preferences || [])];
+                        if (models.length) {
+                            await operator.batchRecords(models, 'botChatEnsureVisibility');
+                        }
+                    } catch {
+                        // 自愈失败不影响会话打开
+                    }
+                    if (direct) {
+                        try {
+                            await addChannelToDefaultCategory(serverUrl, result.data as any, false);
+                        } catch {
+                            // 同上
+                        }
+                    }
                 } else {
                     setInitError(true);
                 }

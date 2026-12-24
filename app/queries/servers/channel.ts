@@ -422,6 +422,18 @@ const resolveBotGmChannelIds = (database: Database, byChannel: Map<string, strin
 export const getHomeCardBotUsernameOfChannel = async (database: Database, channelId: string): Promise<string | undefined> => {
     try {
         const channel = await database.get<ChannelModel>(CHANNEL).find(channelId);
+        if (channel?.type === 'D') {
+            // AI 助手全局 DM（跨团队唯一一条）：DM 的 name 为两个 userId 的
+            // `id1__id2` 组合，成员恰含单个首页卡片 bot 时也路由到 bot 聊天页，
+            // 否则消息 tab 打开会走普通频道页（无欢迎词/AI声明，体验割裂）
+            const memberIds = (channel.name || '').split('__').filter(Boolean);
+            if (memberIds.length !== 2) {
+                return undefined;
+            }
+            const dmUsers = await database.get<UserModel>(USER).query(Q.where('id', Q.oneOf(memberIds))).fetch();
+            const dmBots = dmUsers.filter((u) => u.isBot && HOME_CARD_BOT_USERNAMES.includes(u.username));
+            return dmBots.length === 1 ? dmBots[0].username : undefined;
+        }
         if (channel?.type !== 'G') {
             return undefined;
         }

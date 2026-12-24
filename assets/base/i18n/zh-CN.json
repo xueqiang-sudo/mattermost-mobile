@@ -2507,8 +2507,8 @@
   "my_products.field.attributes": "产品属性（规格/颜色/等级等，自定义）",
   "my_products.field.category": "产品类别",
   "my_products.field.name": "产品名称",
-  "my_products.field.price": "参考价",
-  "my_products.field.remark": "产品备注",
+  "my_products.field.price": "价格",
+  "my_products.field.remark": "备注",
   "my_products.field.uom": "单位",
   "my_products.filter_all": "全部",
   "my_products.name_placeholder": "如：DTY 75D/36F 低弹",
@@ -2516,7 +2516,7 @@
   "my_products.remark_placeholder": "其他说明",
   "my_products.save": "保存",
   "my_products.save_failed": "保存失败",
-  "my_products.search_placeholder": "搜索品名 / 规格 / 属性",
+  "my_products.search_placeholder": "搜索品名",
   "my_products.uom_placeholder": "吨 / kg / 米 / 码 / 万米…",
   "my_samples.create_title": "新建打样",
   "my_samples.due_date": "交期",
@@ -3632,5 +3632,6 @@
   "contacts.supplier_erp.tab_projects": "项目",
   "contacts.supplier_erp.empty_orders": "暂无订单",
   "contacts.supplier_erp.empty_projects": "暂无项目",
-  "bot_chat.ai_disclaimer": "内容由 AI 生成，仅供参考"
+  "bot_chat.ai_disclaimer": "内容由 AI 生成，仅供参考",
+  "my_products.field.qty": "数量"
 }

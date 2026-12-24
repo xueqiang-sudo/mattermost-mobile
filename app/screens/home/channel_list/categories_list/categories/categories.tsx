@@ -84,7 +84,9 @@ const Categories = ({
     const [initiaLoad, setInitialLoad] = useState(!categories.length);
 
     const onChannelSwitch = useCallback(async (c: Channel | ChannelModel) => {
-        // 首页卡片 bot 的两人群组（AI助手/日程安排）→ 打开与首页卡片一致的 bot 聊天页
+        // 首页卡片 bot 会话（AI助手）→ 打开与首页卡片一致的 bot 聊天页。
+        // G 型两人群组与 D 型全局 DM 都识别；D 型必须传 direct=true，
+        // 否则 bot_chat 会走 makeBotGroupChannel 分支另建一条 GM
         const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
         const botUsername = await getHomeCardBotUsernameOfChannel(database, c.id);
         if (botUsername) {
@@ -93,7 +95,7 @@ const Categories = ({
             goToScreen(
                 Screens.WORKSPACE_BOT_CHAT,
                 title,
-                {botUsername, title},
+                {botUsername, title, direct: c.type === 'D'},
                 {topBar: {visible: false}},
             );
             return;
