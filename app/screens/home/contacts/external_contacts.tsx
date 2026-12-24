@@ -207,11 +207,12 @@ function getContactDisplayName(detail: MMEmployeeContactSimple): string {
     return getContactDisplayNameUtil(detail.remark, detail.contact);
 }
 
-/** 分组图标：公司组 / ERP 来源组 / 个人用户组 */
+/** 分组图标：公司组 / ERP 来源组 / 个人用户组（仅用 compass-icons 字体内
+ * 已有图标——字体外的名字在真机上渲染成问号） */
 const sectionIconName = (type: Section['type']) => {
     switch (type) {
-        case 'company': return 'domain';
-        case 'erp': return 'database-outline';
+        case 'company': return 'account-multiple-outline';
+        case 'erp': return 'archive-outline';
         default: return 'account-outline';
     }
 };
@@ -894,7 +895,7 @@ const ExternalContactsScreen = ({currentUser, currentTeam}: Props) => {
                                 testID={`external_contacts.group.${section.key}.orders`}
                             >
                                 <CompassIcon
-                                    name='file-document-outline'
+                                    name='file-text-outline'
                                     size={14}
                                     color={theme.buttonBg}
                                 />

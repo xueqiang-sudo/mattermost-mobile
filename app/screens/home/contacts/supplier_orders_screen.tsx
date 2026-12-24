@@ -321,7 +321,7 @@ const SupplierOrdersScreen = ({teamId, initialTab}: Props) => {
                 ListEmptyComponent={
                     <View style={styles.emptyContainer}>
                         <CompassIcon
-                            name={activeTab === 'orders' ? 'cart-outline' : 'folder-outline'}
+                            name={activeTab === 'orders' ? 'file-text-outline' : 'folder-outline'}
                             size={64}
                             color={changeOpacity(theme.centerChannelColor, 0.24)}
                         />
