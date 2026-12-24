@@ -26,6 +26,9 @@ import {typography} from '@utils/typography';
 
 export type SkillId = 'customer' | 'supplier' | 'product' | 'sample' | 'order' | 'ledger' | 'price';
 
+/** 询价/外部订单胶囊暂隐藏（2026-12-24 决策）：置回 true 即恢复显示 */
+const SHOW_SUPPLIER_SKILL_CHIPS = false;
+
 // 六台账技能 + 询价（与 webapp bot_chat_skill_bar 同一套标签）
 const SKILLS: Array<{id: SkillId; labelId: string; defaultLabel: string}> = [
     {id: 'customer', labelId: 'bot_chat.skill.customer', defaultLabel: '客户管理'},
@@ -159,7 +162,7 @@ const BotChatSkillBar = ({selectedSkill, onSkillChange, onPrefill, hasSuppliers,
         }
     }, [summarizing, channelId, serverUrl]);
 
-    const skills = hasSuppliers ? SKILLS : SKILLS.filter((s) => s.id !== 'price');
+    const skills = SHOW_SUPPLIER_SKILL_CHIPS && hasSuppliers ? SKILLS : SKILLS.filter((s) => s.id !== 'price');
 
     // ── 选中态提示行：第一行必填/选填字段，第二行示例句（点击填入输入框） ──
     const skillHint = selectedSkill ? SKILL_PLACEHOLDERS[selectedSkill as SkillId] : null;
@@ -202,7 +205,7 @@ const BotChatSkillBar = ({selectedSkill, onSkillChange, onPrefill, hasSuppliers,
                         </TouchableOpacity>
                     );
                 })}
-                {hasSuppliers && (
+                {SHOW_SUPPLIER_SKILL_CHIPS && hasSuppliers && (
                     <TouchableOpacity
                         style={[style.chip, style.chipAction]}
                         onPress={handleExternalOrders}
