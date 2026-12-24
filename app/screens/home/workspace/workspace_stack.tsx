@@ -1,9 +1,11 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {createStackNavigator} from '@react-navigation/stack';
+import {createStackNavigator, type StackNavigationProp} from '@react-navigation/stack';
 import React from 'react';
+import {TouchableOpacity} from 'react-native';
 
+import CompassIcon from '@components/compass_icon';
 import {Screens} from '@constants';
 import {useTheme} from '@context/theme';
 import {getChatListBackdropColor} from '@utils/theme';
@@ -69,6 +71,36 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
     const theme = useTheme();
     const headerBg = getChatListBackdropColor(theme);
 
+    /**
+     * 首页直达列表页的显式返回键（参照 my_collab_wrapper 的 withRootBack）。
+     * 背景：冷启动后首次从首页推入本嵌套栈时，React Navigation 默认返回箭头不渲染
+     * （先点过消息频道再回来就正常）；显式 headerLeft 保证返回键恒可用。
+     * 栈内可返回走 goBack()；栈状态异常（canGoBack 为 false）时 reset 回首页根。
+     */
+    const withRootBack = (title: string) => ({navigation}: {navigation: StackNavigationProp<Record<string, object | undefined>>}) => ({
+        title,
+        headerLeft: () => (
+            <TouchableOpacity
+                onPress={() => {
+                    if (navigation.canGoBack()) {
+                        navigation.goBack();
+                    } else {
+                        navigation.reset({index: 0, routes: [{name: Screens.HOME_TAB_WORKSPACE}]});
+                    }
+                }}
+                style={{paddingHorizontal: 8, paddingVertical: 6}}
+                hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
+                testID='workspace_stack.root_back'
+            >
+                <CompassIcon
+                    name='arrow-left'
+                    size={24}
+                    color={theme.centerChannelColor}
+                />
+            </TouchableOpacity>
+        ),
+    });
+
     return (
         <Stack.Navigator
             initialRouteName={Screens.HOME_TAB_WORKSPACE}
@@ -93,7 +125,7 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen
                 name={Screens.MY_CRM_CONTACTS}
                 component={MyCrmListScreen}
-                options={{title: '客户管理'}}
+                options={withRootBack('客户管理')}
             />
             <Stack.Screen
                 name={Screens.MY_CRM_CONTACT_DETAIL}
@@ -110,7 +142,7 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen
                 name={Screens.MY_CRM_ORDERS}
                 component={MyOrdersScreen}
-                options={{title: '订单管理'}}
+                options={withRootBack('订单管理')}
             />
             <Stack.Screen
                 name={Screens.MY_CRM_ORDER_FORM}
@@ -122,7 +154,7 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen
                 name={Screens.MY_CRM_SAMPLES}
                 component={MySamplesScreen}
-                options={{title: '打样管理'}}
+                options={withRootBack('打样管理')}
             />
             <Stack.Screen
                 name={Screens.MY_CRM_SAMPLE_FORM}
@@ -134,7 +166,7 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen
                 name={Screens.MY_CRM_PRODUCTS}
                 component={MyProductsScreen}
-                options={{title: '产品管理'}}
+                options={withRootBack('产品管理')}
             />
             <Stack.Screen
                 name={Screens.MY_CRM_PRODUCT_FORM}
@@ -146,7 +178,7 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen
                 name={Screens.MY_CRM_LEDGER}
                 component={MyLedgerScreen}
-                options={{title: '流水账'}}
+                options={withRootBack('流水账')}
             />
             <Stack.Screen
                 name={Screens.MY_CRM_LEDGER_FORM}
@@ -158,7 +190,7 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen
                 name={Screens.MY_DOCS_FOLDER}
                 component={CloudDriveScreen}
-                options={{title: '文档管理'}}
+                options={withRootBack('文档管理')}
             />
 
             {/* ── 公司动态（与 ERP 页面同一导航栈：栈头 header + headerRight 发布按钮） ── */}
