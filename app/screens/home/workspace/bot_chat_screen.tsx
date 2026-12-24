@@ -150,6 +150,10 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
     // ---- 身份判定（横幅/胶囊均依赖）：dashboard/access 的 is_erp_synced_team ----
     const [isErp, setIsErp] = useState<boolean | null>(null);
 
+    // ---- 当前团队 id：随 DM 消息 props.erp_context_team 发出（服务端
+    // resolveTeamForDMPost 按它解析 DM 帖的团队上下文，见 postProps 注释）----
+    const [currentTeamId, setCurrentTeamId] = useState('');
+
     // ---- 供应商列表（ERP 团队客户判定 + 询价/外部订单数据源）----
     const [suppliers, setSuppliers] = useState<SupplierInfo[]>([]);
 
@@ -214,7 +218,11 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
         setPreset({text, token: presetTokenRef.current});
     }, []);
 
-    // 发帖 props：选中技能带 ai_skill；有供应商带 mm_supplier_teams
+    // 发帖 props：选中技能带 ai_skill；有供应商带 mm_supplier_teams；
+    // DM 带当前团队 erp_context_team（对齐 webapp 2026-12-22 修复——DM 帖
+    // 无团队上下文时服务端 resolveTeamForDMPost 兜底取第一个 collab 团队，
+    // 多团队用户「添加客户」等台账录入会落错团队；显式传当前团队后服务端
+    // 校验发送者成员身份并按该团队解析 team_id 与 ERP 凭证注入）
     const postProps = useMemo(() => {
         const props: Record<string, unknown> = {};
         if (selectedSkill) {
@@ -223,8 +231,11 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
         if (supplierTeamIds) {
             props.mm_supplier_teams = supplierTeamIds;
         }
+        if (direct && currentTeamId) {
+            props.erp_context_team = currentTeamId;
+        }
         return Object.keys(props).length > 0 ? props : undefined;
-    }, [selectedSkill, supplierTeamIds]);
+    }, [selectedSkill, supplierTeamIds, direct, currentTeamId]);
 
     useEffect(() => {
         if (!direct) {
@@ -237,10 +248,11 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
         const loadIdentity = async () => {
             try {
                 const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-                const currentTeamId = await getCurrentTeamId(database);
+                const myTeamId = await getCurrentTeamId(database);
+                setCurrentTeamId(myTeamId || '');
                 const client = NetworkManager.getClient(serverUrl);
                 const access = await client.doFetch(
-                    `/plugins/com.mattermost.frappe-sync/api/dashboard/access${currentTeamId ? `?team_id=${currentTeamId}` : ''}`,
+                    `/plugins/com.mattermost.frappe-sync/api/dashboard/access${myTeamId ? `?team_id=${myTeamId}` : ''}`,
                     {method: 'get'},
                 );
                 setIsErp(access?.is_erp_synced_team === true);
