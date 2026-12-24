@@ -1,5 +1,5 @@
 diff --git a/node_modules/@mattermost/react-native-network-client/ios/SessionManager.swift b/node_modules/@mattermost/react-native-network-client/ios/SessionManager.swift
-index fab0476..66ac1c2 100644
+index fab0476..4a32b10 100644
 --- a/node_modules/@mattermost/react-native-network-client/ios/SessionManager.swift
 +++ b/node_modules/@mattermost/react-native-network-client/ios/SessionManager.swift
 @@ -29,7 +29,7 @@ public class SessionManager: NSObject {
@@ -20,6 +20,47 @@ index fab0476..66ac1c2 100644
                  log: .default,
                  type: .error,
                  String(describing: error)
+@@ -198,22 +198,27 @@ public class SessionManager: NSObject {
+             return
+         }
+ 
++        // 退出登录崩溃修复：先同步移出会话表，让 performRequestFor 的
++        // session guard 立即拒绝后续新请求，避免失效过程中创建新 task。
++        self.sessions.removeValue(forKey: baseUrl)
++
+         if reset {
+-            session.session.reset {
+-                do {
+-                    try Keychain.deleteAll(for: baseUrl.absoluteString)
+-                    URLCache.shared.removeAllCachedResponses()
+-                } catch {
+-                    NotificationCenter.default.post(name: Notification.Name(ApiEvents.CLIENT_ERROR.rawValue),
+-                                                    object: nil,
+-                                                    userInfo: ["serverUrl": baseUrl.absoluteString, "errorCode": error._code, "errorDescription": error.localizedDescription])
+-                }
+-                session.session.invalidateAndCancel()
+-                self.sessions.removeValue(forKey: baseUrl)
++            do {
++                try Keychain.deleteAll(for: baseUrl.absoluteString)
++                URLCache.shared.removeAllCachedResponses()
++            } catch {
++                NotificationCenter.default.post(name: Notification.Name(ApiEvents.CLIENT_ERROR.rawValue),
++                                                object: nil,
++                                                userInfo: ["serverUrl": baseUrl.absoluteString, "errorCode": error._code, "errorDescription": error.localizedDescription])
+             }
+-        } else {
++        }
++
++        // 失效动作派发到 rootQueue 串行执行：401 触发的 cancelAllRequests 会让
++        // Alamofire 失效并重建 URLSession（rootQueue 上重启任务）；若在 reset
++        // 完成回调里直接 invalidateAndCancel 会与重建竞争，CFNetwork
++        // taskForClassInfo 抛 NSException 未捕获导致 SIGABRT。
++        session.rootQueue.async {
+             session.session.invalidateAndCancel()
+-            self.sessions.removeValue(forKey: baseUrl)
+         }
+     }
+ }
 diff --git a/node_modules/@mattermost/react-native-network-client/ios/WebSocket/WebSocketEngine.swift b/node_modules/@mattermost/react-native-network-client/ios/WebSocket/WebSocketEngine.swift
 index 6491442..da1d389 100644
 --- a/node_modules/@mattermost/react-native-network-client/ios/WebSocket/WebSocketEngine.swift
