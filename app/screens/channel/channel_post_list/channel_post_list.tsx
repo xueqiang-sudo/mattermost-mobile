@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 import {type StyleProp, StyleSheet, type ViewStyle, DeviceEventEmitter} from 'react-native';
 import {type Edge, SafeAreaView} from 'react-native-safe-area-context';
 
@@ -37,6 +37,9 @@ type Props = {
     isNewNote?: boolean;
     /** Hide welcome posts (e.g. from bot initial messages) */
     hideWelcomePosts?: boolean;
+
+    /** 额外列表头（渲染在标准 Intro 之上、随消息滚动，如 AI 助手欢迎词） */
+    headerContent?: ReactElement;
 }
 
 const edges: Edge[] = [];
@@ -48,7 +51,7 @@ const styles = StyleSheet.create({
 const ChannelPostList = ({
     channelId, contentContainerStyle, isCRTEnabled,
     lastViewedAt, nativeID, posts, shouldShowJoinLeaveMessages, unreadCount,
-    selectedNoteId, isNewNote, hideWelcomePosts,
+    selectedNoteId, isNewNote, hideWelcomePosts, headerContent,
 }: Props) => {
     const appState = useAppState();
     const isTablet = useIsTablet();
@@ -209,7 +212,13 @@ const ChannelPostList = ({
         });
     }, [posts, selectedNoteId, isNewNote]);
 
-    const intro = (<Intro channelId={channelId}/>);
+    // 标准频道 Intro 之上叠加调用方的额外列表头（随消息滚动，不占固定区域）
+    const intro = (
+        <>
+            {headerContent}
+            <Intro channelId={channelId}/>
+        </>
+    );
 
     const postList = (
         <PostList

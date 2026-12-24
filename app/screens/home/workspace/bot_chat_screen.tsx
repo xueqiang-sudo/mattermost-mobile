@@ -103,11 +103,11 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         textAlign: 'center',
     },
 
-    // ---- 欢迎词（仅 ERP 用户，header 下方纯文本，无盒子无折叠） ----
+    // ---- 欢迎词（仅 ERP 用户）：消息列表头，随消息滚动 ----
     welcome: {
         paddingHorizontal: 16,
         paddingTop: 12,
-        paddingBottom: 4,
+        paddingBottom: 12,
     },
     welcomeTitle: {
         ...typography('Body', 100, 'SemiBold'),
@@ -118,6 +118,17 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 75, 'Regular'),
         color: changeOpacity(theme.centerChannelColor, 0.72),
         lineHeight: 20,
+    },
+
+    // ---- AI 生成声明（输入框上方常驻一行小灰字） ----
+    aiDisclaimer: {
+        alignItems: 'center',
+        paddingVertical: 4,
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.03),
+    },
+    aiDisclaimerText: {
+        ...typography('Body', 50, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.45),
     },
 }));
 
@@ -140,23 +151,43 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
     // ---- 供应商列表（ERP 团队客户判定 + 询价/外部订单数据源）----
     const [suppliers, setSuppliers] = useState<SupplierInfo[]>([]);
 
-    // ---- 欢迎词（仅 ERP 用户）：原能力横幅的十行内容改成纯文本欢迎词
-    // 展示（无盒子无折叠），文案沿用 bot_chat.banner.erp.* 键 ----
+    // ---- 欢迎词（仅 ERP 用户）：只保留 AI 助手实际可用的能力。
+    // 经营/分析（首页按钮已有）、找料/人事（用户直接在 ERP 看）、
+    // 财务（安全考量，不在 AI 助手里提供）已按 2026-12-24 决策移除 ----
     const welcomeLines = useMemo(() => {
         const lines: Array<[string, string]> = [
             ['erp.l1', '价格：颜色编号+规格报价（003雪花白 中弹多少钱）'],
-            ['erp.l2', '经营：销售额、毛利、应收应付、逾期发票、现金流、损益'],
-            ['erp.l3', '分析：营收趋势、账龄分布、热销排行、待发货'],
             ['erp.l4', '库存：批次库存与可用量（0009 还剩多少）'],
-            ['erp.l5', '找料：按规格颜色匹配（帮我找 75D高弹米白）'],
-            ['erp.l6', '销售/采购：订单、发票、报价单、送货单、采购单、供应商'],
+            ['erp.l6', '销售/采购：订单、报价单、送货单、采购单、供应商'],
             ['erp.l7', '客户：档案、下单数、欠款风险'],
             ['erp.l8', '项目：项目与任务进展'],
-            ['erp.l9', '人事：考勤、请假、薪资'],
             ['erp.l10', '提醒：明天9点提醒我开会'],
         ];
         return lines.map(([id, def]) => intl.formatMessage({id: `bot_chat.banner.${id}`, defaultMessage: def}));
     }, [intl]);
+
+    // ---- 欢迎词渲染为消息列表头（ChannelPostList headerContent）：随消息
+    // 滚动，不再固定占据 header 下方区域（原来占约半个屏幕） ----
+    const welcomeHeader = useMemo(() => {
+        if (!direct || isErp !== true) {
+            return undefined;
+        }
+        return (
+            <View style={style.welcome}>
+                <Text style={style.welcomeTitle}>
+                    {intl.formatMessage({id: 'bot_chat.welcome.title', defaultMessage: '你好，我可以帮你：'})}
+                </Text>
+                {welcomeLines.map((l) => (
+                    <Text
+                        key={l}
+                        style={style.welcomeLine}
+                    >
+                        {`· ${l}`}
+                    </Text>
+                ))}
+            </View>
+        );
+    }, [direct, isErp, intl, style, welcomeLines]);
 
     // ---- 技能胶囊条（非ERP用户，对齐 webapp bot_chat_skill_bar）----
     const [selectedSkill, setSelectedSkill] = useState<SkillId | ''>('');
@@ -360,24 +391,6 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
         >
             {renderHeader()}
 
-            {/* 欢迎词（仅 ERP 用户，header 下方纯文本，无盒子无折叠）：
-                非ERP用户不显示，技能胶囊条在输入框上方（见下方 BotChatSkillBar） */}
-            {direct && isErp === true && (
-                <View style={style.welcome}>
-                    <Text style={style.welcomeTitle}>
-                        {intl.formatMessage({id: 'bot_chat.welcome.title', defaultMessage: '你好，我可以帮你：'})}
-                    </Text>
-                    {welcomeLines.map((l) => (
-                        <Text
-                            key={l}
-                            style={style.welcomeLine}
-                        >
-                            {`· ${l}`}
-                        </Text>
-                    ))}
-                </View>
-            )}
-
             <View style={style.contentArea}>
                 <ExtraKeyboardProvider>
                     <View style={style.channelContent}>
@@ -385,6 +398,7 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
                             <ChannelPostList
                                 channelId={channelId}
                                 nativeID={channelId}
+                                headerContent={welcomeHeader}
                             />
                         </View>
                         {/* 技能胶囊条（非ERP用户，输入框上方，对齐 webapp
@@ -401,6 +415,14 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
                                 hasSuppliers={suppliers.length > 0}
                             />
                         )}
+                        {/* AI 生成内容声明（审核合规，页面级常驻一处）：
+                            会话级显著标识替代逐条消息徽章（DM 消息徽章已隐藏，
+                            群聊/频道里 bot 回复仍逐条显示） */}
+                        <View style={style.aiDisclaimer}>
+                            <Text style={style.aiDisclaimerText}>
+                                {intl.formatMessage({id: 'bot_chat.ai_disclaimer', defaultMessage: '内容由 AI 生成，仅供参考'})}
+                            </Text>
+                        </View>
                         <PostDraft
                             channelId={channelId}
                             isChannelScreen={true}

@@ -285,7 +285,7 @@ const Header = (props: HeaderProps) => {
                     {(!isSystemPost || isAutoResponse) &&
                     <HeaderTag
                         isAutoResponder={isAutoResponse}
-                        isAiGenerated={Boolean(post.props?.ai_generated)}
+                        isAiGenerated={Boolean(post.props?.ai_generated) && channel?.type !== General.DM_CHANNEL}
                         isAutomation={isWebHook || author?.isBot}
                         showGuestTag={author?.isGuest && !hideGuestTags}
                     />

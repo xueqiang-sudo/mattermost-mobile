@@ -255,7 +255,7 @@
   "bot_chat.banner.erp.l3": "分析：营收趋势、账龄分布、热销排行、待发货",
   "bot_chat.banner.erp.l4": "库存：批次库存与可用量（0009 还剩多少）",
   "bot_chat.banner.erp.l5": "找料：按规格颜色匹配（帮我找 75D高弹米白）",
-  "bot_chat.banner.erp.l6": "销售/采购：订单、发票、报价单、送货单、采购单、供应商",
+  "bot_chat.banner.erp.l6": "销售/采购：订单、报价单、送货单、采购单、供应商",
   "bot_chat.banner.erp.l7": "客户：档案、下单数、欠款风险",
   "bot_chat.banner.erp.l8": "项目：项目与任务进展",
   "bot_chat.banner.erp.l9": "人事：考勤、请假、薪资",
@@ -3631,5 +3631,6 @@
   "contacts.supplier_erp.tab_orders": "订单",
   "contacts.supplier_erp.tab_projects": "项目",
   "contacts.supplier_erp.empty_orders": "暂无订单",
-  "contacts.supplier_erp.empty_projects": "暂无项目"
+  "contacts.supplier_erp.empty_projects": "暂无项目",
+  "bot_chat.ai_disclaimer": "内容由 AI 生成，仅供参考"
 }

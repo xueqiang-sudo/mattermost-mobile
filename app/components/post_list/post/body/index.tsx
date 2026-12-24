@@ -358,8 +358,9 @@ const Body = ({
         displayMessage = displayMessage.replace(/^@\w+\s*/, '').trim();
     }
     const quotedPostId = post.props?.quoted_post_id;
-    // AI 生成标识（微信风格私聊）：昵称行被隐藏，AI 徽章改在气泡下方显示
-    const showAiTagOnBubble = weChatStyleActive && channel?.type === 'D' && Boolean(post.props?.ai_generated) && !hasBeenDeleted;
+    // AI 生成标识（微信风格）：DM 由 AI 助手页面的常驻声明统一标识（逐条
+    // 徽章重复且盖章不全时显乱），仅群聊/频道的 bot 回复逐条显示
+    const showAiTagOnBubble = weChatStyleActive && channel?.type !== 'D' && Boolean(post.props?.ai_generated) && !hasBeenDeleted;
     const hasTextMessage = Boolean(displayMessage.length || (isEdited && !hasFiles));
     const isMediaOnlyWeChat = weChatStyleActive && !hasBeenDeleted && hasFiles && !hasTextMessage && !hasContent;
     const isSystemPost = isSystemMessage(post);
