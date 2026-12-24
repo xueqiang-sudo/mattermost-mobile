@@ -4,8 +4,9 @@
 <dict>
 	<key>EXUpdatesCheckOnLaunch</key>
 	<string>ALWAYS</string>
+	<!-- 暂关热更新（与 Android AndroidManifest expo.modules.updates.ENABLED=false 同步）：链路未验证完先回稳定本地 bundle 启动路径，以后研究通了再两端一起打开 -->
 	<key>EXUpdatesEnabled</key>
-	<true/>
+	<false/>
 	<key>EXUpdatesLaunchWaitMs</key>
 	<integer>0</integer>
 	<key>EXUpdatesRuntimeVersion</key>

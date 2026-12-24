@@ -47,7 +47,10 @@
         <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true"/>
         <meta-data android:name="android.content.APP_RESTRICTIONS" android:resource="@xml/app_restrictions"/>
         <!-- expo-updates 热更新配置（与 app.json / ios Expo.plist 保持一致） -->
-        <meta-data android:name="expo.modules.updates.ENABLED" android:value="true"/>
+        <!-- ENABLED 暂关：两端同步关闭（iOS Expo.plist EXUpdatesEnabled=false）。
+             链路未经完整验证前先回直接加载 assets/index.android.bundle 的稳定路径。
+             以后重新启用前须先发匹配 runtimeVersion 的服务器更新并用日志验证启动。 -->
+        <meta-data android:name="expo.modules.updates.ENABLED" android:value="false"/>
         <meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="ALWAYS"/>
         <meta-data android:name="expo.modules.updates.EXPO_UPDATES_LAUNCH_WAIT_MS" android:value="0"/>
         <meta-data android:name="expo.modules.updates.EXPO_UPDATE_URL" android:value="https://update.optibot.cn:9443"/>
