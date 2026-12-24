@@ -105,10 +105,9 @@ export type CrmProduct = {
     id: string;
     owner_user_id: string;
     name: string;
-    category?: string;
+    qty?: number;
     uom?: string;
     price: number;
-    attributes?: Array<{label: string; value: string}>;
     remark?: string;
     from_bot?: boolean;
     created_at: number;
@@ -117,10 +116,9 @@ export type CrmProduct = {
 
 export type CrmProductFormData = {
     name: string;
-    category?: string;
+    qty?: number;
     uom?: string;
     price: number;
-    attributes?: Array<{label: string; value: string}>;
     remark?: string;
 };
 
@@ -552,57 +550,40 @@ type ItemDoc = {
     item_group?: string;
     stock_uom?: string;
     standard_rate?: number;
+    mm_qty?: number;
     description?: string;
     disabled?: number | boolean;
     modified?: string;
     creation?: string;
 };
 
-function parseDescription(desc?: string): Array<{label: string; value: string}> {
-    if (!desc) {
-        return [];
-    }
-    const attrs: Array<{label: string; value: string}> = [];
-    for (const line of desc.split('\n')) {
-        const idx = line.indexOf(': ');
-        if (idx > 0 && !line.startsWith('原文:')) {
-            attrs.push({label: line.slice(0, idx).trim(), value: line.slice(idx + 2).trim()});
-        }
-    }
-    return attrs;
-}
-
 function toCrmProduct(doc: ItemDoc): CrmProduct {
+    // 对齐 webapp collab_api：产品去类别/属性（2026-12-24 决策），
+    // 数量走 mm_qty 自定义字段，备注即 ERP description
     return {
         id: doc.name,
         owner_user_id: '',
         name: doc.item_name || doc.name,
-        category: doc.item_group || undefined,
+        qty: doc.mm_qty || 0,
         uom: doc.stock_uom || undefined,
         price: doc.standard_rate || 0,
-        attributes: parseDescription(doc.description),
         remark: doc.description || undefined,
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
     };
 }
 
-function attrsToDescription(attrs?: Array<{label: string; value: string}>): string {
-    if (!attrs || attrs.length === 0) {
-        return '';
-    }
-    return attrs.map((a) => `${a.label}: ${a.value}`).join('\n');
-}
-
 function productBody(teamId: string, formData: CrmProductFormData) {
-    // item_code 不传（机器人入库同款策略）：ERP 定制 autoname 自动生成顺序编码，品名放 item_name
+    // 对齐 webapp productBody：item_code 不传（机器人入库同款策略，ERP 定制
+    // autoname 自动生成顺序编码）；item_group 不传（产品去类别，插件代理走
+    // 默认组兜底）；数量走 mm_qty
     return {
         team_id: teamId,
         item_name: formData.name.trim(),
-        item_group: formData.category?.trim() || 'All Item Groups',
+        mm_qty: formData.qty || 0,
         stock_uom: formData.uom?.trim() || '',
         standard_rate: formData.price || 0,
-        description: attrsToDescription(formData.attributes) || formData.remark || '',
+        description: formData.remark?.trim() || '',
     };
 }
 

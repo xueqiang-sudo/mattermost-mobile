@@ -5,7 +5,7 @@
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {ActivityIndicator, Alert, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
@@ -40,35 +40,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         alignItems: 'center',
         justifyContent: 'center',
     },
-
-    // 横向 ScrollView 本身默认 flexGrow:1 会撑满剩余高度（「全部」条特别高的根因），
-    // 必须在 style 上压成 0（contentContainer 上设置无效）
-    filterBar: {
-        flexGrow: 0,
-        flexShrink: 0,
-    },
-    filterRow: {
-        flexDirection: 'row',
-        paddingHorizontal: 12,
-        paddingTop: 8,
-        gap: 8,
-    },
-    filterChip: {
-        paddingHorizontal: 14,
-        paddingVertical: 6,
-        borderRadius: 16,
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
-    },
-    filterChipActive: {
-        backgroundColor: theme.buttonBg,
-    },
-    filterChipText: {
-        ...typography('Body', 75, 'SemiBold'),
-        color: changeOpacity(theme.centerChannelColor, 0.64),
-    },
-    filterChipTextActive: {
-        color: theme.buttonColor,
-    },
     searchInput: {
         marginHorizontal: 16,
         marginTop: 16,
@@ -96,7 +67,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     cardHeader: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 6,
+        marginBottom: 4,
     },
     cardTitle: {
         ...typography('Body', 200, 'SemiBold'),
@@ -114,44 +85,23 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 50, 'SemiBold'),
         color: theme.buttonBg,
     },
-    categoryBadge: {
-        borderRadius: 4,
-        paddingHorizontal: 6,
-        paddingVertical: 2,
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.1),
-        marginRight: 6,
-    },
-    categoryBadgeText: {
-        ...typography('Body', 50, 'SemiBold'),
-        color: changeOpacity(theme.centerChannelColor, 0.72),
-    },
-    attrRow: {
-        flexDirection: 'row',
-        marginBottom: 2,
-    },
-    attrLabel: {
-        ...typography('Body', 75, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.56),
-        width: 84,
-    },
-    attrValue: {
-        ...typography('Body', 75, 'Regular'),
-        color: changeOpacity(theme.centerChannelColor, 0.88),
-        flex: 1,
+    priceText: {
+        ...typography('Body', 200, 'SemiBold'),
+        color: theme.centerChannelColor,
     },
     cardMeta: {
         flexDirection: 'row',
         alignItems: 'center',
         marginTop: 6,
     },
-    priceText: {
-        ...typography('Body', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
-    },
-    priceHistoryText: {
+    metaText: {
         ...typography('Body', 75, 'Regular'),
-        color: theme.buttonBg,
-        marginLeft: 8,
+        color: changeOpacity(theme.centerChannelColor, 0.56),
+        marginRight: 12,
+    },
+    metaValue: {
+        ...typography('Body', 75, 'SemiBold'),
+        color: changeOpacity(theme.centerChannelColor, 0.88),
     },
     metaSpacer: {
         flex: 1,
@@ -182,7 +132,6 @@ const MyProductsScreen = () => {
 
     const [products, setProducts] = useState<CrmProduct[]>([]);
     const [loading, setLoading] = useState(true);
-    const [categoryFilter, setCategoryFilter] = useState<string>('all');
     const [search, setSearch] = useState('');
 
     useLayoutEffect(() => {
@@ -214,9 +163,6 @@ const MyProductsScreen = () => {
             };
         }, [serverUrl]),
     );
-
-    // 类别从产品数据动态聚合（不写死行业）
-    const categories = ['all', ...Array.from(new Set(products.map((p) => p.category).filter(Boolean) as string[]))];
 
     /** 右上角 + 号：进 AI 助手 DM，自动选中对应胶囊并预填提示词（对齐 webapp） */
     const openAssistantChat = useCallback(() => {
@@ -261,17 +207,9 @@ const MyProductsScreen = () => {
     );
 
     const keyword = search.trim().toLowerCase();
-    const filtered = products.filter((p) => {
-        if (categoryFilter !== 'all' && p.category !== categoryFilter) {
-            return false;
-        }
-        if (!keyword) {
-            return true;
-        }
-        const attrHay = (p.attributes || []).map((a) => `${a.label}${a.value}`).join('');
-        const hay = `${p.name} ${p.category || ''} ${attrHay} ${p.remark || ''}`.toLowerCase();
-        return hay.includes(keyword);
-    });
+    const filtered = keyword ?
+        products.filter((p) => `${p.name}`.toLowerCase().includes(keyword)) :
+        products;
 
     const handlePress = useCallback((product: CrmProduct) => {
         navigation.navigate(Screens.MY_CRM_PRODUCT_FORM, {mode: 'edit', product});
@@ -304,26 +242,6 @@ const MyProductsScreen = () => {
         );
     }, [intl, performDelete]);
 
-    const renderAttrRow = useCallback((productId: string, attr: {label: string; value: string}) => (
-        <View
-            key={`${productId}-attr-${attr.label}`}
-            style={styles.attrRow}
-        >
-            <Text
-                style={styles.attrLabel}
-                numberOfLines={1}
-            >
-                {attr.label}
-            </Text>
-            <Text
-                style={styles.attrValue}
-                numberOfLines={1}
-            >
-                {attr.value}
-            </Text>
-        </View>
-    ), [styles]);
-
     const renderItem = useCallback(({item}: {item: CrmProduct}) => (
         <TouchableOpacity
             style={styles.card}
@@ -338,23 +256,11 @@ const MyProductsScreen = () => {
                 >
                     {item.name}
                 </Text>
-                {Boolean(item.category) && (
-                    <View style={styles.categoryBadge}>
-                        <Text style={styles.categoryBadgeText}>{item.category}</Text>
-                    </View>
-                )}
                 {item.from_bot && (
                     <View style={styles.botBadge}>
                         <Text style={styles.botBadgeText}>{'AI'}</Text>
                     </View>
                 )}
-            </View>
-            {(item.attributes || []).slice(0, 4).map((attr) => renderAttrRow(item.id, attr))}
-            <View style={styles.cardMeta}>
-                {Boolean(item.price) && (
-                    <Text style={styles.priceText}>{'¥'}{formatPrice(item.price)}{item.uom ? ` / ${item.uom}` : null}</Text>
-                )}
-                <View style={styles.metaSpacer}/>
                 <TouchableOpacity
                     style={styles.deleteBtn}
                     onPress={() => handleDelete(item)}
@@ -367,8 +273,20 @@ const MyProductsScreen = () => {
                     />
                 </TouchableOpacity>
             </View>
+            <View style={styles.cardMeta}>
+                {Boolean(item.price) && (
+                    <Text style={styles.priceText}>{'¥'}{formatPrice(item.price)}{item.uom ? ` / ${item.uom}` : null}</Text>
+                )}
+                <View style={styles.metaSpacer}/>
+                {Boolean(item.qty) && (
+                    <Text style={styles.metaText}>
+                        {`${intl.formatMessage({id: 'my_products.field.qty', defaultMessage: '数量'})}: `}
+                        <Text style={styles.metaValue}>{item.qty}</Text>
+                    </Text>
+                )}
+            </View>
         </TouchableOpacity>
-    ), [styles, handlePress, handleDelete, renderAttrRow, theme]);
+    ), [styles, handlePress, handleDelete, intl, theme]);
 
     if (loading) {
         return (
@@ -391,33 +309,11 @@ const MyProductsScreen = () => {
             style={styles.container}
             edges={['bottom', 'left', 'right']}
         >
-            {categories.length > 1 && (
-                <ScrollView
-                    horizontal={true}
-                    showsHorizontalScrollIndicator={false}
-                    style={styles.filterBar}
-                    contentContainerStyle={styles.filterRow}
-                >
-                    {categories.map((cat) => (
-                        <TouchableOpacity
-                            key={cat}
-                            style={[styles.filterChip, categoryFilter === cat && styles.filterChipActive]}
-                            onPress={() => setCategoryFilter(cat)}
-                            testID={`my_products.filter.${cat}`}
-                        >
-                            <Text style={[styles.filterChipText, categoryFilter === cat && styles.filterChipTextActive]}>
-                                {cat === 'all' ? intl.formatMessage({id: 'my_products.filter_all', defaultMessage: '全部'}) : cat}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </ScrollView>
-            )}
-
             <TextInput
                 style={styles.searchInput}
                 value={search}
                 onChangeText={setSearch}
-                placeholder={intl.formatMessage({id: 'my_products.search_placeholder', defaultMessage: '搜索品名 / 规格 / 属性'})}
+                placeholder={intl.formatMessage({id: 'my_products.search_placeholder', defaultMessage: '搜索品名'})}
                 placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
                 testID='my_products.search'
             />
