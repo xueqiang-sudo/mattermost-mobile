@@ -64,7 +64,7 @@ const CARD_DOCTYPE_MAP: Record<string, string> = {
 const CARDS: WorkspaceCard[] = [
     {key: 'approvals', icon: 'check-circle-outline', labelId: 'workspace.card.approvals', defaultLabel: 'Approvals', screen: Screens.APPS_APPROVALS},
     {key: 'hot_products', icon: 'fire', labelId: 'erp.module.hot_products', defaultLabel: 'Hot Products', screen: Screens.APPS_HOT_PRODUCTS, analyticsDoctypes: ['Sales Order', 'Sales Invoice']},
-    {key: 'manufacturing', icon: 'layers-outline', labelId: 'erp.module.manufacturing', defaultLabel: 'MES', screen: Screens.ERP_MANUFACTURING, doctype: 'Spinning Startup Record'},
+    {key: 'manufacturing', icon: 'layers-outline', labelId: 'erp.module.manufacturing', defaultLabel: '生产制造', screen: Screens.ERP_MANUFACTURING, doctype: 'Spinning Startup Record'},
     {key: 'customers', icon: 'account-multiple-outline', labelId: 'erp.module.customers', defaultLabel: 'Customers', screen: Screens.ERP_CUSTOMERS, doctype: 'Customer'},
     {key: 'suppliers', icon: 'car-outline', labelId: 'erp.module.suppliers', defaultLabel: 'Suppliers', screen: Screens.ERP_SUPPLIERS, doctype: 'Supplier'},
     {key: 'sales_orders', icon: 'file-text-outline', labelId: 'erp.module.sales_orders', defaultLabel: 'Sales Orders', screen: Screens.ERP_SALES_ORDERS, doctype: 'Sales Order'},
@@ -1138,7 +1138,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                     />)}
 
                 {/* 生产制造（ERP 团队且有工单读权限）：直接显示生产计划（与 webapp 主页对齐） */}
-                {woReadAllowed && renderSection('layers-outline', 'erp.module.manufacturing', 'MES',
+                {woReadAllowed && renderSection('layers-outline', 'erp.module.manufacturing', '生产制造',
                     () => navigation.navigate(Screens.ERP_MANUFACTURING),
                     <>
                         {mfgWoItems.length === 0 ? (
