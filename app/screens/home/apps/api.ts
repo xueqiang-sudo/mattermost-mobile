@@ -5,6 +5,7 @@
  * 应用 Tab API — 对标 webapp workbench_panel/api.ts
  */
 
+import type {ClientTeamDepartmentMix, DepartmentRole, MMDepartment, TeamBusinessRole} from '@client/rest/team_department';
 import NetworkManager from '@managers/network_manager';
 
 const FRAPPE_SYNC_BASE = '/plugins/com.mattermost.frappe-sync';
@@ -790,6 +791,78 @@ export async function deleteBusinessRoleDef(serverUrl: string, teamId: string, r
 
 export async function getWorkbenchPermissions(serverUrl: string, teamId: string): Promise<WorkbenchPermissions> {
     return apiFetch(serverUrl, `/api/v4/teams/${teamId}/workbench-permissions`, {method: 'get'});
+}
+
+// ---- 角色成员/部门分配 API（对齐 webapp workbench_role_admin；走 client team_department mixin，写操作自动失效通讯录缓存）----
+
+const DEFAULT_TEAM_DEPARTMENT_NAME = 'FORCE_TEAM_DEFAULT_DEPARTMENT';
+
+export async function fetchTeamBusinessRoles(serverUrl: string, teamId: string): Promise<TeamBusinessRole[]> {
+    const client = NetworkManager.getClient(serverUrl) as ClientTeamDepartmentMix;
+    return client.fetchBusinessRoles(teamId);
+}
+
+export async function grantTeamBusinessRole(serverUrl: string, teamId: string, userId: string, roleKey: string): Promise<boolean> {
+    try {
+        const client = NetworkManager.getClient(serverUrl) as ClientTeamDepartmentMix;
+        await client.grantBusinessRole(teamId, userId, roleKey);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export async function revokeTeamBusinessRole(serverUrl: string, teamId: string, userId: string, roleKey: string): Promise<boolean> {
+    try {
+        const client = NetworkManager.getClient(serverUrl) as ClientTeamDepartmentMix;
+        await client.revokeBusinessRole(teamId, userId, roleKey);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** 部门列表（过滤团队默认部门，对齐 webapp fetchAllDepartments） */
+export async function fetchTeamDepartments(serverUrl: string, teamId: string): Promise<MMDepartment[]> {
+    const client = NetworkManager.getClient(serverUrl) as ClientTeamDepartmentMix;
+    const res = await client.getDepartments(teamId, {perPage: 10000});
+    return (res.departments || []).filter((d) => d.name !== DEFAULT_TEAM_DEPARTMENT_NAME);
+}
+
+export async function fetchDepartmentRolesFor(serverUrl: string, teamId: string, departmentId: number): Promise<DepartmentRole[]> {
+    const client = NetworkManager.getClient(serverUrl) as ClientTeamDepartmentMix;
+    return client.fetchDepartmentRoles(teamId, departmentId);
+}
+
+export async function setDepartmentRolesFor(serverUrl: string, teamId: string, departmentId: number, roleKeys: string[]): Promise<boolean> {
+    try {
+        const client = NetworkManager.getClient(serverUrl) as ClientTeamDepartmentMix;
+        await client.setDepartmentRoles(teamId, departmentId, roleKeys);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export async function fetchDepartmentMembersFor(serverUrl: string, teamId: string, departmentId: number): Promise<UserProfile[]> {
+    const client = NetworkManager.getClient(serverUrl) as ClientTeamDepartmentMix;
+    const res = await client.getDepartmentMembers(teamId, departmentId, {perPage: 10000});
+    return (res.members || []).filter((m) => !m.is_bot);
+}
+
+/** 全团队成员档案（分页拉全量后过滤 bot，对齐 webapp fetchAllTeamMembers） */
+export async function fetchAllTeamProfiles(serverUrl: string, teamId: string): Promise<UserProfile[]> {
+    const client = NetworkManager.getClient(serverUrl);
+    const perPage = 200;
+    const all: UserProfile[] = [];
+    for (let page = 0; page < 50; page++) {
+        const batch = await client.getProfilesInTeam(teamId, page, perPage);
+        all.push(...batch);
+        if (batch.length < perPage) {
+            break;
+        }
+    }
+    return all.filter((m) => !m.is_bot);
 }
 
 // ---- Conversations API ----
