@@ -103,9 +103,10 @@ const MyProductFormScreen = () => {
         setSubmitting(true);
         const formData = {
             name: name.trim(),
-            qty: parseInt(qty, 10) || 0,
+            // 对齐 webapp collab_products_tab：Number() 允许小数数量
+            qty: Number(qty) || 0,
             uom: uom.trim(),
-            price: parseFloat(price) || 0,
+            price: Number(price) || 0,
             remark: remark.trim(),
         };
         const result = isEdit && product ?
@@ -180,7 +181,7 @@ const MyProductFormScreen = () => {
                             style={styles.input}
                             value={qty}
                             onChangeText={setQty}
-                            keyboardType='number-pad'
+                            keyboardType='decimal-pad'
                             placeholder='0'
                             placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
                             testID='my_products.form.qty'

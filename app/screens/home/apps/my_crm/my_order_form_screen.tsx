@@ -1,10 +1,11 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 订单 新增/编辑表单：客户/产品名称下拉（内嵌展开式，同新建打样）+ 数量/单价/单位 + 备注（日期默认今天不显示；金额/状态由 ERP 侧管理）
-import DateTimePicker, {type DateTimePickerEvent} from '@react-native-community/datetimepicker';
+// 订单 新增/编辑表单（对齐 webapp collab_orders_tab）：客户下拉 + 品名自由文本 +
+// 数量/单价/单位 + 状态四选项（新建/编辑都可改）+ 下单日期（必填）/出货日期（可选）+ 备注
+import DateTimePicker, {type DateTimePickerEvent} from '@react-native-community/datetime-picker';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
-import React, {useCallback, useEffect, useLayoutEffect, useState} from 'react';
+import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {Alert, Platform, ScrollView, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -18,12 +19,10 @@ import {typography} from '@utils/typography';
 import {
     createCrmOrder,
     fetchCrmContacts,
-    fetchCrmProducts,
     updateCrmOrder,
     type CrmContact,
     type CrmOrder,
     type CrmOrderStatus,
-    type CrmProduct,
 } from './api';
 
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -32,8 +31,6 @@ type Params = {
     MyCrmOrderForm: {
         mode: 'create' | 'edit';
         order?: CrmOrder;
-        contactId?: string;
-        contactName?: string;
     };
 };
 
@@ -189,53 +186,37 @@ const MyOrderFormScreen = () => {
     const navigation = useNavigation<StackNavigationProp<any>>();
     const route = useRoute<RouteProp<Params, 'MyCrmOrderForm'>>();
 
-    const {mode, order, contactId: presetContactId, contactName: presetContactName} = route.params;
+    const {mode, order} = route.params;
     const isEdit = mode === 'edit';
 
     const [contacts, setContacts] = useState<CrmContact[]>([]);
     const [selectedContact, setSelectedContact] = useState<CrmContact | null>(null);
     const [contactDropdownOpen, setContactDropdownOpen] = useState(false);
 
-    // 产品名称：纯下拉选择（数据源为产品管理里的产品，不能手输）
-    const [products, setProducts] = useState<CrmProduct[]>([]);
-    const [selectedProduct, setSelectedProduct] = useState(order?.title || '');
-    const [productDropdownOpen, setProductDropdownOpen] = useState(false);
+    // 品名：自由文本（对齐 webapp，不强制从产品管理选）
+    const [title, setTitle] = useState(order?.title || '');
 
     const [quantity, setQuantity] = useState(order?.quantity ? String(order.quantity) : '');
     const [unitPrice, setUnitPrice] = useState(order?.unit_price ? String(order.unit_price) : '');
     const [uom, setUom] = useState(order?.uom || '');
 
-    // 状态三态：新建默认进行中；编辑按原单（completed/cancelled 之外一律按进行中，兼容旧 pending 数据）
+    // 状态四选项（对齐 webapp：新建/编辑都可改）
     const [status, setStatus] = useState<CrmOrderStatus>(
-        order?.status === 'completed' || order?.status === 'cancelled' ? order.status : 'in_progress',
+        order?.status === 'completed' || order?.status === 'cancelled' || order?.status === 'pending' ? order.status : 'in_progress',
     );
 
-    // 下单日期不展示输入：新建默认今天，编辑保留原日期（ERP transaction_date）
-    const orderDate = order?.order_date || todayStr();
+    // 下单日期（必填，可编辑）：新建默认今天，编辑回显原单
+    const [orderDate, setOrderDate] = useState(order?.order_date || todayStr());
+    const [showOrderDatePicker, setShowOrderDatePicker] = useState(false);
 
-    // 出货日期（ERPNext SO 必填）：编辑回显原单，新建默认=下单日期
-    const [deliveryDate, setDeliveryDate] = useState(order?.delivery_date || orderDate);
+    // 出货日期（可选，对齐 webapp；缺省兜底=下单日期）
+    const [deliveryDate, setDeliveryDate] = useState(order?.delivery_date || '');
     const [showDatePicker, setShowDatePicker] = useState(false);
 
     const [remark, setRemark] = useState(order?.remark || '');
     const [submitting, setSubmitting] = useState(false);
 
-    // 加载产品管理的产品列表（下拉数据源）
-    useEffect(() => {
-        let mounted = true;
-        fetchCrmProducts(serverUrl).then((list) => {
-            if (mounted) {
-                setProducts(list);
-            }
-        }).catch(() => {
-            // ignore
-        });
-        return () => {
-            mounted = false;
-        };
-    }, [serverUrl]);
-
-    // 加载客户列表（选择器数据源，只拉客户——订单必须挂在已存在的客户上）；编辑/带入联系人时定位
+    // 加载客户列表（选择器数据源，只拉客户——订单必须挂在已存在的客户上）；编辑时定位
     useLayoutEffect(() => {
         const load = async () => {
             try {
@@ -243,17 +224,24 @@ const MyOrderFormScreen = () => {
                 setContacts(all);
                 if (order) {
                     setSelectedContact(all.find((c) => c.id === order.contact_id) || null);
-                } else if (presetContactId) {
-                    setSelectedContact(all.find((c) => c.id === presetContactId) || null);
                 }
             } catch {
                 setContacts([]);
             }
         };
         load();
-    }, [serverUrl, order, presetContactId]);
+    }, [serverUrl, order]);
 
-    const isValid = Boolean(selectedContact) && selectedProduct.trim().length > 0 && deliveryDate.trim().length === 10;
+    const isValid = Boolean(selectedContact) && title.trim().length > 0 && orderDate.trim().length === 10;
+
+    const handleOrderDateChange = useCallback((_: DateTimePickerEvent, selected?: Date) => {
+        if (selected) {
+            setOrderDate(toDateStr(selected));
+        }
+        if (Platform.OS === 'android') {
+            setShowOrderDatePicker(false);
+        }
+    }, []);
 
     const handleDateChange = useCallback((_: DateTimePickerEvent, selected?: Date) => {
         if (selected) {
@@ -271,9 +259,9 @@ const MyOrderFormScreen = () => {
         setSubmitting(true);
         const formData = {
             contact_id: selectedContact.id,
-            title: selectedProduct.trim(),
-            quantity: parseFloat(quantity) || 0,
-            unit_price: parseFloat(unitPrice) || 0,
+            title: title.trim(),
+            quantity: Number(quantity) || 0,
+            unit_price: Number(unitPrice) || 0,
             uom: uom.trim(),
             status,
             order_date: orderDate,
@@ -292,7 +280,7 @@ const MyOrderFormScreen = () => {
             intl.formatMessage({id: 'error', defaultMessage: '错误'}),
             result.error || intl.formatMessage({id: 'my_orders.save_failed', defaultMessage: '保存失败'}),
         );
-    }, [deliveryDate, intl, isEdit, isValid, navigation, order, orderDate, quantity, remark, selectedContact, selectedProduct, serverUrl, status, submitting, uom, unitPrice]);
+    }, [deliveryDate, intl, isEdit, isValid, navigation, order, orderDate, quantity, remark, selectedContact, title, serverUrl, status, submitting, uom, unitPrice]);
 
     useLayoutEffect(() => {
         navigation.setOptions({
@@ -343,7 +331,7 @@ const MyOrderFormScreen = () => {
                         >
                             {selectedContact ?
                                 selectedContact.name :
-                                (presetContactName || intl.formatMessage({id: 'my_orders.pick_contact', defaultMessage: '客户...'}))}
+                                intl.formatMessage({id: 'my_orders.pick_contact', defaultMessage: '选择客户...'})}
                         </Text>
                         <CompassIcon
                             name={contactDropdownOpen ? 'menu-up' : 'menu-down'}
@@ -397,69 +385,65 @@ const MyOrderFormScreen = () => {
                         {intl.formatMessage({id: 'my_orders.field.title', defaultMessage: '产品名称'})}
                         <Text style={styles.required}>{' *'}</Text>
                     </Text>
+                    <TextInput
+                        style={styles.input}
+                        value={title}
+                        onChangeText={setTitle}
+                        placeholder={intl.formatMessage({id: 'my_orders.title_placeholder', defaultMessage: '订单品名'})}
+                        placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
+                        maxLength={200}
+                        testID='my_orders.form.title'
+                    />
+                </View>
+
+                <View style={styles.fieldGroup}>
+                    <Text style={styles.label}>
+                        {intl.formatMessage({id: 'my_orders.field.order_date', defaultMessage: '下单日期'})}
+                        <Text style={styles.required}>{' *'}</Text>
+                    </Text>
                     <TouchableOpacity
                         style={styles.selectBtn}
-                        onPress={() => setProductDropdownOpen((open) => !open)}
-                        testID='my_orders.form.title'
+                        onPress={() => setShowOrderDatePicker((v) => !v)}
+                        testID='my_orders.form.order_date'
                     >
                         <Text
-                            style={selectedProduct ? styles.selectText : styles.selectPlaceholder}
+                            style={styles.selectText}
                             numberOfLines={1}
                         >
-                            {selectedProduct ||
-                                intl.formatMessage({id: 'my_orders.pick_product', defaultMessage: '选择产品…'})}
+                            {orderDate}
                         </Text>
                         <CompassIcon
-                            name={productDropdownOpen ? 'menu-up' : 'menu-down'}
+                            name='calendar-outline'
                             size={20}
-                            color={changeOpacity(theme.centerChannelColor, 0.48)}
+                            color={changeOpacity(theme.centerChannelColor, 0.56)}
                         />
                     </TouchableOpacity>
-                    {productDropdownOpen && (
-                        <ScrollView
-                            style={styles.dropdown}
-                            nestedScrollEnabled={true}
-                            showsVerticalScrollIndicator={false}
-                            keyboardShouldPersistTaps='always'
-                        >
-                            {products.length === 0 ? (
-                                <Text style={styles.dropdownEmpty}>
-                                    {intl.formatMessage({id: 'my_orders.pick_product_empty', defaultMessage: '还没有产品，先去首页「产品管理」添加'})}
-                                </Text>
-                            ) : products.map((p) => (
+                    {showOrderDatePicker && (
+                        <View>
+                            <DateTimePicker
+                                value={orderDate ? new Date(orderDate) : new Date()}
+                                mode='date'
+                                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                                onChange={handleOrderDateChange}
+                                locale={intl.locale}
+                            />
+                            {Platform.OS === 'ios' && (
                                 <TouchableOpacity
-                                    key={p.id}
-                                    style={[styles.dropdownItem, selectedProduct === p.name && styles.dropdownItemSelected]}
-                                    onPress={() => {
-                                        setSelectedProduct(p.name);
-                                        setProductDropdownOpen(false);
-                                    }}
-                                    testID={`my_orders.form.title_option.${p.id}`}
+                                    style={styles.datePickerDone}
+                                    onPress={() => setShowOrderDatePicker(false)}
                                 >
-                                    <Text
-                                        style={styles.dropdownItemText}
-                                        numberOfLines={1}
-                                    >
-                                        {p.name}
+                                    <Text style={styles.datePickerDoneText}>
+                                        {intl.formatMessage({id: 'common.done', defaultMessage: '完成'})}
                                     </Text>
-                                    {Boolean(p.price) && (
-                                        <Text
-                                            style={styles.dropdownItemSub}
-                                            numberOfLines={1}
-                                        >
-                                            {`¥${p.price}${p.uom ? ` / ${p.uom}` : ''}`}
-                                        </Text>
-                                    )}
                                 </TouchableOpacity>
-                            ))}
-                        </ScrollView>
+                            )}
+                        </View>
                     )}
                 </View>
 
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
                         {intl.formatMessage({id: 'my_orders.field.delivery_date', defaultMessage: '出货日期'})}
-                        <Text style={styles.required}>{' *'}</Text>
                     </Text>
                     <TouchableOpacity
                         style={styles.selectBtn}
@@ -547,30 +531,29 @@ const MyOrderFormScreen = () => {
                     />
                 </View>
 
-                {/* 状态仅编辑时显示可改（新建一律进行中，完成后再回来标注） */}
-                {isEdit && (
-                    <View style={styles.fieldGroup}>
-                        <Text style={styles.label}>
-                            {intl.formatMessage({id: 'my_orders.field.status', defaultMessage: '状态'})}
-                        </Text>
-                        <View style={styles.statusRow}>
-                            {([
-                                {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: '进行中'},
-                                {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: '已完成'},
-                                {key: 'cancelled', labelId: 'my_orders.status_cancelled_short', defaultLabel: '取消'},
-                            ] as const).map((s) => (
-                                <TouchableOpacity
-                                    key={s.key}
-                                    style={[styles.statusChip, status === s.key && styles.statusChipActive]}
-                                    onPress={() => setStatus(s.key)}
-                                    testID={`my_orders.form.status.${s.key}`}
-                                >
-                                    <Text style={[styles.statusChipText, status === s.key && styles.statusChipTextActive]}>{intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}</Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
+                {/* 状态四选项（对齐 webapp：新建/编辑都可改） */}
+                <View style={styles.fieldGroup}>
+                    <Text style={styles.label}>
+                        {intl.formatMessage({id: 'my_orders.field.status', defaultMessage: '状态'})}
+                    </Text>
+                    <View style={styles.statusRow}>
+                        {([
+                            {key: 'pending', labelId: 'my_orders.status_pending', defaultLabel: '待处理'},
+                            {key: 'in_progress', labelId: 'my_orders.status_in_progress', defaultLabel: '进行中'},
+                            {key: 'completed', labelId: 'my_orders.status_completed', defaultLabel: '已完成'},
+                            {key: 'cancelled', labelId: 'my_orders.status_cancelled', defaultLabel: '已取消'},
+                        ] as const).map((s) => (
+                            <TouchableOpacity
+                                key={s.key}
+                                style={[styles.statusChip, status === s.key && styles.statusChipActive]}
+                                onPress={() => setStatus(s.key)}
+                                testID={`my_orders.form.status.${s.key}`}
+                            >
+                                <Text style={[styles.statusChipText, status === s.key && styles.statusChipTextActive]}>{intl.formatMessage({id: s.labelId, defaultMessage: s.defaultLabel})}</Text>
+                            </TouchableOpacity>
+                        ))}
                     </View>
-                )}
+                </View>
 
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>

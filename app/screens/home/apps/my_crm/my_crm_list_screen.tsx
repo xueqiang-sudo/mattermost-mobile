@@ -178,25 +178,17 @@ const MyCrmListScreen = () => {
         }, [serverUrl, type]),
     );
 
+    // 对齐 webapp collab_contacts_tab：搜索只匹配 名称/联系人/电话
     const keyword = search.trim().toLowerCase();
     const filtered = keyword ? contacts.filter((c) => {
-        const hay = `${c.name} ${c.contact_name || ''} ${c.phone || ''} ${c.address || ''} ${c.remark || ''}`.toLowerCase();
+        const hay = `${c.name} ${c.contact_name || ''} ${c.phone || ''}`.toLowerCase();
         return hay.includes(keyword);
     }) : contacts;
 
-    const emptyNode = contacts.length === 0 ? (
+    const emptyNode = (
         <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>
-                {intl.formatMessage(
-                    {id: 'my_crm.empty', defaultMessage: '暂无{type}，点击右上角 + 添加'},
-                    {type: typeLabel(intl, type)},
-                )}
-            </Text>
-        </View>
-    ) : (
-        <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>
-                {intl.formatMessage({id: 'my_crm.no_match', defaultMessage: '没有匹配的结果'})}
+                {intl.formatMessage({id: 'my_crm.empty', defaultMessage: '暂无数据'})}
             </Text>
         </View>
     );
@@ -232,10 +224,7 @@ const MyCrmListScreen = () => {
         );
     }, [intl, performDelete, type]);
 
-    const nameLabel = type === 'supplier' ?
-        intl.formatMessage({id: 'my_crm.field.supplier_name', defaultMessage: '供应商名称'}) :
-        intl.formatMessage({id: 'my_crm.field.name', defaultMessage: '名称'});
-
+    // 对齐 webapp collab_contacts_tab 卡片：标题=名称，meta 只显示 联系人/电话
     const renderItem = useCallback(({item}: {item: CrmContact}) => (
         <TouchableOpacity
             style={styles.card}
@@ -248,7 +237,7 @@ const MyCrmListScreen = () => {
                     style={styles.cardName}
                     numberOfLines={1}
                 >
-                    {nameLabel}：{item.name}
+                    {item.name}
                 </Text>
                 <TouchableOpacity
                     style={styles.deleteBtn}
@@ -272,18 +261,8 @@ const MyCrmListScreen = () => {
                     {intl.formatMessage({id: 'my_crm.field.phone', defaultMessage: '电话'})}：{item.phone}
                 </Text>
             ) : null}
-            {item.address ? (
-                <Text style={styles.cardField} numberOfLines={1}>
-                    {intl.formatMessage({id: 'my_crm.field.address', defaultMessage: '地址'})}：{item.address}
-                </Text>
-            ) : null}
-            {item.remark ? (
-                <Text style={styles.cardField} numberOfLines={1}>
-                    {intl.formatMessage({id: 'my_crm.field.remark', defaultMessage: '备注'})}：{item.remark}
-                </Text>
-            ) : null}
         </TouchableOpacity>
-    ), [styles, handlePress, handleDelete, intl, nameLabel, theme]);
+    ), [styles, handlePress, handleDelete, intl, theme]);
 
     if (loading) {
         return (

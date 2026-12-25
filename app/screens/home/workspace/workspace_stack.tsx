@@ -46,7 +46,6 @@ import InventoryScreen from '../apps/erp/inventory_screen';
 import WarehouseInoutScreen from '../apps/erp/warehouse_inout_screen';
 import SalesScreen from '../apps/erp/sales_screen';
 import MesScreen from '../apps/mes/mes_screen';
-import MyCrmContactDetailScreen from '../apps/my_crm/my_crm_detail_screen';
 import MyCrmContactFormScreen from '../apps/my_crm/my_crm_form_screen';
 import MyCrmListScreen from '../apps/my_crm/my_crm_list_screen';
 import MyLedgerFormScreen from '../apps/my_crm/my_ledger_form_screen';
@@ -126,11 +125,6 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
                 name={Screens.MY_CRM_CONTACTS}
                 component={MyCrmListScreen}
                 options={withRootBack('客户管理')}
-            />
-            <Stack.Screen
-                name={Screens.MY_CRM_CONTACT_DETAIL}
-                component={MyCrmContactDetailScreen}
-                options={{title: '详情'}}
             />
             <Stack.Screen
                 name={Screens.MY_CRM_CONTACT_FORM}

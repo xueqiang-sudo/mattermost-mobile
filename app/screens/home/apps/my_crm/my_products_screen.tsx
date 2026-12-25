@@ -93,7 +93,22 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     statsText: {
         ...typography('Body', 75, 'Regular'),
         color: changeOpacity(theme.centerChannelColor, 0.56),
-        marginLeft: 'auto',
+        marginHorizontal: 16,
+        marginBottom: 8,
+    },
+    errorBanner: {
+        marginHorizontal: 16,
+        marginBottom: 8,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: changeOpacity(theme.errorTextColor, 0.4),
+        backgroundColor: changeOpacity(theme.errorTextColor, 0.08),
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+    },
+    errorBannerText: {
+        ...typography('Body', 75, 'Regular'),
+        color: theme.errorTextColor,
     },
     listContent: {
         paddingHorizontal: 16,
@@ -129,20 +144,16 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         color: theme.centerChannelColor,
         flex: 1,
     },
-    botBadge: {
+    priceBadge: {
         borderRadius: 4,
         paddingHorizontal: 6,
         paddingVertical: 2,
         backgroundColor: changeOpacity(theme.buttonBg, 0.14),
-        marginRight: 6,
+        marginLeft: 8,
     },
-    botBadgeText: {
+    priceBadgeText: {
         ...typography('Body', 50, 'SemiBold'),
         color: theme.buttonBg,
-    },
-    priceText: {
-        ...typography('Body', 200, 'SemiBold'),
-        color: theme.centerChannelColor,
     },
     cardMeta: {
         flexDirection: 'row',
@@ -157,9 +168,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     metaValue: {
         ...typography('Body', 75, 'SemiBold'),
         color: changeOpacity(theme.centerChannelColor, 0.88),
-    },
-    metaSpacer: {
-        flex: 1,
     },
     deleteBtn: {
         padding: 4,
@@ -208,6 +216,7 @@ const MyProductsScreen = () => {
 
     const [products, setProducts] = useState<CrmProduct[]>([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [search, setSearch] = useState('');
     const [viewMode, setViewMode] = useState<ViewMode>('all');
     const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -224,10 +233,12 @@ const MyProductsScreen = () => {
                     const data = await fetchCrmProducts(serverUrl);
                     if (mounted) {
                         setProducts(data);
+                        setError(null);
                     }
-                } catch {
+                } catch (err) {
+                    // 对齐 webapp collab_products_tab：加载失败显示错误条，不静默成空列表
                     if (mounted) {
-                        setProducts([]);
+                        setError(err instanceof Error ? err.message : String(err));
                     }
                 } finally {
                     if (mounted) {
@@ -270,16 +281,10 @@ const MyProductsScreen = () => {
         });
     }, [navigation, openAssistantChat, theme]);
 
-    const emptyNode = products.length === 0 ? (
+    const emptyNode = (
         <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>
-                {intl.formatMessage({id: 'my_products.empty', defaultMessage: '暂无产品，点击右上角 + 添加'})}
-            </Text>
-        </View>
-    ) : (
-        <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>
-                {intl.formatMessage({id: 'my_products.no_match', defaultMessage: '没有匹配的产品'})}
+                {intl.formatMessage({id: 'my_products.empty', defaultMessage: '暂无数据'})}
             </Text>
         </View>
     );
@@ -358,6 +363,7 @@ const MyProductsScreen = () => {
         );
     }, [intl, performDelete]);
 
+    // 对齐 webapp collab_products_tab 卡片：头部=编号+品名+价格徽章+删除，meta=数量/单位
     const renderProductCard = useCallback((item: CrmProduct) => (
         <TouchableOpacity
             style={styles.card}
@@ -375,9 +381,9 @@ const MyProductsScreen = () => {
                 >
                     {item.name}
                 </Text>
-                {item.from_bot && (
-                    <View style={styles.botBadge}>
-                        <Text style={styles.botBadgeText}>{'AI'}</Text>
+                {item.price > 0 && (
+                    <View style={styles.priceBadge}>
+                        <Text style={styles.priceBadgeText}>{`¥${formatPrice(item.price)}`}</Text>
                     </View>
                 )}
                 <TouchableOpacity
@@ -393,16 +399,18 @@ const MyProductsScreen = () => {
                 </TouchableOpacity>
             </View>
             <View style={styles.cardMeta}>
-                {Boolean(item.price) && (
-                    <Text style={styles.priceText}>{'¥'}{formatPrice(item.price)}{item.uom ? ` / ${item.uom}` : null}</Text>
-                )}
-                <View style={styles.metaSpacer}/>
                 {Boolean(item.qty) && (
                     <Text style={styles.metaText}>
                         {`${intl.formatMessage({id: 'my_products.field.qty', defaultMessage: '数量'})}: `}
                         <Text style={styles.metaValue}>{item.qty}</Text>
                     </Text>
                 )}
+                {item.uom ? (
+                    <Text style={styles.metaText}>
+                        {`${intl.formatMessage({id: 'my_products.field.uom', defaultMessage: '单位'})}: `}
+                        <Text style={styles.metaValue}>{item.uom}</Text>
+                    </Text>
+                ) : null}
             </View>
         </TouchableOpacity>
     ), [styles, handlePress, handleDelete, intl, theme]);
@@ -490,16 +498,23 @@ const MyProductsScreen = () => {
                         </Text>
                     </TouchableOpacity>
                 </View>
-                <Text style={styles.statsText}>
-                    {intl.formatMessage(
-                        {id: 'my_products.stats_summary', defaultMessage: '共 {count} 条 · 总数量 {qty}'},
-                        {count: stats.count, qty: stats.qty},
-                    )}
-                </Text>
             </View>
 
+            {error ? (
+                <View style={styles.errorBanner}>
+                    <Text style={styles.errorBannerText}>{error}</Text>
+                </View>
+            ) : null}
+
             {filtered.length === 0 ? emptyNode : (
-                <FlatList
+                <React.Fragment>
+                    <Text style={styles.statsText}>
+                        {intl.formatMessage(
+                            {id: 'my_products.stats_summary', defaultMessage: '共 {count} 条 · 总数量 {qty}'},
+                            {count: stats.count, qty: stats.qty},
+                        )}
+                    </Text>
+                    <FlatList
                     data={viewMode === 'group' ? groupEntries : filtered.map((p) => ({type: 'item' as const, key: p.id, product: p}))}
                     renderItem={renderItem}
                     keyExtractor={(item: ListEntry) => item.key}
@@ -507,6 +522,7 @@ const MyProductsScreen = () => {
                     showsVerticalScrollIndicator={false}
                     testID='my_products.list'
                 />
+                </React.Fragment>
             )}
         </SafeAreaView>
     );

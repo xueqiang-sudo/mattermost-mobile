@@ -93,7 +93,8 @@ const MyCrmContactFormScreen = () => {
         intl.formatMessage({id: 'my_crm.type.supplier', defaultMessage: '供应商'}) :
         intl.formatMessage({id: 'my_crm.type.customer', defaultMessage: '客户'});
 
-    const isValid = name.trim().length > 0 && contactName.trim().length > 0 && phone.trim().length > 0;
+    // 对齐 webapp collab_contacts_tab：仅名称必填，联系人/电话/地址/备注可选
+    const isValid = name.trim().length > 0;
 
     const handleSubmit = useCallback(async () => {
         if (!isValid || submitting) {
@@ -175,7 +176,6 @@ const MyCrmContactFormScreen = () => {
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
                         {intl.formatMessage({id: 'my_crm.field.contact', defaultMessage: '联系人'})}
-                        <Text style={styles.required}>{' *'}</Text>
                     </Text>
                     <TextInput
                         style={styles.input}
@@ -191,7 +191,6 @@ const MyCrmContactFormScreen = () => {
                 <View style={styles.fieldGroup}>
                     <Text style={styles.label}>
                         {intl.formatMessage({id: 'my_crm.field.phone', defaultMessage: '电话'})}
-                        <Text style={styles.required}>{' *'}</Text>
                     </Text>
                     <TextInput
                         style={styles.input}

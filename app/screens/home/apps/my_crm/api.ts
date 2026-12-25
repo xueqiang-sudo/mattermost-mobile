@@ -90,8 +90,8 @@ export type CrmSample = {
     updated_at: number;
 };
 
+// 对齐 webapp collab_api：客户为可选自由文本（contact_name），不强制挂联系人档案
 export type CrmSampleFormData = {
-    contact_id: string;
     contact_name?: string;
     title: string;
     status: CrmSampleStatus;
@@ -124,39 +124,25 @@ export type CrmProductFormData = {
 
 export type CrmLedgerDirection = 'income' | 'expense';
 
-/** 流水往来方类型：客户/供应商走 ERP 标准 party（可对账）；其他为自由文本 */
-export type CrmLedgerPartyType = 'customer' | 'supplier' | 'other';
-
 export type CrmLedgerEntry = {
     id: string;
     entry_date: string;
     direction: CrmLedgerDirection;
     amount: number;
     category?: string;
-    counterparty_type?: CrmLedgerPartyType;
-
-    /** 客户/供应商：文档名（编辑回选用）；其他：无 */
-    counterparty_id?: string;
-
-    /** 展示名（party_name 或自由文本） */
     counterparty?: string;
     remark?: string;
-    from_bot?: boolean;
     created_at: number;
     updated_at: number;
 };
 
+// 对齐 webapp collab_api：往来方为任意自由文本（可选），用途存 category
 export type CrmLedgerFormData = {
     entry_date: string;
     direction: CrmLedgerDirection;
     amount: number;
-    counterparty_type?: CrmLedgerPartyType;
-
-    /** 客户/供应商：联系人文档名 */
-    counterparty_id?: string;
-
-    /** 其他：自由文本名称 */
-    counterparty_name?: string;
+    counterparty?: string;
+    category?: string;
     remark?: string;
 };
 
@@ -531,17 +517,6 @@ export async function deleteCrmSample(serverUrl: string, sampleId: string): Prom
     }
 }
 
-// 打样跟进记录（一期不做）
-export type CrmSampleNote = {id: string; sample_id: string; text: string; created_by: string; created_at: number};
-
-export async function fetchCrmSampleNotes(): Promise<CrmSampleNote[]> {
-    return [];
-}
-
-export async function addCrmSampleNote(): Promise<CrmResult<CrmSampleNote>> {
-    return {ok: false, error: '一期不支持跟进记录'};
-}
-
 // ── 产品（Item 标准 doctype） ──
 
 type ItemDoc = {
@@ -656,29 +631,15 @@ type PaymentEntryDoc = {
     creation?: string;
 };
 
-function ledgerPartyType(partyType?: string): CrmLedgerPartyType {
-    if (partyType === 'Supplier') {
-        return 'supplier';
-    }
-    if (partyType === 'Customer') {
-        return 'customer';
-    }
-    return 'other';
-}
-
+// 对齐 webapp collab_api toCrmLedgerEntry：往来方只读 mm_counterparty（兼容旧数据分类错位存于 mode_of_payment）
 function toCrmLedgerEntry(doc: PaymentEntryDoc): CrmLedgerEntry {
-    const partyType = ledgerPartyType(doc.party_type);
     return {
         id: doc.name,
         entry_date: doc.posting_date || '',
         direction: doc.payment_type === 'Receive' ? 'income' : 'expense',
         amount: doc.paid_amount || doc.received_amount || 0,
-
-        // 兼容旧数据：旧记录分类错位存于 mode_of_payment
         category: doc.mm_ledger_category || doc.mode_of_payment || undefined,
-        counterparty_type: partyType,
-        counterparty_id: partyType === 'other' ? undefined : doc.party || undefined,
-        counterparty: doc.mm_counterparty || doc.party_name || doc.party || undefined,
+        counterparty: doc.mm_counterparty || undefined,
         remark: doc.remarks || undefined,
         created_at: frappeTime(doc.creation),
         updated_at: frappeTime(doc.modified),
@@ -686,19 +647,16 @@ function toCrmLedgerEntry(doc: PaymentEntryDoc): CrmLedgerEntry {
 }
 
 function ledgerBody(teamId: string, formData: CrmLedgerFormData) {
-    // 客户/供应商 → 标准 party/party_type（Link，真正落 ERP 往来）；其他 → mm_counterparty 自由文本
-    const linked = formData.counterparty_type === 'customer' || formData.counterparty_type === 'supplier';
+    // 对齐 webapp collab_api ledgerBody：往来方任意自由文本（mm_counterparty），
+    // party_type/party 由插件按方向兜底「通用往来」；用途存 mm_ledger_category
     return {
         team_id: teamId,
         payment_type: formData.direction === 'income' ? 'Receive' : 'Pay',
         posting_date: formData.entry_date,
         paid_amount: formData.amount,
         received_amount: formData.amount,
-        ...(linked && formData.counterparty_id ? {
-            party_type: formData.counterparty_type === 'supplier' ? 'Supplier' : 'Customer',
-            party: formData.counterparty_id,
-        } : {}),
-        ...(!linked && formData.counterparty_name?.trim() ? {mm_counterparty: formData.counterparty_name.trim()} : {}),
+        mm_counterparty: formData.counterparty?.trim() || '',
+        mm_ledger_category: formData.category?.trim() || '',
         remarks: formData.remark?.trim() || '',
     };
 }
@@ -706,7 +664,13 @@ function ledgerBody(teamId: string, formData: CrmLedgerFormData) {
 export async function fetchCrmLedger(serverUrl: string): Promise<CrmLedgerEntry[]> {
     const teamId = await getTeamId(serverUrl);
     const data = await apiFetch<{data?: PaymentEntryDoc[]}>(serverUrl, `${COLLAB_BASE}/ledger?team_id=${teamId}`, {method: 'get'});
-    return (data?.data || []).map(toCrmLedgerEntry);
+    // 最近在前（对齐其他五个台账）：记账日期倒序，同日按修改时间倒序
+    return (data?.data || []).map(toCrmLedgerEntry).sort((a, b) => {
+        if (a.entry_date !== b.entry_date) {
+            return a.entry_date < b.entry_date ? 1 : -1;
+        }
+        return b.updated_at - a.updated_at;
+    });
 }
 
 export async function createCrmLedgerEntry(serverUrl: string, formData: CrmLedgerFormData): Promise<CrmResult<CrmLedgerEntry>> {

@@ -2,10 +2,11 @@
 // See LICENSE.txt for license information.
 
 // 个人打样单列表（挂在客户下，与联系人/订单同存 my-crm 插件）
-import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
+// 对齐 webapp collab_samples_tab：状态筛选 全部/进行中/已完成，卡片 客户→数量→金额→交期
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl, type IntlShape} from 'react-intl';
-import {ActivityIndicator, Alert, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Alert, FlatList, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
@@ -20,23 +21,18 @@ import {deleteCrmSample, fetchCrmSamples, type CrmSample, type CrmSampleStatus} 
 
 import type {StackNavigationProp} from '@react-navigation/stack';
 
-type Params = {
-    MyCrmSamples: {contactId?: string; contactName?: string} | undefined;
-};
-
-/** 打样状态：卡片徽章标签（两态对齐 ERPNext Project.status，cancelled 仅旧数据） */
+/** 打样状态：卡片徽章标签（对齐 webapp；cancelled 仅旧数据展示） */
 const SAMPLE_STATUS_KEYS: Array<{key: CrmSampleStatus; labelId: string; defaultLabel: string}> = [
-    {key: 'in_progress', labelId: 'my_samples.status_in_progress', defaultLabel: 'In Process'},
-    {key: 'completed', labelId: 'my_samples.status_completed', defaultLabel: 'Completed'},
-    {key: 'cancelled', labelId: 'my_samples.status_cancelled', defaultLabel: 'Cancelled'},
+    {key: 'in_progress', labelId: 'my_samples.status_in_progress', defaultLabel: '进行中'},
+    {key: 'completed', labelId: 'my_samples.status_completed', defaultLabel: '已完成'},
+    {key: 'cancelled', labelId: 'my_samples.status_cancelled', defaultLabel: '已取消'},
 ];
 
-/** 大 Tab（同 ERP 项目页：全部 / 进行中 / 已完成） */
-const SAMPLE_TABS: Array<{key: 'all' | 'in_progress' | 'completed' | 'cancelled'; labelId: string; defaultLabel: string; statuses: CrmSampleStatus[] | null}> = [
-    {key: 'all', labelId: 'my_samples.status_all', defaultLabel: 'All', statuses: null},
-    {key: 'in_progress', labelId: 'my_samples.status_in_progress', defaultLabel: 'In Process', statuses: ['in_progress']},
-    {key: 'completed', labelId: 'my_samples.status_completed', defaultLabel: 'Completed', statuses: ['completed']},
-    {key: 'cancelled', labelId: 'my_samples.status_cancelled', defaultLabel: 'Cancelled', statuses: ['cancelled']},
+/** 状态筛选（对齐 webapp：全部/进行中/已完成，无已取消项） */
+const SAMPLE_TABS: Array<{key: 'all' | 'in_progress' | 'completed'; labelId: string; defaultLabel: string; statuses: CrmSampleStatus[] | null}> = [
+    {key: 'all', labelId: 'my_samples.status_all', defaultLabel: '全部', statuses: null},
+    {key: 'in_progress', labelId: 'my_samples.status_in_progress', defaultLabel: '进行中', statuses: ['in_progress']},
+    {key: 'completed', labelId: 'my_samples.status_completed', defaultLabel: '已完成', statuses: ['completed']},
 ];
 
 const statusMeta = (status: CrmSampleStatus, intl: IntlShape) => {
@@ -53,27 +49,6 @@ const statusColor = (status: CrmSampleStatus, theme: Theme) => {
         return theme.centerChannelColor;
     }
     return theme.buttonBg;
-};
-
-const formatAmount = (amount: number) => {
-    if (!amount) {
-        return '';
-    }
-    return amount.toLocaleString('zh-CN', {maximumFractionDigits: 2});
-};
-
-/** 交样日期是否临近（3 天内）或已过期 */
-const dateUrgency = (expectedDate?: string): 'none' | 'soon' | 'overdue' => {
-    if (!expectedDate || expectedDate.length !== 10) {
-        return 'none';
-    }
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    if (expectedDate < todayStr) {
-        return 'overdue';
-    }
-    const diff = new Date(expectedDate).getTime() - new Date(todayStr).getTime();
-    return diff <= 3 * 86400000 ? 'soon' : 'none';
 };
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -173,15 +148,6 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         color: theme.centerChannelColor,
     },
 
-    // 客户行可点击跳联系人详情，value 用主题蓝提示可点
-    cardContactValue: {
-        color: theme.buttonBg,
-    },
-
-    // 交期临期/过期红色（同 ERP Overdue 语义）
-    cardValueUrgent: {
-        color: theme.errorTextColor,
-    },
     emptyContainer: {
         flex: 1,
         alignItems: 'center',
@@ -204,48 +170,32 @@ const MySamplesScreen = () => {
     const serverUrl = useServerUrl();
     const styles = getStyles(theme);
     const navigation = useNavigation<StackNavigationProp<any>>();
-    const route = useRoute<RouteProp<Params, 'MyCrmSamples'>>();
-
-    const scopedContactId = route.params?.contactId;
-    const scopedContactName = route.params?.contactName;
 
     const [samples, setSamples] = useState<CrmSample[]>([]);
     const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
-    const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'completed' | 'cancelled'>('all');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
     const [search, setSearch] = useState('');
 
     useLayoutEffect(() => {
-        const title = scopedContactName ?
-            intl.formatMessage({id: 'my_crm.samples_of', defaultMessage: '{name}的打样'}, {name: scopedContactName}) :
-            intl.formatMessage({id: 'my_crm.samples', defaultMessage: '打样管理'});
-        navigation.setOptions({title});
-    }, [navigation, intl, scopedContactName]);
+        navigation.setOptions({title: intl.formatMessage({id: 'my_crm.samples', defaultMessage: '打样管理'})});
+    }, [navigation, intl]);
 
     const loadSamples = useCallback(async () => {
         try {
-            const all = await fetchCrmSamples(serverUrl);
-            const data = scopedContactId ? all.filter((s) => s.contact_id === scopedContactId) : all;
+            const data = await fetchCrmSamples(serverUrl);
             setSamples(data);
         } catch {
             setSamples([]);
         } finally {
             setLoading(false);
-            setRefreshing(false);
         }
-    }, [serverUrl, scopedContactId]);
+    }, [serverUrl]);
 
     useFocusEffect(
         useCallback(() => {
             loadSamples();
         }, [loadSamples]),
     );
-
-    /** 下拉刷新（同 ERP 列表页） */
-    const handleRefresh = useCallback(() => {
-        setRefreshing(true);
-        loadSamples();
-    }, [loadSamples]);
 
     /** 右上角 + 号：进 AI 助手 DM，自动选中对应胶囊并预填提示词（对齐 webapp） */
     const openAssistantChat = useCallback(() => {
@@ -275,6 +225,7 @@ const MySamplesScreen = () => {
         });
     }, [navigation, openAssistantChat, theme]);
 
+    // 对齐 webapp collab_samples_tab：搜索只匹配 品名+客户
     const keyword = search.trim().toLowerCase();
     const activeTab = SAMPLE_TABS.find((t) => t.key === statusFilter) || SAMPLE_TABS[0];
     const filtered = samples.filter((s) => {
@@ -284,7 +235,7 @@ const MySamplesScreen = () => {
         if (!keyword) {
             return true;
         }
-        const hay = `${s.title} ${s.contact_name} ${s.remark || ''}`.toLowerCase();
+        const hay = `${s.title} ${s.contact_name || ''}`.toLowerCase();
         return hay.includes(keyword);
     });
 
@@ -319,11 +270,11 @@ const MySamplesScreen = () => {
         );
     }, [intl, performDelete]);
 
+    // 对齐 webapp collab_samples_tab 卡片：客户→数量→金额→交期，客户行纯文本
     const renderItem = useCallback(({item}: {item: CrmSample}) => {
         const meta = statusMeta(item.status, intl);
         const badgeColor = statusColor(item.status, theme);
         const badgeBg = changeOpacity(badgeColor, item.status === 'cancelled' ? 0.08 : 0.12);
-        const urgency = dateUrgency(item.expected_date);
         return (
             <TouchableOpacity
                 style={styles.card}
@@ -353,52 +304,48 @@ const MySamplesScreen = () => {
                         />
                     </TouchableOpacity>
                 </View>
-                <TouchableOpacity
-                    onPress={() => navigation.navigate(Screens.MY_CRM_CONTACT_DETAIL, {
-                        contactId: item.contact_id || item.contact_name,
-                        type: 'customer',
-                    })}
-                    style={styles.cardRow}
-                >
-                    <Text style={styles.cardLabel}>
-                        {intl.formatMessage({id: 'my_samples.field.contact', defaultMessage: 'Customer'})}
-                    </Text>
-                    <Text
-                        style={[styles.cardValue, styles.cardContactValue]}
-                        numberOfLines={1}
-                    >
-                        {item.contact_name}
-                    </Text>
-                </TouchableOpacity>
-                {Boolean(item.amount) && (
+                {item.contact_name ? (
                     <View style={styles.cardRow}>
                         <Text style={styles.cardLabel}>
-                            {intl.formatMessage({id: 'my_samples.field.amount', defaultMessage: 'Sample Fee'})}
+                            {intl.formatMessage({id: 'my_samples.field.contact', defaultMessage: '客户'})}
                         </Text>
-                        <Text style={styles.cardValue}>{'¥'}{formatAmount(item.amount)}</Text>
+                        <Text
+                            style={styles.cardValue}
+                            numberOfLines={1}
+                        >
+                            {item.contact_name}
+                        </Text>
+                    </View>
+                ) : null}
+                {item.quantity > 0 && (
+                    <View style={styles.cardRow}>
+                        <Text style={styles.cardLabel}>
+                            {intl.formatMessage({id: 'my_samples.field.quantity', defaultMessage: '数量'})}
+                        </Text>
+                        <Text style={styles.cardValue}>{item.quantity}</Text>
                     </View>
                 )}
-                {Boolean(item.quantity) && (
+                {item.amount > 0 && (
                     <View style={styles.cardRow}>
                         <Text style={styles.cardLabel}>
-                            {intl.formatMessage({id: 'my_samples.field.quantity', defaultMessage: 'Sample Quantity'})}
+                            {intl.formatMessage({id: 'my_samples.field.amount', defaultMessage: '金额'})}
                         </Text>
-                        <Text style={styles.cardValue}>{'×'}{item.quantity}</Text>
+                        <Text style={styles.cardValue}>{`¥${item.amount}`}</Text>
                     </View>
                 )}
-                {Boolean(item.expected_date) && (
+                {item.expected_date ? (
                     <View style={styles.cardRow}>
                         <Text style={styles.cardLabel}>
-                            {intl.formatMessage({id: 'my_samples.due_date', defaultMessage: 'Due'})}
+                            {intl.formatMessage({id: 'my_samples.due_date', defaultMessage: '预计交期'})}
                         </Text>
-                        <Text style={[styles.cardValue, urgency !== 'none' && styles.cardValueUrgent]}>
+                        <Text style={styles.cardValue}>
                             {item.expected_date}
                         </Text>
                     </View>
-                )}
+                ) : null}
             </TouchableOpacity>
         );
-    }, [styles, theme, handlePress, handleDelete, intl, navigation]);
+    }, [styles, theme, handlePress, handleDelete, intl]);
 
     if (loading) {
         return (
@@ -456,23 +403,11 @@ const MySamplesScreen = () => {
                 keyExtractor={(item: CrmSample) => item.id}
                 contentContainerStyle={filtered.length === 0 ? styles.emptyContainer : styles.listContent}
                 ListEmptyComponent={
-                    samples.length === 0 ? (
-                        <Text style={styles.emptyText}>
-                            {intl.formatMessage({id: 'my_samples.empty', defaultMessage: '暂无打样，点击右上角 + 新建'})}
-                        </Text>
-                    ) : (
-                        <Text style={styles.emptyText}>
-                            {intl.formatMessage({id: 'my_samples.no_match', defaultMessage: '没有匹配的打样单'})}
-                        </Text>
-                    )
+                    <Text style={styles.emptyText}>
+                        {intl.formatMessage({id: 'my_samples.empty', defaultMessage: '暂无数据'})}
+                    </Text>
                 }
                 showsVerticalScrollIndicator={false}
-                refreshControl={
-                    <RefreshControl
-                        refreshing={refreshing}
-                        onRefresh={handleRefresh}
-                    />
-                }
                 testID='my_samples.list'
             />
         </SafeAreaView>

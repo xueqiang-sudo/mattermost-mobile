@@ -19,7 +19,6 @@ import {useTheme} from '@context/theme';
 import {popTopScreen} from '@screens/navigation';
 import {getChatListBackdropColor} from '@utils/theme';
 
-import MyCrmContactDetailScreen from './my_crm_detail_screen';
 import MyCrmContactFormScreen from './my_crm_form_screen';
 import MyCrmListScreen from './my_crm_list_screen';
 import MyLedgerFormScreen from './my_ledger_form_screen';
@@ -99,7 +98,6 @@ export default function MyCollabWrapper({initialRoute, initialParams}: Props) {
                     initialParams={initialRoute === Screens.MY_CRM_CONTACTS ? initialParams : undefined}
                     options={withRootBack('客户管理')}
                 />
-                <Stack.Screen name={Screens.MY_CRM_CONTACT_DETAIL} component={MyCrmContactDetailScreen} options={{title: '详情'}}/>
                 <Stack.Screen name={Screens.MY_CRM_CONTACT_FORM} component={MyCrmContactFormScreen} options={{title: '添加'}}/>
                 <Stack.Screen name={Screens.MY_CRM_PRODUCTS} component={MyProductsScreen} options={withRootBack('产品管理')}/>
                 <Stack.Screen name={Screens.MY_CRM_PRODUCT_FORM} component={MyProductFormScreen} options={{title: '添加产品'}}/>

@@ -130,7 +130,6 @@ export const APPS_LEGACY_STOCK = 'AppsLegacyStock';
 /** 个人客户/供应商管理（my-crm 插件，非 ERP 用户；type 参数区分客户/供应商） */
 export const MY_CRM_CONTACTS = 'MyCrmContacts';
 export const MY_COLLAB_STACK = 'MyCollabStack';
-export const MY_CRM_CONTACT_DETAIL = 'MyCrmContactDetail';
 export const MY_CRM_CONTACT_FORM = 'MyCrmContactForm';
 export const MY_CRM_ORDERS = 'MyCrmOrders';
 export const MY_CRM_ORDER_FORM = 'MyCrmOrderForm';
@@ -371,7 +370,6 @@ export default {
     APPS_LEGACY_STOCK,
     MY_CRM_CONTACTS,
     MY_COLLAB_STACK,
-    MY_CRM_CONTACT_DETAIL,
     MY_CRM_CONTACT_FORM,
     MY_CRM_ORDERS,
     MY_CRM_ORDER_FORM,
