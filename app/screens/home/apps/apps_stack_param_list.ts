@@ -27,17 +27,7 @@ export type AppsStackParamList = {
     };
     [Screens.APPS_NOTEBOOK]: undefined;
     [Screens.APPS_SMART_NOTEBOOK]: undefined;
-    [Screens.SMART_NOTE_DETAIL]: {
-        postId: string;
-        channelId: string;
-        postTitle: string;
-    };
-    [Screens.QUICK_NOTE_DETAIL]: {
-        postId: string;
-        channelId: string;
-        title?: string;
-        content?: string;
-    };
+    [Screens.SMART_NOTEBOOK_GRAPH]: undefined;
     [Screens.APPS_CONVERSATIONS]: undefined;
     [Screens.APPS_PROMOTION]: undefined;
     [Screens.APPS_ROLE_MANAGEMENT]: undefined;

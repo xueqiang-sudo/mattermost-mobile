@@ -112,9 +112,7 @@ export const APPS_CLOUD_DRIVE = 'AppsCloudDrive';
 export const APPS_KNOWLEDGE_BASE = 'AppsKnowledgeBase';
 export const APPS_NOTEBOOK = 'AppsNotebook';
 export const APPS_SMART_NOTEBOOK = 'AppsSmartNotebook';
-export const SMART_NOTE_DETAIL = 'SmartNoteDetail';
-export const QUICK_NOTE_DETAIL = 'QuickNoteDetail';
-export const ENTITY_DETAIL = 'EntityDetail';
+export const SMART_NOTEBOOK_GRAPH = 'SmartNotebookGraph';
 export const APPS_CONVERSATIONS = 'AppsConversations';
 export const APPS_REPO = 'AppsRepo';
 export const APPS_STATS = 'AppsStats';
@@ -355,9 +353,7 @@ export default {
     APPS_SMART_NOTEBOOK,
     NOTE_DETAIL,
     NOTE_ADD,
-    SMART_NOTE_DETAIL,
-    QUICK_NOTE_DETAIL,
-    ENTITY_DETAIL,
+    SMART_NOTEBOOK_GRAPH,
     APPS_CONVERSATIONS,
     APPS_REPO,
     APPS_STATS,

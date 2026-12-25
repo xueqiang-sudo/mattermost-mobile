@@ -34,9 +34,12 @@ import {
 type Props = {
     channelId?: string;
     queryResults?: {query: string; entities: GraphEntity[]};
+
+    /** 日期列表搜索的语义命中实体：进入本屏后直接聚焦它的知识图谱 */
+    focusEntity?: GraphEntity;
 };
 
-const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQueryResults}: Props) => {
+const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQueryResults, focusEntity}: Props) => {
     const intl = useIntl();
     const theme = useTheme();
     const serverUrl = useServerUrl();
@@ -134,9 +137,22 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
         }
     }, [userId]);
 
-    // ---- Navigate to topic detail ----
+    // ---- 搜索语义命中实体直达图谱（对齐 webapp：点实体开图谱 overlay） ----
+    useEffect(() => {
+        if (focusEntity && userId) {
+            goToScreen(Screens.SMART_NOTEBOOK_GRAPH, focusEntity.name, {
+                entityUuid: focusEntity.uuid,
+                entityName: focusEntity.name,
+                entitySummary: focusEntity.summary || '',
+                userId,
+            });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [userId]);
+
+    // ---- 点主题 → 知识图谱（对齐 webapp：图谱显示取代关联列表） ----
     const openTopicDetail = useCallback((topic: GraphEntity) => {
-        goToScreen(Screens.ENTITY_DETAIL, topic.name, {
+        goToScreen(Screens.SMART_NOTEBOOK_GRAPH, topic.name, {
             entityUuid: topic.uuid,
             entityName: topic.name,
             entitySummary: topic.summary || '',

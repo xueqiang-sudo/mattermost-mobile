@@ -2,8 +2,9 @@
 // See LICENSE.txt for license information.
 
 // Smart Notebook API layer for mobile
-// 对齐 webapp：使用标准频道帖子存储笔记，标准 Posts API 做 CRUD
-// 知识图谱查询使用 fact-extractor 插件 API
+// 对齐 webapp（2026-12-25 重构）：频道消息即笔记——CRUD 走标准 Posts API（composer 发帖），
+// 日期列表/当日帖子/搜索走 server /api/v4/notebook/* 端点，知识图谱查询走 fact-extractor 插件。
+// 旧 note_id 注入/笔记专用 CRUD/随手记 API 已随 webapp 下线。
 
 import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
@@ -24,7 +25,25 @@ export type Post = {
     delete_at: number;
     file_ids?: string[];
     props?: Record<string, any>;
+    type?: string;
+
+    /** server /notebook/* 端点附带 file metadata（附件渲染用） */
+    metadata?: {files?: Array<Record<string, any>>};
 };
+
+/** 按天聚合摘要（server /api/v4/notebook/dates，用户本地时区分桶，倒序） */
+export type NotebookDaySummary = {
+    date: string; // YYYY-MM-DD
+    count: number;
+    preview: string;
+    has_files: boolean;
+    last_at: number; // 当天最后一条 create_at（ms）
+};
+
+/** 欢迎帖/系统帖过滤（对齐 webapp post_list 过滤口径） */
+export function isSystemPost(post: Post): boolean {
+    return Boolean(post.props?.welcome_post) || Boolean(post.type?.startsWith('system_'));
+}
 
 export type Channel = {
     id: string;
@@ -180,165 +199,65 @@ export async function getOrCreateSmartNotebookChannel(
     return channel;
 }
 
-// ── Posts API (CRUD) ──
+// ── Notebook 日期/当日/搜索 API（server /api/v4/notebook/*，对齐 webapp） ──
 
 /**
- * 获取频道帖子列表（= 笔记列表）
+ * 按天聚合 sn_ 频道笔记（只有笔记的日期，倒序；今天无笔记不返回，客户端常驻置顶）
  */
-export async function getChannelPosts(
+export async function fetchNotebookDates(
     serverUrl: string,
     channelId: string,
-    limit = 100,
+): Promise<NotebookDaySummary[]> {
+    try {
+        const tz = new Date().getTimezoneOffset();
+        const data = await doFetch(serverUrl, `${API_BASE}/notebook/dates?channel_id=${encodeURIComponent(channelId)}&tz=${tz}`, {
+            method: 'get',
+        });
+        return Array.isArray(data) ? data : [];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * 当日帖子区间查询（[from, to) 毫秒时间戳，调用方按本地日界计算；
+ * 返回时间正序，含 file metadata；过滤欢迎帖/系统帖）
+ */
+export async function fetchNotebookPosts(
+    serverUrl: string,
+    channelId: string,
+    from: number,
+    to: number,
 ): Promise<Post[]> {
     try {
-        const result = await doFetch(serverUrl, `${API_BASE}/channels/${channelId}/posts?per_page=${limit}`, {
+        const data = await doFetch(serverUrl, `${API_BASE}/notebook/posts?channel_id=${encodeURIComponent(channelId)}&from=${from}&to=${to}`, {
             method: 'get',
         });
-        if (result?.posts) {
-            // API 返回 {posts: {[id]: Post}, order: [id]}，转为数组并按时间降序
-            const posts: Post[] = Object.values(result.posts);
-            return posts.sort((a: Post, b: Post) => b.create_at - a.create_at);
-        }
-        return [];
+        const posts = ((data?.order || []) as string[]).map((id) => data.posts?.[id]).filter(Boolean) as Post[];
+        return posts.filter((p) => !p.delete_at && !isSystemPost(p));
     } catch {
         return [];
     }
 }
 
 /**
- * 获取单个帖子（= 笔记详情）
+ * 笔记原文子串搜索（时间倒序，含 file metadata；过滤欢迎帖/系统帖）
  */
-export async function getPost(
+export async function searchNotebookPosts(
     serverUrl: string,
-    postId: string,
-): Promise<Post | null> {
+    channelId: string,
+    term: string,
+    limit = 50,
+): Promise<Post[]> {
     try {
-        const post = await doFetch(serverUrl, `${API_BASE}/posts/${postId}`, {
+        const q = encodeURIComponent(term);
+        const data = await doFetch(serverUrl, `${API_BASE}/notebook/search?channel_id=${encodeURIComponent(channelId)}&q=${q}&limit=${limit}`, {
             method: 'get',
         });
-        return post?.id ? post : null;
+        const posts = ((data?.order || []) as string[]).map((id) => data.posts?.[id]).filter(Boolean) as Post[];
+        return posts.filter((p) => !p.delete_at && !isSystemPost(p));
     } catch {
-        return null;
-    }
-}
-
-/**
- * 创建帖子（= 新建笔记）
- */
-export async function createPost(
-    serverUrl: string,
-    channelId: string,
-    message: string,
-    fileIds?: string[],
-): Promise<Post | null> {
-    try {
-        const body: any = {
-            channel_id: channelId,
-            message,
-        };
-        if (fileIds && fileIds.length > 0) {
-            body.file_ids = fileIds;
-        }
-        const post = await doFetch(serverUrl, `${API_BASE}/posts`, {
-            method: 'post',
-            body,
-        });
-        return post?.id ? post : null;
-    } catch (err) {
-        // silently handle error
-        return null;
-    }
-}
-
-/**
- * 编辑帖子（= 编辑笔记）
- */
-export async function editPost(
-    serverUrl: string,
-    postId: string,
-    message: string,
-): Promise<Post | null> {
-    try {
-        const post = await doFetch(serverUrl, `${API_BASE}/posts/${postId}/patch`, {
-            method: 'put',
-            body: {message},
-        });
-        return post?.id ? post : null;
-    } catch (err) {
-        // silently handle error
-        return null;
-    }
-}
-
-/**
- * 删除帖子（= 删除笔记）
- */
-export async function deletePost(
-    serverUrl: string,
-    postId: string,
-): Promise<boolean> {
-    try {
-        await doFetch(serverUrl, `${API_BASE}/posts/${postId}`, {
-            method: 'delete',
-        });
-        return true;
-    } catch {
-        return false;
-    }
-}
-
-// ── Quick Note API ──
-
-/**
- * 创建随手记（帖子 + props.quick_note 标记）
- */
-export async function createQuickNote(
-    serverUrl: string,
-    channelId: string,
-    title: string,
-    content: string,
-): Promise<Post | null> {
-    try {
-        const post = await doFetch(serverUrl, `${API_BASE}/posts`, {
-            method: 'post',
-            body: {
-                channel_id: channelId,
-                message: title,
-                props: {
-                    quick_note: {title, content},
-                },
-            },
-        });
-        return post?.id ? post : null;
-    } catch (err) {
-        // silently handle error
-        return null;
-    }
-}
-
-/**
- * 编辑随手记
- */
-export async function editQuickNote(
-    serverUrl: string,
-    postId: string,
-    title: string,
-    content: string,
-): Promise<Post | null> {
-    try {
-        const post = await doFetch(serverUrl, `${API_BASE}/posts/${postId}/patch`, {
-            method: 'put',
-            body: {
-                message: title,
-                props: {
-                    quick_note: {title, content},
-                },
-            },
-        });
-        return post?.id ? post : null;
-    } catch (err) {
-        // silently handle error
-        return null;
+        return [];
     }
 }
 
@@ -383,86 +302,4 @@ export async function getGraphRelations(
 ): Promise<{success: boolean; relations: GraphRelation[]; total: number}> {
     const params = new URLSearchParams({user_id: userId, limit: String(limit)});
     return pluginFetch(serverUrl, `/api/smart-notebook/graph-relations?${params}`, {method: 'get'});
-}
-
-// ── Notebook Select API (plugin) ──
-
-/**
- * 通知服务器当前选中的笔记ID，服务器会为后续创建的帖子自动添加 notebook_note_id
- * 对齐 webapp：POST /plugins/com.mattermost.fact-extractor/api/notebook/select
- */
-export async function selectNote(
-    serverUrl: string,
-    noteId: string,
-    userId: string,
-): Promise<boolean> {
-    try {
-        await pluginFetch(serverUrl, '/api/notebook/select', {
-            method: 'post',
-            body: {noteId, userId},
-        });
-        return true;
-    } catch {
-        return false;
-    }
-}
-
-// ── Voice Transcription (Direct API) ──
-
-export async function transcribeAudio(
-    serverUrl: string,
-    file: {uri: string; name: string; type: string},
-): Promise<{success: boolean; text?: string; error?: string; statusCode?: number}> {
-    const client = NetworkManager.getClient(serverUrl);
-
-    // 确保文件名有正确的扩展名
-    let fileName = file.name;
-    const extension = fileName.split('.').pop()?.toLowerCase();
-    if (!extension || !['mp3', 'wav', 'amr', 'aac', 'm4a', 'ogg'].includes(extension)) {
-        const mimeToExt: Record<string, string> = {
-            'audio/mpeg': 'mp3',
-            'audio/wav': 'wav',
-            'audio/x-wav': 'wav',
-            'audio/amr': 'amr',
-            'audio/aac': 'aac',
-            'audio/mp4': 'm4a',
-            'audio/x-m4a': 'm4a',
-            'audio/ogg': 'ogg',
-        };
-        const correctExt = mimeToExt[file.type] || 'aac';
-        if (!extension) {
-            fileName = `${fileName}.${correctExt}`;
-        } else {
-            fileName = `${fileName.substring(0, fileName.lastIndexOf('.'))}.${correctExt}`;
-        }
-    }
-
-    const VOICE_PLUGIN_BASE = '/plugins/com.superera.voice-recognition';
-    const endpoint = VOICE_PLUGIN_BASE + '/api/v1/transcribe';
-
-    const formData = new FormData();
-    formData.append('audio', {
-        uri: file.uri,
-        name: fileName,
-        type: file.type,
-    } as any);
-
-    try {
-        const resp = await client.doFetch(endpoint, {
-            method: 'post',
-            body: formData,
-        });
-        const data = resp?.data || resp;
-        return {success: true, ...data};
-    } catch (e: any) {
-        const errorMessage = e?.message || String(e);
-        const serverMessage = e?.server_error?.message || e?.details?.error || '';
-        const statusCode = e?.status_code || e?.statusCode;
-
-        return {
-            success: false,
-            error: serverMessage || errorMessage || '语音转文字服务暂不可用',
-            statusCode,
-        };
-    }
 }

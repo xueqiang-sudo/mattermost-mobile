@@ -1,4 +1,5 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
+// See LICENSE.txt for license information.
 
 import React, {useCallback, useEffect, useState} from 'react';
 import {DeviceEventEmitter, type LayoutChangeEvent, Platform, StyleSheet, View} from 'react-native';
@@ -9,15 +10,14 @@ import {type Edge, SafeAreaView} from 'react-native-safe-area-context';
 import {storeLastViewedChannelIdAndServer, removeLastViewedChannelIdAndServer} from '@actions/app/global';
 import {fetchProfilesInGroupChannels} from '@actions/remote/user';
 import FloatingCallContainer from '@calls/components/floating_call_container';
-
 import FreezeScreen from '@components/freeze_screen';
 import PlusMenuOverlay from '@components/plus_menu_overlay';
 import PostDraft from '@components/post_draft';
 import ScheduledPostIndicator from '@components/scheduled_post_indicator';
 import {Screens, General} from '@constants';
-import {useServerUrl} from '@context/server';
 import {ExtraKeyboardProvider} from '@context/extra_keyboard';
 import {PlusMenuProvider} from '@context/plus_menu';
+import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
 import {useChannelSwitch} from '@hooks/channel_switch';
@@ -27,6 +27,8 @@ import SecurityManager from '@managers/security_manager';
 import {popTopScreen} from '@screens/navigation';
 import EphemeralStore from '@store/ephemeral_store';
 import {getChatListBackdropColor} from '@utils/theme';
+
+import NotebookDayView from '../home/apps/smart_notebook/notebook_day_view';
 
 import ChannelPostList from './channel_post_list';
 import ChannelHeader from './header';
@@ -93,11 +95,15 @@ const Channel = ({
     const [announcementBarHeight, setAnnouncementBarHeight] = useState(0);
     const [containerHeight, setContainerHeight] = useState(0);
 
+    // 智能笔记本 sn_ 频道：渲染当日视图（对齐 webapp 2026-12-25 重构——
+    // 只显示该日笔记卡片，底部 PostDraft 仍是唯一录入入口，普通消息流不再渲染）
     const isSmartNotebook = channelName?.startsWith('sn_');
 
     // Smart notebook: listen for /ask query results via WebSocket
     useEffect(() => {
-        if (!isSmartNotebook) return;
+        if (!isSmartNotebook) {
+            return;
+        }
         const handler = (data: {query: string; entities: Array<{uuid: string; name: string; summary: string}>}) => {
             const title = `查询结果: ${data.query}`;
             goToScreen(Screens.APPS_SMART_NOTEBOOK, title, {
@@ -120,15 +126,16 @@ const Channel = ({
     // 左滑返回手势：从左边缘开始的右滑触发返回
     // iOS 已有 RNN popGesture，这里主要为 Android 添加相同功能
     const startX = useSharedValue(0);
-    const swipeBackGesture = Platform.OS === 'android' ? Gesture.Pan()
-        .activeOffsetX(10)
-        .failOffsetY([-20, 20])
-        .onStart((event) => {
+    const swipeBackGesture = Platform.OS === 'android' ? Gesture.Pan().
+        activeOffsetX(10).
+        failOffsetY([-20, 20]).
+        onStart((event) => {
             'worklet';
             startX.value = event.x;
-        })
-        .onEnd((event) => {
+        }).
+        onEnd((event) => {
             'worklet';
+
             // 只允许从屏幕左边缘 30px 内开始滑动，且右滑速度足够快
             if (startX.value <= 30 && event.velocityX > 500) {
                 runOnJS(handleBack)();
@@ -184,24 +191,28 @@ const Channel = ({
             onLayout={onLayout}
             nativeID={componentId ? SecurityManager.getShieldScreenId(componentId) : undefined}
         >
-                    <ChannelHeader
-                    channelId={channelId}
-                    componentId={componentId}
-                    callsEnabledInChannel={isCallsEnabledInChannel}
-                    groupCallsAllowed={groupCallsAllowed}
-                    isTabletView={isTabletView}
-                    shouldRenderBookmarks={shouldRender}
-                    shouldRenderChannelBanner={includeChannelBanner}
-                    onAnnouncementBarHeightChange={setAnnouncementBarHeight}
-                />
-                {shouldRender &&
+            <ChannelHeader
+                channelId={channelId}
+                componentId={componentId}
+                callsEnabledInChannel={isCallsEnabledInChannel}
+                groupCallsAllowed={groupCallsAllowed}
+                isTabletView={isTabletView}
+                shouldRenderBookmarks={shouldRender}
+                shouldRenderChannelBanner={includeChannelBanner}
+                onAnnouncementBarHeightChange={setAnnouncementBarHeight}
+            />
+            {shouldRender &&
                 <ExtraKeyboardProvider>
                     <View style={[styles.messageArea, {marginTop, backgroundColor: getChatListBackdropColor(theme)}]}>
                         <View style={{flex: 1}}>
-                            <ChannelPostList
-                                channelId={channelId}
-                                nativeID={channelId}
-                            />
+                            {isSmartNotebook ? (
+                                <NotebookDayView channelId={channelId}/>
+                            ) : (
+                                <ChannelPostList
+                                    channelId={channelId}
+                                    nativeID={channelId}
+                                />
+                            )}
                         </View>
                     </View>
                     <>
@@ -218,19 +229,19 @@ const Channel = ({
                         location={Screens.CHANNEL}
                     />
                 </ExtraKeyboardProvider>
-                }
-                {showFloatingCallContainer && shouldRender &&
-                    <FloatingCallContainer
-                        channelId={channelId}
-                        showJoinCallBanner={showJoinCallBanner}
-                        showIncomingCalls={showIncomingCalls}
-                        isInACall={isInACall}
-                        includeBookmarkBar={includeBookmarkBar}
-                        includeChannelBanner={includeChannelBanner}
-                    />
-                }
-                <PlusMenuOverlay/>
-            </SafeAreaView>
+            }
+            {showFloatingCallContainer && shouldRender &&
+            <FloatingCallContainer
+                channelId={channelId}
+                showJoinCallBanner={showJoinCallBanner}
+                showIncomingCalls={showIncomingCalls}
+                isInACall={isInACall}
+                includeBookmarkBar={includeBookmarkBar}
+                includeChannelBanner={includeChannelBanner}
+            />
+            }
+            <PlusMenuOverlay/>
+        </SafeAreaView>
     );
 
     return (

@@ -2,8 +2,8 @@
 // See LICENSE.txt for license information.
 
 // 智能笔记 RNN 推送页（无底部导航栏）
-// 首页「智能笔记」卡片进入；复用 Apps Tab 的 SmartNotebookChatScreen，
-// 返回键改为弹出 RNN 页（popOnBack），抽屉/主题列表等交互不变。
+// 首页「智能笔记」卡片进入；复用日期列表页（对齐 webapp 2026-12-25 重构），
+// 跳频道当日视图前先 popTopScreen 弹出本页（popOnBack）。
 
 import {NavigationContainer, DefaultTheme} from '@react-navigation/native';
 import {createStackNavigator} from '@react-navigation/stack';
@@ -12,7 +12,7 @@ import React from 'react';
 import {useTheme} from '@context/theme';
 import {getChatListBackdropColor} from '@utils/theme';
 
-import SmartNotebookChatScreen from './smart_notebook_chat_screen';
+import NotebookListScreen from './notebook_list_screen';
 
 const Stack = createStackNavigator();
 
@@ -36,10 +36,10 @@ export default function SmartNotebookWrapper() {
                 }}
             >
                 <Stack.Screen
-                    name='SmartNotebookChat'
+                    name='NotebookList'
                     options={{title: '智能笔记'}}
                 >
-                    {() => <SmartNotebookChatScreen popOnBack={true}/>}
+                    {() => <NotebookListScreen popOnBack={true}/>}
                 </Stack.Screen>
             </Stack.Navigator>
         </NavigationContainer>
