@@ -3,7 +3,7 @@
 
 // 订单 新增/编辑表单（对齐 webapp collab_orders_tab）：客户下拉 + 品名自由文本 +
 // 数量/单价/单位 + 状态四选项（新建/编辑都可改）+ 下单日期（必填）/出货日期（可选）+ 备注
-import DateTimePicker, {type DateTimePickerEvent} from '@react-native-community/datetime-picker';
+import DateTimePicker, {type DateTimePickerEvent} from '@react-native-community/datetimepicker';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import React, {useCallback, useLayoutEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
