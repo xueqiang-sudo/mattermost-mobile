@@ -95,14 +95,6 @@ type CommonCard = {
 
 const BOT_CHAT_TOPBAR_HIDDEN = {topBar: {visible: false}};
 
-// 日程安排：直达日程列表页（列表页右上角机器人进 AI 助手聊天，带日程技能）。
-// 首页卡片与滚动区「更多 >」共用同一推屏定义。
-const SCHEDULES_RNN = {
-    name: Screens.WORKSPACE_SCHEDULES,
-    title: '日程安排',
-    options: BOT_CHAT_TOPBAR_HIDDEN,
-};
-
 // 常驻卡片（AI助手/智能笔记/日程安排；AI助手 RNN 推送 huaxian_bot 聊天页）
 const COMMON_CARDS: CommonCard[] = [
     {
@@ -113,17 +105,17 @@ const COMMON_CARDS: CommonCard[] = [
         rnn: {name: Screens.WORKSPACE_BOT_CHAT, title: 'AI助手', passProps: {botUsername: 'huaxian_bot', title: 'AI助手', direct: true}, options: BOT_CHAT_TOPBAR_HIDDEN},
     },
 
-    // 智能笔记：RNN 推送笔记聊天页（隐藏 RNN topBar，用页面自带 header：
-    // 返回键 + 三横线笔记抽屉 + 右上角主题列表）
-    {key: 'notebook', icon: 'notebook-outline', labelId: 'home.grid.notebook', defaultLabel: '智能笔记', rnn: {name: Screens.WORKSPACE_NOTEBOOK, title: '智能笔记', options: BOT_CHAT_TOPBAR_HIDDEN}},
+    // 智能笔记：WorkspaceStack 内导航（底部导航条保留 + 栈返回箭头；
+    // 进频道当日视图时才由 switchToChannelById 推 CHANNEL 全屏覆盖）
+    {key: 'notebook', icon: 'notebook-outline', labelId: 'home.grid.notebook', defaultLabel: '智能笔记', stack: {name: Screens.APPS_NOTEBOOK}},
 
-    // 日程安排：直达日程列表页（列表页右上角机器人进 AI 助手）
+    // 日程安排：直达日程列表页（WorkspaceStack 内导航，底部导航条保留）
     {
         key: 'schedules',
         icon: 'calendar-outline',
         labelId: 'home.grid.schedules',
         defaultLabel: '日程安排',
-        rnn: SCHEDULES_RNN,
+        stack: {name: Screens.WORKSPACE_SCHEDULES},
     },
 ];
 
@@ -133,7 +125,7 @@ const WORK_BRIEF_CARD: CommonCard = {
     icon: 'chart-bar',
     labelId: 'home.grid.work_brief',
     defaultLabel: '工作简报',
-    rnn: {name: Screens.WORK_BRIEF, title: '工作简报', options: BOT_CHAT_TOPBAR_HIDDEN},
+    stack: {name: Screens.WORK_BRIEF},
 };
 
 // 非 ERP 团队占位卡片（功能后续接入；文档管理已实现，见 MY_DOCS_CARD）
@@ -964,10 +956,10 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         </View>
     );
 
-    // 滚动区「日程安排」更多/条目点击 → 与首页日程卡片一致，直达日程列表页
+    // 滚动区「日程安排」更多/条目点击 → 与首页日程卡片一致，直达日程列表页（栈内导航）
     const openScheduleChat = useCallback(() => {
-        goToScreen(SCHEDULES_RNN.name, SCHEDULES_RNN.title, SCHEDULES_RNN.passProps || {}, SCHEDULES_RNN.options as Options);
-    }, []);
+        navigation.navigate(Screens.WORKSPACE_SCHEDULES);
+    }, [navigation]);
 
     // ---- 渲染：常驻卡片（AI助手/智能笔记/日程安排 + 供应商(ERP客户) + 非 ERP 占位） ----
     const handleCommonCardPress = useCallback((card: CommonCard) => {

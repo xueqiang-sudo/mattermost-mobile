@@ -17,6 +17,8 @@ import ErpModulesScreen from './erp_modules_screen';
 import ManufacturingPlanScreen from './manufacturing_plan_screen';
 import SSRsForWorkOrderScreen from './ssr_for_wo_screen';
 import SchedulesScreen from './schedules_screen';
+import WorkBriefScreen from './work_brief_screen';
+import NotebookListScreen from '../apps/smart_notebook/notebook_list_screen';
 import TodosScreen from './todos_screen';
 import WorkspaceScreen from './workspace_screen';
 import {
@@ -118,7 +120,11 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen name={Screens.WORKSPACE_ERP_MODULES} component={ErpModulesScreen} options={{title: 'ERP'}}/>
             <Stack.Screen name={Screens.WORKSPACE_TODOS} component={TodosScreen} options={{title: 'Todos'}}/>
             <Stack.Screen name={Screens.WORKSPACE_NEWS} component={CompanyNewsScreen} options={{title: 'News'}}/>
-            <Stack.Screen name={Screens.WORKSPACE_SCHEDULES} component={SchedulesScreen} options={{title: 'Schedules'}}/>
+            <Stack.Screen name={Screens.WORKSPACE_SCHEDULES} component={SchedulesScreen} options={{title: '日程安排'}}/>
+            <Stack.Screen name={Screens.WORK_BRIEF} component={WorkBriefScreen} options={{title: '工作简报'}}/>
+
+            {/* ── 智能笔记日期列表（首页卡片/应用Tab共用；点日期→sn_频道当日视图） ── */}
+            <Stack.Screen name={Screens.APPS_NOTEBOOK} component={NotebookListScreen} options={{title: '智能笔记'}}/>
 
             {/* ── 个人客户/供应商管理（my-crm 插件，非 ERP 用户） ── */}
             <Stack.Screen
