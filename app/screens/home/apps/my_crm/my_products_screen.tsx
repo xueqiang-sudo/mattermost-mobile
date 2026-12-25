@@ -2,8 +2,10 @@
 // See LICENSE.txt for license information.
 
 // 个人产品列表（动态字段；AI 助手对话自动入库 + 手动维护）
+// 2026-12-25 品名可重复（对齐 webapp）：全部/按品名分组两视图 + 统计条 +
+// 编号徽章（编号是唯一定位句柄，AI 聊天里改/删用编号）
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
-import React, {useCallback, useLayoutEffect, useState} from 'react';
+import React, {useCallback, useLayoutEffect, useMemo, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -30,6 +32,13 @@ const formatPrice = (price: number) => {
     return price.toLocaleString('zh-CN', {maximumFractionDigits: 2});
 };
 
+/** 列表条目：分组模式下混排 组头 + 产品卡 */
+type ListEntry =
+    | {type: 'header'; key: string; name: string; count: number; qty: number; collapsed: boolean}
+    | {type: 'item'; key: string; product: CrmProduct};
+
+type ViewMode = 'all' | 'group';
+
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     container: {
         flex: 1,
@@ -43,7 +52,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     searchInput: {
         marginHorizontal: 16,
         marginTop: 16,
-        marginBottom: 12,
+        marginBottom: 8,
         borderWidth: 1,
         borderColor: changeOpacity(theme.centerChannelColor, 0.16),
         borderRadius: 8,
@@ -51,6 +60,40 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         paddingVertical: 8,
         color: theme.centerChannelColor,
         ...typography('Body', 100, 'Regular'),
+    },
+    toolbarRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginHorizontal: 16,
+        marginBottom: 8,
+    },
+    viewToggle: {
+        flexDirection: 'row',
+        borderWidth: 1,
+        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
+        borderRadius: 8,
+        overflow: 'hidden',
+    },
+    viewBtn: {
+        paddingHorizontal: 12,
+        paddingVertical: 5,
+        backgroundColor: 'transparent',
+    },
+    viewBtnActive: {
+        backgroundColor: changeOpacity(theme.buttonBg, 0.14),
+    },
+    viewBtnText: {
+        ...typography('Body', 75, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.64),
+    },
+    viewBtnTextActive: {
+        ...typography('Body', 75, 'SemiBold'),
+        color: theme.buttonBg,
+    },
+    statsText: {
+        ...typography('Body', 75, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.56),
+        marginLeft: 'auto',
     },
     listContent: {
         paddingHorizontal: 16,
@@ -68,6 +111,18 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         flexDirection: 'row',
         alignItems: 'center',
         marginBottom: 4,
+    },
+    codeChip: {
+        borderRadius: 4,
+        borderWidth: 1,
+        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+        marginRight: 8,
+    },
+    codeText: {
+        ...typography('Body', 50, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.56),
     },
     cardTitle: {
         ...typography('Body', 200, 'SemiBold'),
@@ -109,6 +164,27 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     deleteBtn: {
         padding: 4,
     },
+    groupHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
+        borderRadius: 8,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: changeOpacity(theme.centerChannelColor, 0.08),
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        marginBottom: 10,
+    },
+    groupTitle: {
+        ...typography('Body', 200, 'SemiBold'),
+        color: theme.centerChannelColor,
+        flex: 1,
+    },
+    groupCount: {
+        ...typography('Body', 75, 'Regular'),
+        color: changeOpacity(theme.centerChannelColor, 0.56),
+        marginLeft: 8,
+    },
     emptyContainer: {
         flex: 1,
         alignItems: 'center',
@@ -133,6 +209,8 @@ const MyProductsScreen = () => {
     const [products, setProducts] = useState<CrmProduct[]>([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
+    const [viewMode, setViewMode] = useState<ViewMode>('all');
+    const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
     useLayoutEffect(() => {
         navigation.setOptions({title: intl.formatMessage({id: 'my_crm.products', defaultMessage: '产品管理'})});
@@ -211,6 +289,44 @@ const MyProductsScreen = () => {
         products.filter((p) => `${p.name}`.toLowerCase().includes(keyword)) :
         products;
 
+    // 统计 + 按品名分组（品名可重复：同名多条各带编号）
+    const stats = useMemo(() => ({
+        count: filtered.length,
+        qty: filtered.reduce((sum, p) => sum + (p.qty || 0), 0),
+    }), [filtered]);
+
+    /** 分组模式 FlatList 数据：组头 + 展开的组内产品卡（混排条目） */
+    const groupEntries = useMemo(() => {
+        const map = new Map<string, CrmProduct[]>();
+        for (const p of filtered) {
+            const arr = map.get(p.name) || [];
+            arr.push(p);
+            map.set(p.name, arr);
+        }
+        const entries: ListEntry[] = [];
+        for (const [name, items] of map) {
+            const collapsed = Boolean(collapsedGroups[name]);
+            entries.push({
+                type: 'header',
+                key: `g:${name}`,
+                name,
+                count: items.length,
+                qty: items.reduce((sum, p) => sum + (p.qty || 0), 0),
+                collapsed,
+            });
+            if (!collapsed) {
+                for (const p of items) {
+                    entries.push({type: 'item', key: p.id, product: p});
+                }
+            }
+        }
+        return entries;
+    }, [filtered, collapsedGroups]);
+
+    const toggleGroup = useCallback((name: string) => {
+        setCollapsedGroups((prev) => ({...prev, [name]: !prev[name]}));
+    }, []);
+
     const handlePress = useCallback((product: CrmProduct) => {
         navigation.navigate(Screens.MY_CRM_PRODUCT_FORM, {mode: 'edit', product});
     }, [navigation]);
@@ -242,7 +358,7 @@ const MyProductsScreen = () => {
         );
     }, [intl, performDelete]);
 
-    const renderItem = useCallback(({item}: {item: CrmProduct}) => (
+    const renderProductCard = useCallback((item: CrmProduct) => (
         <TouchableOpacity
             style={styles.card}
             onPress={() => handlePress(item)}
@@ -250,6 +366,9 @@ const MyProductsScreen = () => {
             testID={`my_products.product.${item.id}`}
         >
             <View style={styles.cardHeader}>
+                <View style={styles.codeChip}>
+                    <Text style={styles.codeText}>{item.id}</Text>
+                </View>
                 <Text
                     style={styles.cardTitle}
                     numberOfLines={2}
@@ -288,6 +407,38 @@ const MyProductsScreen = () => {
         </TouchableOpacity>
     ), [styles, handlePress, handleDelete, intl, theme]);
 
+    const renderItem = useCallback(({item}: {item: ListEntry}) => {
+        if (item.type === 'header') {
+            return (
+                <TouchableOpacity
+                    style={styles.groupHeader}
+                    onPress={() => toggleGroup(item.name)}
+                    activeOpacity={0.7}
+                    testID={`my_products.group.${item.name}`}
+                >
+                    <CompassIcon
+                        name={item.collapsed ? 'chevron-right' : 'chevron-down'}
+                        size={18}
+                        color={changeOpacity(theme.centerChannelColor, 0.56)}
+                    />
+                    <Text
+                        style={styles.groupTitle}
+                        numberOfLines={1}
+                    >
+                        {item.name}
+                    </Text>
+                    <Text style={styles.groupCount}>
+                        {intl.formatMessage(
+                            {id: 'my_products.group_count', defaultMessage: '{count} 条 · 合计 {qty}'},
+                            {count: item.count, qty: item.qty},
+                        )}
+                    </Text>
+                </TouchableOpacity>
+            );
+        }
+        return renderProductCard(item.product);
+    }, [styles, toggleGroup, renderProductCard, intl, theme]);
+
     if (loading) {
         return (
             <SafeAreaView
@@ -318,11 +469,40 @@ const MyProductsScreen = () => {
                 testID='my_products.search'
             />
 
+            <View style={styles.toolbarRow}>
+                <View style={styles.viewToggle}>
+                    <TouchableOpacity
+                        style={[styles.viewBtn, viewMode === 'all' && styles.viewBtnActive]}
+                        onPress={() => setViewMode('all')}
+                        testID='my_products.view_all'
+                    >
+                        <Text style={[styles.viewBtnText, viewMode === 'all' && styles.viewBtnTextActive]}>
+                            {intl.formatMessage({id: 'my_products.filter_all', defaultMessage: '全部'})}
+                        </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={[styles.viewBtn, viewMode === 'group' && styles.viewBtnActive]}
+                        onPress={() => setViewMode('group')}
+                        testID='my_products.view_group'
+                    >
+                        <Text style={[styles.viewBtnText, viewMode === 'group' && styles.viewBtnTextActive]}>
+                            {intl.formatMessage({id: 'my_products.view_by_name', defaultMessage: '按品名分组'})}
+                        </Text>
+                    </TouchableOpacity>
+                </View>
+                <Text style={styles.statsText}>
+                    {intl.formatMessage(
+                        {id: 'my_products.stats_summary', defaultMessage: '共 {count} 条 · 总数量 {qty}'},
+                        {count: stats.count, qty: stats.qty},
+                    )}
+                </Text>
+            </View>
+
             {filtered.length === 0 ? emptyNode : (
                 <FlatList
-                    data={filtered}
+                    data={viewMode === 'group' ? groupEntries : filtered.map((p) => ({type: 'item' as const, key: p.id, product: p}))}
                     renderItem={renderItem}
-                    keyExtractor={(item: CrmProduct) => item.id}
+                    keyExtractor={(item: ListEntry) => item.key}
                     contentContainerStyle={styles.listContent}
                     showsVerticalScrollIndicator={false}
                     testID='my_products.list'

@@ -547,6 +547,10 @@ export async function addCrmSampleNote(): Promise<CrmResult<CrmSampleNote>> {
 type ItemDoc = {
     name: string;
     item_name?: string;
+
+    // 台账品名/显示名（2026-12-25 品名可重复：真实品名在此字段，
+    // item_name 退化为全站唯一技术名——展示一律 mm_item_name 优先）
+    mm_item_name?: string;
     item_group?: string;
     stock_uom?: string;
     standard_rate?: number;
@@ -559,11 +563,12 @@ type ItemDoc = {
 
 function toCrmProduct(doc: ItemDoc): CrmProduct {
     // 对齐 webapp collab_api：产品去类别/属性（2026-12-24 决策），
-    // 数量走 mm_qty 自定义字段，备注即 ERP description
+    // 数量走 mm_qty 自定义字段，备注即 ERP description；
+    // 品名读 mm_item_name（2026-12-25 品名可重复，存量 fallback 技术名）
     return {
         id: doc.name,
         owner_user_id: '',
-        name: doc.item_name || doc.name,
+        name: doc.mm_item_name || doc.item_name || doc.name,
         qty: doc.mm_qty || 0,
         uom: doc.stock_uom || undefined,
         price: doc.standard_rate || 0,
