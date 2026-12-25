@@ -59,24 +59,29 @@ const NotebookDayView = ({channelId}: Props) => {
     const [profiles, setProfiles] = useState<Record<string, UserProfile>>({});
 
     // ── 作者档案（头像/昵称）按需补齐 ──
+    // ref 持有已加载档案：函数身份稳定（不依赖 profiles state），避免「档案更新 →
+    // loadProfiles 重建 → loadDay 重建 → effect 重跑」的连锁重拉；仅真正新增档案时 setState。
+    const profilesRef = useRef<Record<string, UserProfile>>({});
     const loadProfiles = useCallback(async (posts: Post[]) => {
-        const profilesMap = {...profiles};
-        const missing = Array.from(new Set(posts.map((p) => p.user_id).filter((id) => Boolean(id))));
-        const toFetch = missing.filter((id) => !profilesMap[id]);
+        const existing = profilesRef.current;
+        const toFetch = Array.from(new Set(
+            posts.map((p) => p.user_id).filter((id) => Boolean(id) && !existing[id]),
+        ));
         if (toFetch.length === 0) {
             return;
         }
         try {
             const client = NetworkManager.getClient(serverUrl);
             const list = await client.getProfilesByIds(toFetch);
-            for (const u of list) {
-                profilesMap[u.id] = u;
+            const added = list.filter((u) => u?.id && !existing[u.id]);
+            if (added.length > 0) {
+                profilesRef.current = {...existing, ...Object.fromEntries(added.map((u) => [u.id, u]))};
+                setProfiles(profilesRef.current);
             }
-            setProfiles(profilesMap);
         } catch {
             // 档案缺失时头像走占位
         }
-    }, [profiles, serverUrl]);
+    }, [serverUrl]);
 
     // ── 拉取当日帖子（区间查询，其他日期的数据不加载） ──
     const loadDay = useCallback(async (date: string) => {

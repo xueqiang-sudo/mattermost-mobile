@@ -39,7 +39,7 @@ export default function SmartNotebookWrapper() {
                     name='NotebookList'
                     options={{title: '智能笔记'}}
                 >
-                    {() => <NotebookListScreen popOnBack={true}/>}
+                    {() => <NotebookListScreen/>}
                 </Stack.Screen>
             </Stack.Navigator>
         </NavigationContainer>

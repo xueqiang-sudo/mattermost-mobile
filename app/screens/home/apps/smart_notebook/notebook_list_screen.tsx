@@ -7,12 +7,11 @@
 // 记录笔记（文本/音视频/文件）在频道输入框——本页只读 + 跳转。
 // 搜索双路并行：原文命中（/notebook/search）+ 图谱语义命中（queryGraph 实体 chips）。
 
-import {useFocusEffect} from '@react-navigation/native';
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
-    DeviceEventEmitter,
     FlatList,
     StyleSheet,
     Text,
@@ -24,7 +23,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {switchToChannelById} from '@actions/remote/channel';
 import CompassIcon from '@components/compass_icon';
-import {Events, Navigation as NavigationConstants, Screens} from '@constants';
+import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
@@ -46,13 +45,6 @@ import {
     type Post,
 } from './smart_notebook_api';
 
-type Props = {
-
-    /** RNN 推送（首页卡片，无底部导航栏）场景：跳频道前先 popTopScreen 弹出本页；
-        应用 Tab 内（AppsStack）不传，tab 切换后本页自然失焦 */
-    popOnBack?: boolean;
-};
-
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 const todayStr = () => {
@@ -67,10 +59,11 @@ const formatListTime = (timestamp: number): string => {
 
 type MonthGroup = {key: string; label: string; days: NotebookDaySummary[]};
 
-const NotebookListScreen = ({popOnBack}: Props) => {
+const NotebookListScreen = () => {
     const intl = useIntl();
     const theme = useTheme();
     const serverUrl = useServerUrl();
+    const navigation = useNavigation();
     const style = getStyleSheet(theme);
 
     const [channelId, setChannelId] = useState<string | null>(null);
@@ -89,6 +82,29 @@ const NotebookListScreen = ({popOnBack}: Props) => {
     const [profiles, setProfiles] = useState<Record<string, UserProfile>>({});
 
     const today = todayStr();
+
+    // 根级返回键：RNN wrapper（WORKSPACE_NOTEBOOK）里本屏是嵌套栈根节点、无默认返回箭头，
+    // 显式放一个（popTopScreen 弹出整个 wrapper）；WorkspaceStack 内有栈父级、走默认返回。
+    useLayoutEffect(() => {
+        if (!navigation.canGoBack()) {
+            navigation.setOptions({
+                headerLeft: () => (
+                    <TouchableOpacity
+                        onPress={() => popTopScreen()}
+                        style={{paddingHorizontal: 8, paddingVertical: 6}}
+                        hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
+                        testID='notebook_list.root_back'
+                    >
+                        <CompassIcon
+                            name='arrow-left'
+                            size={24}
+                            color={theme.centerChannelColor}
+                        />
+                    </TouchableOpacity>
+                ),
+            });
+        }
+    }, [navigation, theme]);
 
     // ── 频道就绪（ensure 跨团队绑定 / 首次创建 + 欢迎帖） ──
     useEffect(() => {
@@ -221,19 +237,17 @@ const NotebookListScreen = ({popOnBack}: Props) => {
         return countPart;
     }, [intl]);
 
-    // ── 跳转 sn_ 频道当日视图：切到消息 tab + 频道视图 + 换频道 ──
+    // ── 跳转 sn_ 频道当日视图 ──
+    // 只调 switchToChannelById：它内部自带完整导航（dismissAllModalsAndPopToScreen →
+    // CHANNEL 屏不在 RNN 栈中则 goToScreen 推屏，channel 屏从数据库自读 channelId/channelName），
+    // 返回键自然回到本页。切勿再手动 popTopScreen/发 tab 切换事件——与 RNN 弹出/推屏竞争会卡死导航。
     const openDay = useCallback((date: string) => {
         if (!channelId) {
             return;
         }
         setPendingNotebookDate(date);
-        if (popOnBack) {
-            popTopScreen();
-        }
-        DeviceEventEmitter.emit(NavigationConstants.NAVIGATE_TO_TAB, {screen: Screens.HOME_TAB_CHAT});
-        DeviceEventEmitter.emit(Events.ACTIVE_SCREEN, Screens.CHANNEL);
         switchToChannelById(serverUrl, channelId, teamId || undefined);
-    }, [channelId, teamId, serverUrl, popOnBack]);
+    }, [channelId, teamId, serverUrl]);
 
     const toggleMonth = useCallback((key: string) => {
         setCollapsedMonths((prev) => ({...prev, [key]: !prev[key]}));
