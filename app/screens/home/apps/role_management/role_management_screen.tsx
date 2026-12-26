@@ -69,6 +69,7 @@ type ConfigItem = {
 const CONFIG_ITEMS: ConfigItem[] = [
     {key: 'conversations', labelId: 'workbench.tab.conversations', defaultLabel: '工作简报'},
     {key: 'price_list', labelId: 'workbench.tab.price_list', defaultLabel: '价格表'},
+
     // 云盘/知识库/公司动态：读取+写入 flag（无基础入口 tab；写隐含读，服务端 dashboard_access 判定）
     {key: 'drive_read', labelId: 'workbench.permissions.drive_read', defaultLabel: '云盘读取', isFlag: true},
     {key: 'drive_write', labelId: 'workbench.permissions.drive_write', defaultLabel: '云盘写入', isFlag: true},
@@ -342,28 +343,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     },
 
     // ---- 成员 Tab ----
-    assignTabBar: {
-        flexDirection: 'row',
-        paddingHorizontal: 12,
-        paddingTop: 8,
-        gap: 8,
-    },
-    assignTab: {
-        paddingHorizontal: 14,
-        paddingVertical: 6,
-        borderRadius: 16,
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
-    },
-    assignTabActive: {
-        backgroundColor: theme.buttonBg,
-    },
-    assignTabText: {
-        ...typography('Body', 75, 'SemiBold'),
-        color: changeOpacity(theme.centerChannelColor, 0.64),
-    },
-    assignTabTextActive: {
-        color: theme.buttonColor,
-    },
     deptHint: {
         ...typography('Body', 50),
         color: changeOpacity(theme.centerChannelColor, 0.48),
@@ -384,7 +363,7 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     checkbox: {
         width: 22,
         height: 22,
-        borderRadius: 4,
+        borderRadius: 11,
         borderWidth: 1.5,
         borderColor: changeOpacity(theme.centerChannelColor, 0.32),
         alignItems: 'center',
@@ -404,18 +383,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         color: theme.centerChannelColor,
         flex: 1,
     },
-    memberScope: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        gap: 8,
-    },
-    memberScopeName: {
-        ...typography('Body', 100, 'SemiBold'),
-        color: theme.centerChannelColor,
-        flex: 1,
-    },
     memberSearch: {
         marginHorizontal: 12,
         marginBottom: 8,
@@ -430,13 +397,20 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     memberRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 12,
+        paddingLeft: 44,
+        paddingRight: 12,
         paddingVertical: 10,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: changeOpacity(theme.centerChannelColor, 0.06),
     },
     memberRowAssigned: {
         backgroundColor: changeOpacity(theme.buttonBg, 0.04),
+    },
+    memberRowCovered: {
+        opacity: 0.6,
+    },
+    memberNameMuted: {
+        color: changeOpacity(theme.centerChannelColor, 0.64),
     },
     memberName: {
         ...typography('Body', 100),
@@ -511,10 +485,9 @@ const RoleManagementScreen = () => {
     const [editName, setEditName] = useState('');
     const [savingEdit, setSavingEdit] = useState(false);
 
-    // 成员分配（部门 tab 在前，点部门 → 成员 tab 显示该部门成员）
-    const [assignTab, setAssignTab] = useState<'departments' | 'members'>('departments');
-    const [selectedDeptId, setSelectedDeptId] = useState<number | null>(null); // null = 全部成员
-    const [memberSearch, setMemberSearch] = useState('');
+    // 成员分配（部门树视图：部门行圆形复选框勾选=整部门赋角色；展开部门可单独勾选成员）
+    const [treeSearch, setTreeSearch] = useState('');
+    const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({}); // 'all' | 部门id
     const [assignBusy, setAssignBusy] = useState(false);
 
     // 角色下拉（权限/成员 Tab 顶部快速切换）
@@ -649,31 +622,27 @@ const RoleManagementScreen = () => {
     }, [assignments, memberMap, selectedRoleKey]);
     const assignedIds = useMemo(() => new Set(assignedMembers.map((m) => m.id)), [assignedMembers]);
 
-    // 成员 tab 展示范围：选中部门 = 该部门成员；null = 全部成员
-    const scopeMembers = useMemo(() => {
-        if (selectedDeptId != null) {
-            return deptMembersMap.get(selectedDeptId) || [];
-        }
-        return members;
-    }, [selectedDeptId, deptMembersMap, members]);
-
-    const displayedMembers = useMemo(() => {
-        const term = memberSearch.trim().toLowerCase();
+    // 部门树成员过滤（按搜索词过滤用户名/昵称/姓名）
+    const filterMembers = useCallback((list: UserProfile[]) => {
+        const term = treeSearch.trim().toLowerCase();
         if (!term) {
-            return scopeMembers;
+            return list;
         }
-        return scopeMembers.filter((m) => (
+        return list.filter((m) => (
             (m.username && m.username.toLowerCase().includes(term)) ||
             (m.nickname && m.nickname.toLowerCase().includes(term)) ||
             (m.first_name && m.first_name.toLowerCase().includes(term)) ||
             (m.last_name && m.last_name.toLowerCase().includes(term))
         ));
-    }, [memberSearch, scopeMembers]);
+    }, [treeSearch]);
 
-    const selectedDept = useMemo(
-        () => departments.find((d) => d.id === selectedDeptId) || null,
-        [departments, selectedDeptId],
-    );
+    const filterDepartments = useMemo(() => {
+        const term = treeSearch.trim().toLowerCase();
+        if (!term) {
+            return departments;
+        }
+        return departments.filter((d) => d.name.toLowerCase().includes(term));
+    }, [departments, treeSearch]);
 
     // 可见权限项（ERP 团队项 + 工作简报团队开关；与 webapp 同口径）
     const filteredConfigItems = useMemo(() => {
@@ -863,7 +832,7 @@ const RoleManagementScreen = () => {
                 role_name: selectedRole?.role_name || '',
                 create_at: Date.now(),
             }]);
-            setMemberSearch('');
+            setTreeSearch('');
         } else {
             showNotice('error', intl.formatMessage({id: 'role_management.assign_failed', defaultMessage: '分配失败，请重试'}));
         }
@@ -906,17 +875,76 @@ const RoleManagementScreen = () => {
         }
     }, [selectedRoleKey, deptRoleMap, serverUrl, teamId, intl, showNotice]);
 
+    /** 部门树成员行：圆形复选框勾选=个人分配（不勾部门、只勾成员）；
+        deptCovered=所属部门已勾选该角色，行置灰显示「部门已含」 */
+    const renderMemberRow = useCallback((m: UserProfile, deptCovered: boolean) => {
+        const assigned = assignedIds.has(m.id);
+        return (
+            <View
+                key={m.id}
+                style={[style.memberRow, (assigned || deptCovered) && style.memberRowAssigned, deptCovered && style.memberRowCovered]}
+            >
+                <ContactAvatar
+                    employee={m}
+                    size={32}
+                />
+                <View style={style.memberNameCol}>
+                    <Text
+                        style={[style.memberName, deptCovered && style.memberNameMuted]}
+                        numberOfLines={1}
+                    >
+                        {displayName(m)}
+                    </Text>
+                    <Text
+                        style={style.memberUsername}
+                        numberOfLines={1}
+                    >
+                        {'@'}{m.username}
+                    </Text>
+                </View>
+                {deptCovered ? (
+                    <View style={style.roleBadge}>
+                        <Text style={style.roleBadgeText}>
+                            {intl.formatMessage({id: 'role_management.dept_inherited', defaultMessage: '部门已含'})}
+                        </Text>
+                    </View>
+                ) : (
+                    <TouchableOpacity
+                        style={[style.checkbox, assigned && style.checkboxChecked]}
+                        onPress={() => (assigned ? handleUnassign(m.id) : handleAssign(m.id))}
+                        disabled={assignBusy}
+                    >
+                        {assigned && (
+                            <CompassIcon
+                                name='check'
+                                size={16}
+                                color={theme.buttonColor}
+                            />
+                        )}
+                    </TouchableOpacity>
+                )}
+            </View>
+        );
+    }, [assignedIds, assignBusy, handleAssign, handleUnassign, intl, style, theme]);
+
     // 权限/成员 Tab 顶部：快速切换角色下拉
     const renderRoleSelector = () => (
         <View style={style.selectorBox}>
             <Text style={style.selectorLabel}>
                 {intl.formatMessage({id: 'role_management.select_role', defaultMessage: '选择角色'})}
             </Text>
-            <TouchableOpacity style={style.selectorBtn} onPress={() => setDropdownOpen(!dropdownOpen)}>
+            <TouchableOpacity
+                style={style.selectorBtn}
+                onPress={() => setDropdownOpen(!dropdownOpen)}
+            >
                 <Text style={style.selectorBtnText}>
                     {selectedRole?.role_name || intl.formatMessage({id: 'role_management.select_role', defaultMessage: '选择角色'})}
                 </Text>
-                <CompassIcon name={dropdownOpen ? 'menu-up' : 'menu-down'} size={20} color={theme.centerChannelColor}/>
+                <CompassIcon
+                    name={dropdownOpen ? 'menu-up' : 'menu-down'}
+                    size={20}
+                    color={theme.centerChannelColor}
+                />
             </TouchableOpacity>
             {dropdownOpen && (
                 <ScrollView style={style.dropdown}>
@@ -941,9 +969,15 @@ const RoleManagementScreen = () => {
 
     if (loading) {
         return (
-            <SafeAreaView edges={[]} style={style.container}>
+            <SafeAreaView
+                edges={[]}
+                style={style.container}
+            >
                 <View style={{flex: 1, alignItems: 'center', justifyContent: 'center'}}>
-                    <ActivityIndicator size='large' color={theme.centerChannelColor}/>
+                    <ActivityIndicator
+                        size='large'
+                        color={theme.centerChannelColor}
+                    />
                 </View>
             </SafeAreaView>
         );
@@ -951,14 +985,20 @@ const RoleManagementScreen = () => {
 
     if (loadError) {
         return (
-            <SafeAreaView edges={[]} style={style.container}>
+            <SafeAreaView
+                edges={[]}
+                style={style.container}
+            >
                 <Text style={style.errorText}>{loadError}</Text>
             </SafeAreaView>
         );
     }
 
     return (
-        <SafeAreaView edges={[]} style={style.container}>
+        <SafeAreaView
+            edges={[]}
+            style={style.container}
+        >
             {/* Tab bar：角色 | 权限 | 成员（对应 webapp 三栏） */}
             <View style={style.tabBar}>
                 <TouchableOpacity
@@ -982,7 +1022,7 @@ const RoleManagementScreen = () => {
                     onPress={() => setActiveTab('members')}
                 >
                     <Text style={[style.tabText, activeTab === 'members' && style.tabTextActive]}>
-                        {intl.formatMessage({id: 'role_management.tab_members', defaultMessage: '成员'})}
+                        {intl.formatMessage({id: 'role_management.tab_departments', defaultMessage: '部门'})}
                     </Text>
                 </TouchableOpacity>
             </View>
@@ -1075,20 +1115,50 @@ const RoleManagementScreen = () => {
                                     <View style={style.actionBtns}>
                                         {isEditing ? (
                                             <>
-                                                <TouchableOpacity style={style.actionBtn} onPress={handleSaveEdit} disabled={savingEdit || !editName.trim()}>
-                                                    <CompassIcon name='check' size={20} color={theme.buttonBg}/>
+                                                <TouchableOpacity
+                                                    style={style.actionBtn}
+                                                    onPress={handleSaveEdit}
+                                                    disabled={savingEdit || !editName.trim()}
+                                                >
+                                                    <CompassIcon
+                                                        name='check'
+                                                        size={20}
+                                                        color={theme.buttonBg}
+                                                    />
                                                 </TouchableOpacity>
-                                                <TouchableOpacity style={style.actionBtn} onPress={cancelEdit} disabled={savingEdit}>
-                                                    <CompassIcon name='close' size={20} color={theme.centerChannelColor}/>
+                                                <TouchableOpacity
+                                                    style={style.actionBtn}
+                                                    onPress={cancelEdit}
+                                                    disabled={savingEdit}
+                                                >
+                                                    <CompassIcon
+                                                        name='close'
+                                                        size={20}
+                                                        color={theme.centerChannelColor}
+                                                    />
                                                 </TouchableOpacity>
                                             </>
                                         ) : !systemRole && (
                                             <>
-                                                <TouchableOpacity style={style.actionBtn} onPress={() => startEdit(role)}>
-                                                    <CompassIcon name='pencil-outline' size={18} color={theme.centerChannelColor}/>
+                                                <TouchableOpacity
+                                                    style={style.actionBtn}
+                                                    onPress={() => startEdit(role)}
+                                                >
+                                                    <CompassIcon
+                                                        name='pencil-outline'
+                                                        size={18}
+                                                        color={theme.centerChannelColor}
+                                                    />
                                                 </TouchableOpacity>
-                                                <TouchableOpacity style={style.actionBtn} onPress={() => handleDeleteRole(role)}>
-                                                    <CompassIcon name='trash-can-outline' size={18} color={theme.errorTextColor}/>
+                                                <TouchableOpacity
+                                                    style={style.actionBtn}
+                                                    onPress={() => handleDeleteRole(role)}
+                                                >
+                                                    <CompassIcon
+                                                        name='trash-can-outline'
+                                                        size={18}
+                                                        color={theme.errorTextColor}
+                                                    />
                                                 </TouchableOpacity>
                                             </>
                                         )}
@@ -1131,7 +1201,10 @@ const RoleManagementScreen = () => {
                                     const disabled = parentDisabled || isAdminRole;
                                     const isChild = Boolean(item.parentFlag);
                                     return (
-                                        <View key={item.key} style={[style.permItem, isChild && style.permItemChild]}>
+                                        <View
+                                            key={item.key}
+                                            style={[style.permItem, isChild && style.permItemChild]}
+                                        >
                                             <Text style={[style.permLabel, disabled && style.permLabelDisabled]}>
                                                 {intl.formatMessage({id: item.labelId, defaultMessage: item.defaultLabel})}
                                             </Text>
@@ -1158,7 +1231,7 @@ const RoleManagementScreen = () => {
                     </View>
                 )}
 
-                {/* ── 成员 Tab（对应 webapp 右栏：部门默认角色 + 成员分配） ── */}
+                {/* ── 部门 Tab（部门树：勾选部门=整部门赋角色；展开可单独勾选成员） ── */}
                 {activeTab === 'members' && (
                     <View style={{flex: 1}}>
                         {renderRoleSelector()}
@@ -1180,69 +1253,55 @@ const RoleManagementScreen = () => {
                             </View>
                         )}
                         {selectedRole && selectedRole.role_key !== 'admin' && (
-                            <>
-                                <View style={style.assignTabBar}>
+                            <View style={{flex: 1}}>
+                                {/* 搜索（过滤部门与成员） */}
+                                <TextInput
+                                    style={style.memberSearch}
+                                    value={treeSearch}
+                                    onChangeText={setTreeSearch}
+                                    placeholder={intl.formatMessage({id: 'role_management.search_member', defaultMessage: '搜索部门或成员...'})}
+                                    placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
+                                />
+                                <Text style={style.deptHint}>
+                                    {intl.formatMessage({id: 'role_management.dept_hint', defaultMessage: '勾选部门=整个部门拥有此角色；也可以展开部门，只勾选部门下的成员'})}
+                                </Text>
+                                <ScrollView
+                                    style={{flex: 1}}
+                                    keyboardShouldPersistTaps='handled'
+                                >
+                                    {/* 全部成员（展开勾选个人，无部门复选框） */}
                                     <TouchableOpacity
-                                        style={[style.assignTab, assignTab === 'departments' && style.assignTabActive]}
-                                        onPress={() => setAssignTab('departments')}
+                                        style={style.deptRow}
+                                        onPress={() => setExpandedGroups((prev) => ({...prev, all: !prev.all}))}
                                     >
-                                        <Text style={[style.assignTabText, assignTab === 'departments' && style.assignTabTextActive]}>
-                                            {intl.formatMessage({id: 'role_management.tab_departments', defaultMessage: '部门'})}
+                                        <View style={style.checkboxSpacer}/>
+                                        <Text style={style.deptName}>
+                                            {intl.formatMessage({id: 'role_management.all_members', defaultMessage: '全部成员'})}
                                         </Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        style={[style.assignTab, assignTab === 'members' && style.assignTabActive]}
-                                        onPress={() => setAssignTab('members')}
-                                    >
-                                        <Text style={[style.assignTabText, assignTab === 'members' && style.assignTabTextActive]}>
-                                            {intl.formatMessage({id: 'role_management.tab_members', defaultMessage: '成员'})}
-                                            {assignedMembers.length > 0 ? ` (${assignedMembers.length})` : ''}
-                                        </Text>
-                                    </TouchableOpacity>
-                                </View>
-
-                                {assignTab === 'departments' ? (
-                                    /* 部门：勾选=设为部门默认角色；点行=查看该部门成员 */
-                                    <ScrollView keyboardShouldPersistTaps='handled'>
-                                        <Text style={style.deptHint}>
-                                            {intl.formatMessage({id: 'role_management.dept_hint', defaultMessage: '勾选部门后，新加入该部门的成员自动获得此角色'})}
-                                        </Text>
-                                        <TouchableOpacity
-                                            style={style.deptRow}
-                                            onPress={() => {
-                                                setSelectedDeptId(null);
-                                                setAssignTab('members');
-                                                setMemberSearch('');
-                                            }}
-                                        >
-                                            <View style={style.checkboxSpacer}/>
-                                            <Text style={style.deptName}>
-                                                {intl.formatMessage({id: 'role_management.all_members', defaultMessage: '全部成员'})}
+                                        <View style={style.roleBadge}>
+                                            <Text style={style.roleBadgeText}>
+                                                {intl.formatMessage({id: 'role_management.member_badge', defaultMessage: '{count} 人'}, {count: members.length})}
                                             </Text>
-                                            <View style={style.roleBadge}>
-                                                <Text style={style.roleBadgeText}>
-                                                    {intl.formatMessage({id: 'role_management.member_badge', defaultMessage: '{count} 人'}, {count: members.length})}
-                                                </Text>
-                                            </View>
-                                            <CompassIcon
-                                                name='chevron-right'
-                                                size={18}
-                                                color={changeOpacity(theme.centerChannelColor, 0.32)}
-                                            />
-                                        </TouchableOpacity>
-                                        {departments.map((dept) => {
-                                            const checked = deptRoleMap.get(dept.id)?.has(selectedRole.role_key) || false;
-                                            const otherCount = (deptRoleMap.get(dept.id)?.size || 0) - (checked ? 1 : 0);
-                                            const deptCount = (deptMembersMap.get(dept.id) || []).length;
-                                            return (
+                                        </View>
+                                        <CompassIcon
+                                            name={expandedGroups.all ? 'chevron-down' : 'chevron-right'}
+                                            size={18}
+                                            color={changeOpacity(theme.centerChannelColor, 0.32)}
+                                        />
+                                    </TouchableOpacity>
+                                    {(expandedGroups.all || Boolean(treeSearch.trim())) && filterMembers(members).map((m) => renderMemberRow(m, false))}
+
+                                    {/* 部门行：圆形复选框勾选=整部门赋角色；点行展开成员 */}
+                                    {filterDepartments.map((dept) => {
+                                        const checked = deptRoleMap.get(dept.id)?.has(selectedRole.role_key) || false;
+                                        const otherCount = (deptRoleMap.get(dept.id)?.size || 0) - (checked ? 1 : 0);
+                                        const deptCount = (deptMembersMap.get(dept.id) || []).length;
+                                        const expanded = expandedGroups[String(dept.id)] || Boolean(treeSearch.trim());
+                                        return (
+                                            <View key={dept.id}>
                                                 <TouchableOpacity
-                                                    key={dept.id}
                                                     style={[style.deptRow, checked && style.deptRowChecked]}
-                                                    onPress={() => {
-                                                        setSelectedDeptId(dept.id);
-                                                        setAssignTab('members');
-                                                        setMemberSearch('');
-                                                    }}
+                                                    onPress={() => setExpandedGroups((prev) => ({...prev, [String(dept.id)]: !prev[String(dept.id)]}))}
                                                 >
                                                     <TouchableOpacity
                                                         style={[style.checkbox, checked && style.checkboxChecked]}
@@ -1270,109 +1329,28 @@ const RoleManagementScreen = () => {
                                                         </View>
                                                     )}
                                                     <CompassIcon
-                                                        name='chevron-right'
+                                                        name={expanded ? 'chevron-down' : 'chevron-right'}
                                                         size={18}
                                                         color={changeOpacity(theme.centerChannelColor, 0.32)}
                                                     />
                                                 </TouchableOpacity>
-                                            );
-                                        })}
-                                        {departments.length === 0 && (
-                                            <Text style={style.emptyText}>
-                                                {intl.formatMessage({id: 'role_management.no_departments', defaultMessage: '暂无部门'})}
-                                            </Text>
-                                        )}
-                                    </ScrollView>
-                                ) : (
-                                    /* 成员：显示选中部门（或全部）成员，行内联分配/移除 */
-                                    <View style={{flex: 1}}>
-                                        <View style={style.memberScope}>
-                                            <TouchableOpacity
-                                                onPress={() => setAssignTab('departments')}
-                                            >
-                                                <CompassIcon
-                                                    name='arrow-left'
-                                                    size={20}
-                                                    color={theme.centerChannelColor}
-                                                />
-                                            </TouchableOpacity>
-                                            <Text style={style.memberScopeName}>
-                                                {selectedDept ? selectedDept.name : intl.formatMessage({id: 'role_management.all_members', defaultMessage: '全部成员'})}
-                                            </Text>
-                                            <View style={style.roleBadge}>
-                                                <Text style={style.roleBadgeText}>
-                                                    {intl.formatMessage({id: 'role_management.member_badge', defaultMessage: '{count} 人'}, {count: scopeMembers.length})}
-                                                </Text>
+                                                {expanded && filterMembers(deptMembersMap.get(dept.id) || []).map((m) => renderMemberRow(m, checked))}
                                             </View>
-                                        </View>
-                                        <TextInput
-                                            style={style.memberSearch}
-                                            value={memberSearch}
-                                            onChangeText={setMemberSearch}
-                                            placeholder={intl.formatMessage({id: 'role_management.search_member', defaultMessage: '搜索成员...'})}
-                                            placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                                        />
-                                        <ScrollView style={{flex: 1}} keyboardShouldPersistTaps='handled'>
-                                            {displayedMembers.map((m) => {
-                                                const assigned = assignedIds.has(m.id);
-                                                return (
-                                                    <View
-                                                        key={m.id}
-                                                        style={[style.memberRow, assigned && style.memberRowAssigned]}
-                                                    >
-                                                        <ContactAvatar employee={m} size={32}/>
-                                                        <View style={style.memberNameCol}>
-                                                            <Text style={style.memberName} numberOfLines={1}>
-                                                                {displayName(m)}
-                                                            </Text>
-                                                            <Text style={style.memberUsername} numberOfLines={1}>
-                                                                {'@'}{m.username}
-                                                            </Text>
-                                                        </View>
-                                                        {assigned ? (
-                                                            <>
-                                                                <View style={style.assignedBadge}>
-                                                                    <Text style={style.assignedBadgeText}>
-                                                                        {intl.formatMessage({id: 'role_management.assigned', defaultMessage: '已分配'})}
-                                                                    </Text>
-                                                                </View>
-                                                                <TouchableOpacity
-                                                                    style={style.assignBtn}
-                                                                    onPress={() => handleUnassign(m.id)}
-                                                                    disabled={assignBusy}
-                                                                >
-                                                                    <CompassIcon
-                                                                        name='close'
-                                                                        size={18}
-                                                                        color={theme.errorTextColor}
-                                                                    />
-                                                                </TouchableOpacity>
-                                                            </>
-                                                        ) : (
-                                                            <TouchableOpacity
-                                                                style={style.assignBtn}
-                                                                onPress={() => handleAssign(m.id)}
-                                                                disabled={assignBusy}
-                                                            >
-                                                                <CompassIcon
-                                                                    name='plus'
-                                                                    size={20}
-                                                                    color={theme.buttonBg}
-                                                                />
-                                                            </TouchableOpacity>
-                                                        )}
-                                                    </View>
-                                                );
-                                            })}
-                                            {displayedMembers.length === 0 && (
-                                                <Text style={style.emptyText}>
-                                                    {intl.formatMessage({id: 'role_management.no_results', defaultMessage: '没有匹配的成员'})}
-                                                </Text>
-                                            )}
-                                        </ScrollView>
-                                    </View>
-                                )}
-                            </>
+                                        );
+                                    })}
+                                    {departments.length === 0 && (
+                                        <Text style={style.emptyText}>
+                                            {intl.formatMessage({id: 'role_management.no_departments', defaultMessage: '暂无部门'})}
+                                        </Text>
+                                    )}
+                                    {/* 全部成员组空态（有搜索词时） */}
+                                    {Boolean(treeSearch.trim()) && filterMembers(members).length === 0 && filterDepartments.length === 0 && (
+                                        <Text style={style.emptyText}>
+                                            {intl.formatMessage({id: 'role_management.no_results', defaultMessage: '没有匹配的成员'})}
+                                        </Text>
+                                    )}
+                                </ScrollView>
+                            </View>
                         )}
                     </View>
                 )}
