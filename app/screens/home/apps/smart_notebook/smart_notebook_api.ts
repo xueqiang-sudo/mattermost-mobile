@@ -305,13 +305,16 @@ export async function fetchEntityGraph(
     userId: string,
     params: {query?: string; uuid?: string},
 ): Promise<{entities: GraphEntity[]; relations: GraphRelation[]; seeds: string[]}> {
-    const qs = new URLSearchParams({user_id: userId});
+    // 手动拼 query string：Hermes 引擎的 URLSearchParams 未实现 .set()，
+    // 用它会在图谱屏直接抛「URLSearchParams.set is not implemented」
+    const parts = [`user_id=${encodeURIComponent(userId)}`];
     if (params.query) {
-        qs.set('query', params.query);
+        parts.push(`query=${encodeURIComponent(params.query)}`);
     }
     if (params.uuid) {
-        qs.set('uuid', params.uuid);
+        parts.push(`uuid=${encodeURIComponent(params.uuid)}`);
     }
+    const qs = parts.join('&');
     try {
         const data = await pluginFetch(serverUrl, `/api/smart-notebook/entity-graph?${qs}`, {method: 'get'});
         return {
