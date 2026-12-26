@@ -140,11 +140,11 @@ export default function PostInput({
     const [longMessageAlertShown, setLongMessageAlertShown] = useState(false);
 
     const disableCopyAndPaste = managedConfig.copyAndPasteProtection === 'true';
-    const maxHeight = isTablet ? 150 : 88;
+
+    // 输入框随文本自动变高且不设上限（微信观感：总能看到全部已输入内容）
     const pasteInputStyle = useMemo(() => {
         return {
             ...style.input,
-            maxHeight,
             ...(weChatCompactRow && {
                 flex: 1,
                 minHeight: 40,
@@ -154,7 +154,7 @@ export default function PostInput({
                 textAlignVertical: 'center',
             }),
         };
-    }, [maxHeight, style.input, weChatCompactRow]);
+    }, [style.input, weChatCompactRow]);
 
     const handleAndroidKeyboardHide = () => {
         onBlur();
