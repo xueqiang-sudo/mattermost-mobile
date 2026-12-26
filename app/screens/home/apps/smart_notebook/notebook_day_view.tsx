@@ -5,26 +5,27 @@
 // 只渲染该日帖子（server /api/v4/notebook/posts 区间查询，其他日期不加载）；
 // 输入框（频道 PostDraft，在 channel.tsx 中保留）为唯一录入入口；
 // 新帖到达归今天的桶，正在看历史日期时自动切回今天。
-// 本组件自带页内 header（返回列表 + 日期标题 + 知识图谱），channel.tsx 对 sn_ 频道
-// 隐藏 ChannelHeader，避免双 header；组件根节点处理顶部安全区。
+// 只用系统频道 ChannelHeader（返回/标题/右上角入口），本组件不渲染页内 header；
+// 日期以内容区小字标签显示。
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {ActivityIndicator, DeviceEventEmitter, FlatList, Text, View} from 'react-native';
 
-import CompassIcon from '@components/compass_icon';
-import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {observeLastPostInChannel} from '@queries/servers/post';
-import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
 import NoteCard from './note_card';
-import {consumePendingNotebookDate} from './notebook_jump';
+import {
+    consumePendingNotebookDate,
+    getCurrentNotebookDayLabel,
+    NOTEBOOK_DAY_CHANGED_EVENT,
+    setCurrentNotebookDayLabel,
+} from './notebook_jump';
 import {fetchNotebookPosts, type Post} from './smart_notebook_api';
 
 type Props = {
@@ -58,7 +59,6 @@ const NotebookDayView = ({channelId}: Props) => {
     const [dayPosts, setDayPosts] = useState<Post[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
 
     // ── 拉取当日帖子（区间查询，其他日期的数据不加载） ──
     const loadDay = useCallback(async (date: string) => {
@@ -127,54 +127,20 @@ const NotebookDayView = ({channelId}: Props) => {
         return isZh ? `${m}月${d}日` : `${m}/${d}`;
     }, [selectedDate, intl]);
 
-    // ── 交互：返回列表 / 知识图谱 ──
-    const backToList = useCallback(() => {
-        goToScreen(Screens.WORKSPACE_NOTEBOOK, intl.formatMessage({id: 'smart_notebook.channel_display_name', defaultMessage: '智能笔记'}), {});
-    }, [intl]);
-
-    const openGraph = useCallback(() => {
-        goToScreen(Screens.APPS_SMART_NOTEBOOK, intl.formatMessage({id: 'ai_agent.smart_notebook', defaultMessage: '主题列表'}), {});
-    }, [intl]);
+    // 日期同步给频道 header 标题后缀（替代成员数 (N)；内容区不再显示日期）
+    useEffect(() => {
+        if (dayTitle !== getCurrentNotebookDayLabel()) {
+            setCurrentNotebookDayLabel(dayTitle);
+            DeviceEventEmitter.emit(NOTEBOOK_DAY_CHANGED_EVENT, dayTitle);
+        }
+    }, [dayTitle]);
 
     const renderItem = useCallback(({item}: {item: Post}) => (
         <NoteCard post={item}/>
     ), []);
 
     return (
-        <SafeAreaView edges={['top', 'left', 'right']} style={style.container}>
-            {/* 头部：返回列表 + 日期标题 + 知识图谱 */}
-            <View style={style.dayHeader}>
-                <TouchableOpacity
-                    style={style.backBtn}
-                    onPress={backToList}
-                >
-                    <CompassIcon
-                        name='arrow-left'
-                        size={20}
-                        color={theme.buttonBg}
-                    />
-                    <Text style={style.backBtnText}>
-                        {intl.formatMessage({id: 'smart_notebook.back_to_list', defaultMessage: '返回列表'})}
-                    </Text>
-                </TouchableOpacity>
-                <Text
-                    style={style.dayTitle}
-                    numberOfLines={1}
-                >
-                    {dayTitle}
-                </Text>
-                <TouchableOpacity
-                    style={style.graphBtn}
-                    onPress={openGraph}
-                >
-                    <CompassIcon
-                        name='notebook-outline'
-                        size={20}
-                        color={theme.buttonBg}
-                    />
-                </TouchableOpacity>
-            </View>
-
+        <View style={style.container}>
             {error ? <Text style={style.errorText}>{error}</Text> : null}
 
             {loading ? (
@@ -202,7 +168,7 @@ const NotebookDayView = ({channelId}: Props) => {
                     testID='notebook_day_view.list'
                 />
             )}
-        </SafeAreaView>
+        </View>
     );
 };
 
@@ -210,33 +176,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     container: {
         flex: 1,
         backgroundColor: theme.centerChannelBg,
-    },
-    dayHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.08),
-        gap: 8,
-    },
-    backBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-    },
-    backBtnText: {
-        ...typography('Body', 75),
-        color: theme.buttonBg,
-    },
-    dayTitle: {
-        ...typography('Body', 100, 'SemiBold'),
-        color: theme.centerChannelColor,
-        flex: 1,
-        textAlign: 'center',
-    },
-    graphBtn: {
-        padding: 4,
     },
     loadingContainer: {
         flex: 1,

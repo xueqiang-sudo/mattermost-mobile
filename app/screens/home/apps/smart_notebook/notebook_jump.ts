@@ -15,3 +15,17 @@ export function consumePendingNotebookDate(): string | null {
     pendingNotebookDate = null;
     return date;
 }
+
+// 当日视图当前日期的展示文案（今天/昨天/M月D日）：模块级存取 + 事件通知，
+// 供频道 header 标题后缀显示（替代成员数 (1)）。
+export const NOTEBOOK_DAY_CHANGED_EVENT = 'notebook_day_changed';
+
+let currentDayLabel = '';
+
+export function setCurrentNotebookDayLabel(label: string) {
+    currentDayLabel = label;
+}
+
+export function getCurrentNotebookDayLabel(): string {
+    return currentDayLabel;
+}

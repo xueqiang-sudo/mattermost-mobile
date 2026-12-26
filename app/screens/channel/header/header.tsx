@@ -1,9 +1,9 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import React, {useCallback, useEffect, useMemo} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {Keyboard, Platform, Text, View} from 'react-native';
+import {DeviceEventEmitter, Keyboard, Platform, Text, View} from 'react-native';
 
 import {getCallsConfig} from '@calls/state';
 import CompassIcon from '@components/compass_icon';
@@ -20,6 +20,10 @@ import {fetchPlaybookRunsForChannel} from '@playbooks/actions/remote/runs';
 import {goToCreateQuickChecklist, goToPlaybookRun, goToPlaybookRuns} from '@playbooks/screens/navigation';
 import ChannelAnnouncementBar from '@screens/channel/header/channel_announcement_bar';
 import ChannelBanner from '@screens/channel/header/channel_banner';
+import {
+    getCurrentNotebookDayLabel,
+    NOTEBOOK_DAY_CHANGED_EVENT,
+} from '@screens/home/apps/smart_notebook/notebook_jump';
 import {goToScreen, popTopScreen} from '@screens/navigation';
 import EphemeralStore from '@store/ephemeral_store';
 import {isTypeDMorGM, usesDiscussionGroupChannelCopy} from '@utils/channel';
@@ -170,6 +174,21 @@ const ChannelHeader = ({
 
     const isSmartNotebookChannel = channelName?.startsWith('sn_');
 
+    // 智能笔记频道：当日视图的日期（今天/昨天/M月D日）做标题后缀，替代成员数 (N)
+    const [notebookDayLabel, setNotebookDayLabel] = useState(() => (
+        isSmartNotebookChannel ? getCurrentNotebookDayLabel() : ''
+    ));
+    useEffect(() => {
+        if (!isSmartNotebookChannel) {
+            return undefined;
+        }
+        setNotebookDayLabel(getCurrentNotebookDayLabel());
+        const listener = DeviceEventEmitter.addListener(NOTEBOOK_DAY_CHANGED_EVENT, () => {
+            setNotebookDayLabel(getCurrentNotebookDayLabel());
+        });
+        return () => listener.remove();
+    }, [isSmartNotebookChannel, channelId]);
+
     const {openPlusMenu} = usePlusMenu();
 
     const onChannelQuickAction = useCallback((event: any) => {
@@ -289,7 +308,10 @@ const ChannelHeader = ({
     // 手机微信风格：标题单行含人数，如「频道名 (7)」
     // 群名可以被截断，但人数始终可见
     const weChatPhoneTitle = !isTablet && Boolean(memberCount) && channelType !== General.DM_CHANNEL;
-    if (weChatPhoneTitle && memberCount) {
+    if (isSmartNotebookChannel) {
+        // 智能笔记频道：日期做后缀（如「智能笔记 今天」），替代人数
+        titleSuffix = notebookDayLabel || undefined;
+    } else if (weChatPhoneTitle && memberCount) {
         titleSuffix = `(${memberCount})`;
     }
 
