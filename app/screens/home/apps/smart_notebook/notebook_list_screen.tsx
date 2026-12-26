@@ -5,7 +5,7 @@
 // 按天聚合 sn_ 频道笔记（server /api/v4/notebook/dates）：只显示有笔记的日期 +
 // 今天常驻置顶；点任意日期 → sn_ 频道当日视图（consume pending date）。
 // 记录笔记（文本/音视频/文件）在频道输入框——本页只读 + 跳转。
-// 搜索双路并行：原文命中（/notebook/search）+ 图谱语义命中（queryGraph 实体 chips）。
+// 搜索：笔记原文检索（server ILIKE 子串，与 webapp 同口径，无语义兜底）。
 
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useState} from 'react';
@@ -13,6 +13,7 @@ import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
     FlatList,
+    Keyboard,
     StyleSheet,
     Text,
     TextInput,
@@ -27,23 +28,16 @@ import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
-import {getCurrentTeamId, getCurrentUserId} from '@queries/servers/system';
+import {getCurrentTeamId} from '@queries/servers/system';
 import {goToScreen, popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import KnowledgeGraph from './knowledge_graph';
-import NoteCard from './note_card';
 import {setPendingNotebookDate} from './notebook_jump';
 import {
     fetchNotebookDates,
     getOrCreateSmartNotebookChannel,
-    queryGraph,
-    searchNotebookPosts,
-    type GraphEntity,
-    type GraphRelation,
     type NotebookDaySummary,
-    type Post,
 } from './smart_notebook_api';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -74,13 +68,7 @@ const NotebookListScreen = () => {
     const [error, setError] = useState<string | null>(null);
     const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
 
-    // ── 查询结果模式 ──
     const [search, setSearch] = useState('');
-    const [searchActive, setSearchActive] = useState(false);
-    const [searching, setSearching] = useState(false);
-    const [noteResults, setNoteResults] = useState<Post[]>([]);
-    const [entityResults, setEntityResults] = useState<GraphEntity[]>([]);
-    const [entityRelations, setEntityRelations] = useState<GraphRelation[]>([]);
 
     const today = todayStr();
 
@@ -254,137 +242,19 @@ const NotebookListScreen = () => {
         setCollapsedMonths((prev) => ({...prev, [key]: !prev[key]}));
     }, []);
 
-    // ── 搜索：原文命中 + 图谱语义命中双路并行 ──
-    const doSearch = useCallback(async (term: string) => {
-        const q = term.trim();
+    // ── 搜索：跳独立搜索结果屏（带 header 返回键；图谱主结果+笔记折叠在屏内渲染，
+    //    搜索逻辑对齐 webapp：CONTAINS 严格匹配无语义兜底）；搜索时收起键盘 ──
+    const doSearch = useCallback(() => {
+        const q = search.trim();
         if (!q || !channelId) {
             return;
         }
-        setSearchActive(true);
-        setSearching(true);
-        let userId = '';
-        try {
-            const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-            userId = await getCurrentUserId(database);
-        } catch {
-            // 图谱路失败不阻塞
-        }
-        const [notes, entitiesAndRelations] = await Promise.all([
-            searchNotebookPosts(serverUrl, channelId, q),
-            (async () => {
-                if (!userId) {
-                    return {entities: [] as GraphEntity[], relations: [] as GraphRelation[]};
-                }
-                try {
-                    const result = await queryGraph(serverUrl, userId, q, 10);
-                    if (Array.isArray(result)) {
-                        return {entities: result as GraphEntity[], relations: [] as GraphRelation[]};
-                    }
-                    return {
-                        entities: (result?.entities || []) as GraphEntity[],
-                        relations: (result?.relations || []) as GraphRelation[],
-                    };
-                } catch {
-                    return {entities: [] as GraphEntity[], relations: [] as GraphRelation[]};
-                }
-            })(),
-        ]);
-        setNoteResults(notes);
-        setEntityResults(entitiesAndRelations.entities);
-        setEntityRelations(entitiesAndRelations.relations);
-        setSearching(false);
-    }, [serverUrl, channelId]);
-
-    const clearSearch = useCallback(() => {
-        setSearch('');
-        setSearchActive(false);
-        setNoteResults([]);
-        setEntityResults([]);
-        setEntityRelations([]);
-    }, []);
-
-    // ── 图谱入口：点搜索图谱中的节点 → 图谱屏聚焦该实体 ──
-    const goToTopicGraph = useCallback((entity: GraphEntity) => {
-        goToScreen(Screens.APPS_SMART_NOTEBOOK, entity.name, {focusEntity: entity});
-    }, []);
-
-    // ── 渲染：搜索结果模式 ──
-    const renderSearchResults = () => (
-        <View style={{flex: 1}}>
-            {searching && (
-                <View style={style.centerBox}>
-                    <ActivityIndicator
-                        size='large'
-                        color={theme.buttonBg}
-                    />
-                    <Text style={style.loadingText}>
-                        {intl.formatMessage({id: 'smart_notebook.loading', defaultMessage: '加载中...'})}
-                    </Text>
-                </View>
-            )}
-            {!searching && entityResults.length === 0 && noteResults.length === 0 && (
-                <View style={style.centerBox}>
-                    <Text style={style.emptyText}>
-                        {intl.formatMessage({id: 'smart_notebook.search_empty', defaultMessage: '没有找到相关笔记和知识，换个关键词试试'})}
-                    </Text>
-                </View>
-            )}
-            {!searching && (entityResults.length > 0 || noteResults.length > 0) && (
-                <FlatList
-                    data={[{type: 'entities' as const}, {type: 'notes' as const}]}
-                    keyExtractor={(item: {type: 'entities' | 'notes'}) => item.type}
-                    renderItem={({item}: {item: {type: 'entities' | 'notes'}}) => {
-                        if (item.type === 'entities') {
-                            // 语义命中直接显示知识图谱（对齐 webapp：点实体开图谱；用户决策用图谱展示）
-                            return (
-                                <View style={style.searchSection}>
-                                    <Text style={style.searchSectionTitle}>
-                                        {intl.formatMessage({id: 'smart_notebook.search_entities', defaultMessage: '相关知识 · {count} 个实体'}, {count: entityResults.length})}
-                                    </Text>
-                                    <KnowledgeGraph
-                                        entities={entityResults}
-                                        relations={entityRelations}
-                                        selectedUuid={null}
-                                        onSelectEntity={(uuid) => {
-                                            const entity = entityResults.find((e) => e.uuid === uuid);
-                                            if (entity) {
-                                                goToTopicGraph(entity);
-                                            }
-                                        }}
-                                        theme={theme}
-                                    />
-                                </View>
-                            );
-                        }
-                        return (
-                            <View style={style.searchSection}>
-                                <Text style={style.searchSectionTitle}>
-                                    {intl.formatMessage({id: 'smart_notebook.search_notes', defaultMessage: '笔记命中 · {count} 条'}, {count: noteResults.length})}
-                                </Text>
-                                {noteResults.map((post) => {
-                                    const date = formatDateFromCreateAt(post.create_at);
-                                    return (
-                                        <TouchableOpacity
-                                            key={post.id}
-                                            onPress={() => openDay(date)}
-                                        >
-                                            <Text style={style.searchNoteDate}>{dayLabel(date)}</Text>
-                                            <NoteCard
-                                                post={post}
-                                                highlight={search.trim()}
-                                            />
-                                        </TouchableOpacity>
-                                    );
-                                })}
-                            </View>
-                        );
-                    }}
-                    contentContainerStyle={style.listContent}
-                    showsVerticalScrollIndicator={false}
-                />
-            )}
-        </View>
-    );
+        Keyboard.dismiss();
+        goToScreen(Screens.NOTEBOOK_SEARCH, intl.formatMessage({id: 'smart_notebook.search_results', defaultMessage: '搜索结果'}), {
+            channelId,
+            query: q,
+        });
+    }, [search, channelId, intl]);
 
     // ── 渲染：日期列表模式 ──
     const renderDayList = () => (
@@ -488,18 +358,15 @@ const NotebookListScreen = () => {
                         value={search}
                         onChangeText={(text: string) => {
                             setSearch(text);
-                            if (text === '' && searchActive) {
-                                clearSearch();
-                            }
                         }}
-                        onSubmitEditing={() => doSearch(search)}
+                        onSubmitEditing={doSearch}
                         placeholder={intl.formatMessage({id: 'smart_notebook.search_placeholder', defaultMessage: '搜索笔记和知识…'})}
                         placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
                         returnKeyType='search'
                         testID='notebook_list.search'
                     />
-                    {searchActive && (
-                        <TouchableOpacity onPress={clearSearch}>
+                    {Boolean(search) && (
+                        <TouchableOpacity onPress={() => setSearch('')}>
                             <CompassIcon
                                 name='close-circle'
                                 size={18}
@@ -511,13 +378,13 @@ const NotebookListScreen = () => {
                 {/* 文本搜索按钮（用户决策：替代图标按钮，与键盘 return 并存） */}
                 <TouchableOpacity
                     style={style.searchTextBtn}
-                    onPress={() => doSearch(search)}
-                    disabled={searching || !search.trim()}
+                    onPress={doSearch}
+                    disabled={!search.trim()}
                 >
                     <Text
                         style={[
                             style.searchTextBtnLabel,
-                            (searching || !search.trim()) && style.searchTextBtnDisabled,
+                            !search.trim() && style.searchTextBtnDisabled,
                         ]}
                     >
                         {intl.formatMessage({id: 'smart_notebook.search_btn', defaultMessage: '搜索'})}
@@ -527,15 +394,10 @@ const NotebookListScreen = () => {
 
             {error ? <Text style={style.errorText}>{error}</Text> : null}
 
-            {searchActive ? renderSearchResults() : renderDayList()}
+            {renderDayList()}
         </SafeAreaView>
     );
 };
-
-function formatDateFromCreateAt(createAt: number): string {
-    const d = new Date(createAt);
-    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
 
 const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     container: {
@@ -632,6 +494,23 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 75),
         color: changeOpacity(theme.centerChannelColor, 0.64),
         marginTop: 2,
+    },
+
+    // 搜索图谱标题
+    graphTitle: {
+        ...typography('Body', 100, 'SemiBold'),
+        color: theme.centerChannelColor,
+        paddingHorizontal: 16,
+        paddingTop: 10,
+    },
+
+    // 笔记命中折叠区开关
+    notesToggle: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 16,
+        paddingVertical: 10,
     },
 
     // 文本搜索按钮

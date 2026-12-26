@@ -215,7 +215,7 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
                 <View style={style.emptyContainer}>
                     <CompassIcon name='alert-circle-outline' size={64} color={changeOpacity(theme.centerChannelColor, 0.3)}/>
                     <Text style={style.emptyText}>
-                        {intl.formatMessage({id: 'smart_notebook.error', defaultMessage: '无法加载主题列表'})}
+                        {intl.formatMessage({id: 'smart_notebook.error', defaultMessage: '无法加载实体列表'})}
                     </Text>
                 </View>
             </SafeAreaView>
@@ -231,7 +231,7 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
                     <View style={style.queryBannerHeader}>
                         <Text style={style.queryBannerText} numberOfLines={1}>
                             {intl.formatMessage(
-                                {id: 'smart_notebook.query_banner', defaultMessage: '找到 {count} 个相关主题'},
+                                {id: 'smart_notebook.query_banner', defaultMessage: '找到 {count} 个相关实体'},
                                 {count: initialQueryResults.entities.length},
                             )}
                         </Text>
@@ -249,7 +249,7 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
                     ListEmptyComponent={
                         <View style={style.emptyContainer}>
                             <Text style={style.emptyText}>
-                                {intl.formatMessage({id: 'smart_notebook.no_query_results', defaultMessage: '未找到相关主题'})}
+                                {intl.formatMessage({id: 'smart_notebook.no_query_results', defaultMessage: '未找到相关实体'})}
                             </Text>
                         </View>
                     }
@@ -273,7 +273,7 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
                         <View style={style.emptyContainer}>
                             <CompassIcon name='share-variant-outline' size={64} color={changeOpacity(theme.centerChannelColor, 0.3)}/>
                             <Text style={style.emptyText}>
-                                {intl.formatMessage({id: 'smart_notebook.topics.empty', defaultMessage: '暂无主题，写笔记后自动同步'})}
+                                {intl.formatMessage({id: 'smart_notebook.topics.empty', defaultMessage: '暂无实体，写笔记后自动同步'})}
                             </Text>
                         </View>
                     }
@@ -293,7 +293,7 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
                     >
                         <CompassIcon name='magnify' size={18} color={changeOpacity(theme.centerChannelColor, 0.4)}/>
                         <Text style={style.bottomSearchPlaceholder}>
-                            {intl.formatMessage({id: 'smart_notebook.search_topics', defaultMessage: '搜索主题...'})}
+                            {intl.formatMessage({id: 'smart_notebook.search_topics', defaultMessage: '搜索实体...'})}
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -308,7 +308,7 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
                             <TextInput
                                 ref={searchInputRef}
                                 style={style.searchOverlayInput}
-                                placeholder={intl.formatMessage({id: 'smart_notebook.search_topics', defaultMessage: '搜索主题...'})}
+                                placeholder={intl.formatMessage({id: 'smart_notebook.search_topics', defaultMessage: '搜索实体...'})}
                                 placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.5)}
                                 value={searchQuery}
                                 onChangeText={setSearchQuery}
@@ -343,7 +343,7 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
                             ListEmptyComponent={
                                 <View style={style.emptyContainer}>
                                     <Text style={style.emptyText}>
-                                        {intl.formatMessage({id: 'smart_notebook.search_no_results', defaultMessage: '没有找到匹配的主题'})}
+                                        {intl.formatMessage({id: 'smart_notebook.search_no_results', defaultMessage: '没有找到匹配的实体'})}
                                     </Text>
                                 </View>
                             }

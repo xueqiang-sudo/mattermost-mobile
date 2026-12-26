@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import React, {useCallback, useMemo, useRef} from 'react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {Dimensions, View} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {
@@ -37,7 +37,10 @@ type KnowledgeGraphProps = {
     selectedUuid: string | null;
     onSelectEntity: (uuid: string | null) => void;
     theme: Theme;
-};
+
+    /** ScrollView 场景需显式给高；缺省 flex:1 填满父容器（onLayout 实测尺寸布局） */
+    height?: number;
+}
 
 // ---- Force-directed layout ----
 
@@ -166,11 +169,21 @@ const KnowledgeGraph = ({
     selectedUuid,
     onSelectEntity,
     theme,
+    height,
 }: KnowledgeGraphProps) => {
     const style = getStyleSheet(theme);
-    const {width: screenWidth} = Dimensions.get('window');
-    const graphWidth = screenWidth - 32;
-    const graphHeight = 300;
+
+    // 实测容器尺寸做布局（填满可用空间而非固定 300 高）；onLayout 前用窗口尺寸兜底
+    const {width: screenWidth, height: screenHeight} = Dimensions.get('window');
+    const [size, setSize] = useState({width: screenWidth - 32, height: height || screenHeight * 0.6});
+    const graphWidth = size.width;
+    const graphHeight = size.height;
+    const onLayout = useCallback((e: {nativeEvent: {layout: {width: number; height: number}}}) => {
+        const {width: w, height: h} = e.nativeEvent.layout;
+        if (w > 0 && h > 0) {
+            setSize({width: w, height: h});
+        }
+    }, []);
 
     // Compute node positions
     const nodePositions = useMemo(() => {
@@ -269,35 +282,41 @@ const KnowledgeGraph = ({
         );
     }
 
-    // Get node radius based on relation count
+    // 节点半径/配色对齐 webapp smart_notebook_graph：
+    // 中心实体=绿（onlineIndicator）r38 描边加粗；一跳邻居=主题色 r32；其余=主题色半透明 r28
     const getNodeRadius = (uuid: string): number => {
-        const count = relCountMap.get(uuid) || 0;
-        return Math.max(18, Math.min(35, 18 + count * 3));
+        if (uuid === selectedUuid) {
+            return 38;
+        }
+        if (relatedUuids.has(uuid)) {
+            return 32;
+        }
+        return 28;
     };
 
-    // Get node color
     const getNodeColor = (uuid: string): string => {
-        if (uuid === selectedUuid) return theme.buttonBg;
-        if (relatedUuids.has(uuid)) return changeOpacity(theme.buttonBg, 0.7);
-        return changeOpacity(theme.centerChannelColor, 0.3);
+        if (uuid === selectedUuid) {
+            return theme.onlineIndicator;
+        }
+        if (relatedUuids.has(uuid)) {
+            return theme.buttonBg;
+        }
+        return changeOpacity(theme.buttonBg, 0.5);
     };
 
-    // Get node text color
     const getNodeTextColor = (uuid: string): string => {
-        if (uuid === selectedUuid || relatedUuids.has(uuid)) return theme.buttonColor;
+        if (uuid === selectedUuid || relatedUuids.has(uuid)) {
+            return theme.centerChannelBg;
+        }
         return theme.centerChannelColor;
     };
 
-    // Check if edge is highlighted
-    const isEdgeHighlighted = (rel: GraphRelation): boolean => {
-        if (!selectedUuid) return false;
-        const srcEntity = entities.find((e) => e.uuid === rel.source || e.name === rel.source);
-        const tgtEntity = entities.find((e) => e.uuid === rel.target || e.name === rel.target);
-        return srcEntity?.uuid === selectedUuid || tgtEntity?.uuid === selectedUuid;
-    };
 
     return (
-        <View style={style.container}>
+        <View
+            style={[style.container, height ? {height} : style.containerFill]}
+            onLayout={onLayout}
+        >
             <GestureDetector gesture={gesture}>
                 <Animated.View style={[style.graphContainer, animatedStyle]}>
                     <Svg width={graphWidth} height={graphHeight}>
@@ -311,7 +330,6 @@ const KnowledgeGraph = ({
                             const tgtPos = nodePositions.get(tgtEntity.uuid);
                             if (!srcPos || !tgtPos) return null;
 
-                            const highlighted = isEdgeHighlighted(rel);
                             const midX = (srcPos.x + tgtPos.x) / 2;
                             const midY = (srcPos.y + tgtPos.y) / 2;
 
@@ -322,15 +340,15 @@ const KnowledgeGraph = ({
                                         y1={srcPos.y}
                                         x2={tgtPos.x}
                                         y2={tgtPos.y}
-                                        stroke={highlighted ? theme.buttonBg : changeOpacity(theme.centerChannelColor, 0.2)}
-                                        strokeWidth={highlighted ? 2 : 1}
+                                        stroke={changeOpacity(theme.centerChannelColor, 0.35)}
+                                        strokeWidth={2}
                                     />
                                     {rel.relation_type && (
                                         <SvgText
                                             x={midX}
                                             y={midY - 5}
-                                            fill={highlighted ? theme.buttonBg : changeOpacity(theme.centerChannelColor, 0.5)}
-                                            fontSize={9}
+                                            fill={changeOpacity(theme.centerChannelColor, 0.5)}
+                                            fontSize={12}
                                             textAnchor='middle'
                                         >
                                             {rel.relation_type}
@@ -362,14 +380,14 @@ const KnowledgeGraph = ({
                                         cy={pos.y}
                                         r={radius}
                                         fill={color}
-                                        stroke={entity.uuid === selectedUuid ? theme.buttonBg : 'transparent'}
-                                        strokeWidth={2}
+                                        stroke={entity.uuid === selectedUuid ? theme.onlineIndicator : 'transparent'}
+                                        strokeWidth={entity.uuid === selectedUuid ? 4 : 2}
                                     />
                                     <SvgText
                                         x={pos.x}
                                         y={pos.y + 4}
                                         fill={textColor}
-                                        fontSize={10}
+                                        fontSize={11}
                                         textAnchor='middle'
                                     >
                                         {displayName}
@@ -388,12 +406,14 @@ const KnowledgeGraph = ({
 
 const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     container: {
-        height: 300,
         marginHorizontal: 16,
         marginBottom: 16,
         borderRadius: 12,
         backgroundColor: changeOpacity(theme.centerChannelColor, 0.03),
         overflow: 'hidden',
+    },
+    containerFill: {
+        flex: 1,
     },
     graphContainer: {
         flex: 1,

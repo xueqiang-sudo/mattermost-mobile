@@ -113,6 +113,7 @@ export const APPS_KNOWLEDGE_BASE = 'AppsKnowledgeBase';
 export const APPS_NOTEBOOK = 'AppsNotebook';
 export const APPS_SMART_NOTEBOOK = 'AppsSmartNotebook';
 export const SMART_NOTEBOOK_GRAPH = 'SmartNotebookGraph';
+export const NOTEBOOK_SEARCH = 'NotebookSearch';
 export const APPS_CONVERSATIONS = 'AppsConversations';
 export const APPS_REPO = 'AppsRepo';
 export const APPS_STATS = 'AppsStats';
@@ -354,6 +355,7 @@ export default {
     NOTE_DETAIL,
     NOTE_ADD,
     SMART_NOTEBOOK_GRAPH,
+    NOTEBOOK_SEARCH,
     APPS_CONVERSATIONS,
     APPS_REPO,
     APPS_STATS,

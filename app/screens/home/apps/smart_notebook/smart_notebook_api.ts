@@ -295,6 +295,35 @@ export async function getEntityRelations(
     return pluginFetch(serverUrl, `/api/smart-notebook/entity-relations?${params}`, {method: 'get'});
 }
 
+/**
+ * 关联子图（对齐 webapp fetchEntityGraph）：query=CONTAINS 严格匹配种子实体
+ * （无语义兜底——语义检索对任意词都返回结果，等于搜索无意义）；
+ * uuid=指定实体。返回种子实体的一跳全部关联（entities+relations+seeds）。
+ */
+export async function fetchEntityGraph(
+    serverUrl: string,
+    userId: string,
+    params: {query?: string; uuid?: string},
+): Promise<{entities: GraphEntity[]; relations: GraphRelation[]; seeds: string[]}> {
+    const qs = new URLSearchParams({user_id: userId});
+    if (params.query) {
+        qs.set('query', params.query);
+    }
+    if (params.uuid) {
+        qs.set('uuid', params.uuid);
+    }
+    try {
+        const data = await pluginFetch(serverUrl, `/api/smart-notebook/entity-graph?${qs}`, {method: 'get'});
+        return {
+            entities: (data?.entities || []) as GraphEntity[],
+            relations: (data?.relations || []) as GraphRelation[],
+            seeds: (data?.seeds || []) as string[],
+        };
+    } catch {
+        return {entities: [], relations: [], seeds: []};
+    }
+}
+
 export async function getGraphRelations(
     serverUrl: string,
     userId: string,

@@ -199,7 +199,7 @@ const GraphScreen = ({entityUuid, entityName, userId: propUserId}: Props) => {
                         onPress={openTopicList}
                     >
                         <Text style={style.backChipText}>
-                            {intl.formatMessage({id: 'smart_notebook.back_to_topic_list', defaultMessage: '返回主题列表'})}
+                            {intl.formatMessage({id: 'smart_notebook.back_to_topic_list', defaultMessage: '返回实体列表'})}
                         </Text>
                     </TouchableOpacity>
                     <Text style={style.emptyText}>
