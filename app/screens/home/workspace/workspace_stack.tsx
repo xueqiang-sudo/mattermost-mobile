@@ -121,7 +121,7 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen name={Screens.WORKSPACE_TODOS} component={TodosScreen} options={{title: 'Todos'}}/>
             <Stack.Screen name={Screens.WORKSPACE_NEWS} component={CompanyNewsScreen} options={{title: 'News'}}/>
             <Stack.Screen name={Screens.WORKSPACE_SCHEDULES} component={SchedulesScreen} options={{title: '日程安排'}}/>
-            <Stack.Screen name={Screens.WORK_BRIEF} component={WorkBriefScreen} options={{title: '工作简报'}}/>
+            <Stack.Screen name={Screens.WORK_BRIEF} component={WorkBriefScreen} options={{headerShown: false}}/>
 
             {/* ── 智能笔记日期列表（首页卡片/应用Tab共用；点日期→sn_频道当日视图） ── */}
             <Stack.Screen name={Screens.APPS_NOTEBOOK} component={NotebookListScreen} options={{title: '智能笔记'}}/>

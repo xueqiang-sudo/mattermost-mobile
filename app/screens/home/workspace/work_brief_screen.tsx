@@ -6,6 +6,7 @@
 //   总览：周期切换 + 活跃人员（点选某人页内过滤其会话，再点取消）+ 摘要流
 //   人员简报（带 memberId prop）：服务端按 user_id 过滤该人员的会话摘要
 
+import {useNavigation} from '@react-navigation/native';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
@@ -251,6 +252,7 @@ type Props = {
 
 const WorkBriefScreen = ({memberId, memberName}: Props) => {
     const intl = useIntl();
+    const navigation = useNavigation();
     const theme = useTheme();
     const serverUrl = useServerUrl();
     const styles = getStyles(theme);
@@ -414,7 +416,7 @@ const WorkBriefScreen = ({memberId, memberName}: Props) => {
             </View>
             <TouchableOpacity
                 style={styles.headerBtn}
-                onPress={() => popTopScreen()}
+                onPress={() => (navigation.canGoBack() ? navigation.goBack() : popTopScreen())}
             >
                 <CompassIcon
                     name='arrow-left'
