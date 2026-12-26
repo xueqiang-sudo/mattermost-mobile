@@ -55,6 +55,7 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
     const [hasMore, setHasMore] = useState(true);
     const hasMoreRef = useRef(true);
     const offsetRef = useRef(0);
+    const topicUuidsRef = useRef<Set<string>>(new Set());
     const loadingRef = useRef(false);
     const PAGE_SIZE = 30;
 
@@ -96,6 +97,7 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
         if (refresh) {
             setLoading(true);
             offsetRef.current = 0;
+            topicUuidsRef.current = new Set();
             hasMoreRef.current = true;
             setHasMore(true);
         } else {
@@ -104,15 +106,21 @@ const SmartNotebookScreen = ({channelId: _propChannelId, queryResults: initialQu
         try {
             const offset = refresh ? 0 : offsetRef.current;
             const result = await getGraphEntities(serverUrl, userId, PAGE_SIZE, offset);
-            const newTopics = result.entities || [];
+            const newTopics = (result.entities || []).filter((e) => e.uuid);
+            // uuid 去重判定真实进度：offset 超出总数时 Graphiti 返回末页重复数据，
+            // 旧实现按「返回非空」判定还有更多 → 无限追加重复项（永远滚不完）
+            const fresh = newTopics.filter((e) => !topicUuidsRef.current.has(e.uuid));
             if (refresh) {
                 setTopics(newTopics);
             } else {
-                setTopics(prev => [...prev, ...newTopics]);
+                setTopics(prev => [...prev, ...fresh]);
+            }
+            for (const e of newTopics) {
+                topicUuidsRef.current.add(e.uuid);
             }
             offsetRef.current = offset + newTopics.length;
             let hasMoreVal: boolean;
-            if (newTopics.length === 0) {
+            if (newTopics.length === 0 || fresh.length === 0) {
                 hasMoreVal = false;
             } else if (typeof result.total === 'number') {
                 hasMoreVal = offsetRef.current < result.total;

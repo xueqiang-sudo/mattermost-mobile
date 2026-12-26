@@ -1,13 +1,13 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Dimensions, View} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {
+    runOnJS,
     useAnimatedStyle,
     useSharedValue,
-    withSpring,
 } from 'react-native-reanimated';
 import Svg, {Circle, Line, Text as SvgText, G} from 'react-native-svg';
 
@@ -17,18 +17,18 @@ import type {GraphEntity, GraphRelation} from './smart_notebook_api';
 
 // ---- Types ----
 
+type NodePosition = {
+    x: number;
+    y: number;
+};
+
 type SimNode = {
     uuid: string;
-    name: string;
     x: number;
     y: number;
     vx: number;
     vy: number;
-};
-
-type NodePosition = {
-    x: number;
-    y: number;
+    r: number;
 };
 
 type KnowledgeGraphProps = {
@@ -43,14 +43,23 @@ type KnowledgeGraphProps = {
 }
 
 // ---- Force-directed layout ----
+// 三档半径（中心 44 / 邻居 30 / 其余 24）参与斥力与碰撞分离，
+// 保证节点互不重叠、不挤成一团；中心引力只作用于非中心节点且更弱。
+
+const NODE_RADIUS_CENTER = 44;
+const NODE_RADIUS_RELATED = 30;
+const NODE_RADIUS_OTHER = 24;
 
 function computeLayout(
     entities: GraphEntity[],
     relations: GraphRelation[],
     width: number,
     height: number,
+    centerUuid: string | null,
 ): Map<string, NodePosition> {
-    if (entities.length === 0) return new Map();
+    if (entities.length === 0) {
+        return new Map();
+    }
 
     const n = entities.length;
     const cx = width / 2;
@@ -64,48 +73,61 @@ function computeLayout(
     for (const rel of relations) {
         const srcUuid = nameToUuid.get(rel.source) || entities.find((e) => e.uuid === rel.source)?.uuid;
         const tgtUuid = nameToUuid.get(rel.target) || entities.find((e) => e.uuid === rel.target)?.uuid;
-        if (srcUuid && tgtUuid) {
+        if (srcUuid && tgtUuid && srcUuid !== tgtUuid) {
             edges.push({source: srcUuid, target: tgtUuid});
         }
     }
 
-    // Initialize with circle layout
+    const radiusOf = (uuid: string) => (
+        uuid === centerUuid ? NODE_RADIUS_CENTER : NODE_RADIUS_OTHER
+    );
+
+    // Initialize：中心节点放正中，其余沿大圆环分布（半径按节点数自适应，避免初始就挤）
+    const ringRadius = Math.min(width, height) * (n > 24 ? 0.46 : 0.38);
     const nodes: SimNode[] = entities.map((e, i) => {
-        const angle = (2 * Math.PI * i) / n - Math.PI / 2;
-        const radius = Math.min(width, height) * 0.35;
-        return {
-            uuid: e.uuid,
-            name: e.name,
-            x: cx + radius * Math.cos(angle) + (Math.random() - 0.5) * 20,
-            y: cy + radius * Math.sin(angle) + (Math.random() - 0.5) * 20,
-            vx: 0,
-            vy: 0,
-        };
+        const isCenter = e.uuid === centerUuid;
+        let x: number;
+        let y: number;
+        if (isCenter) {
+            x = cx;
+            y = cy;
+        } else {
+            const angle = (2 * Math.PI * i) / n - Math.PI / 2;
+            x = cx + ringRadius * Math.cos(angle) + (Math.random() - 0.5) * 24;
+            y = cy + ringRadius * Math.sin(angle) + (Math.random() - 0.5) * 24;
+        }
+        return {uuid: e.uuid, x, y, vx: 0, vy: 0, r: radiusOf(e.uuid)};
     });
 
     const nodeIndexMap = new Map<string, number>();
     nodes.forEach((node, i) => nodeIndexMap.set(node.uuid, i));
 
     // Force-directed simulation
-    const iterations = Math.min(150, 60 + n * 2);
-    const repulsionStrength = 4000 + n * 80;
-    const attractionStrength = 0.006;
-    const damping = 0.85;
+    const iterations = Math.min(400, 120 + n * 4);
+    const repulsionStrength = 9000 + n * 160;
+    const attractionStrength = 0.003;
+    const centerGravity = 0.004;
+    const damping = 0.82;
 
     for (let iter = 0; iter < iterations; iter++) {
         const temp = 1 - iter / iterations;
 
-        // Repulsion between all pairs
+        // Pairwise repulsion（距离越近推得越猛，半径参与最小间距）
         for (let i = 0; i < n; i++) {
             for (let j = i + 1; j < n; j++) {
-                let dx = nodes[j].x - nodes[i].x;
-                let dy = nodes[j].y - nodes[i].y;
+                const dx = nodes[j].x - nodes[i].x;
+                const dy = nodes[j].y - nodes[i].y;
                 let dist = Math.sqrt(dx * dx + dy * dy);
-                if (dist < 1) dist = 1;
+                const minDist = nodes[i].r + nodes[j].r + 26;
+                if (dist < 1) {
+                    dist = 1;
+                }
 
                 const force = (repulsionStrength * temp) / (dist * dist);
-                const fx = (dx / dist) * force;
-                const fy = (dy / dist) * force;
+                const overlap = Math.max(0, minDist - dist);
+                const push = overlap * 0.12;
+                const fx = (dx / dist) * (force + push);
+                const fy = (dy / dist) * (force + push);
 
                 nodes[i].vx -= fx;
                 nodes[i].vy -= fy;
@@ -114,16 +136,20 @@ function computeLayout(
             }
         }
 
-        // Attraction along edges
+        // Edge attraction
         for (const edge of edges) {
             const si = nodeIndexMap.get(edge.source);
             const ti = nodeIndexMap.get(edge.target);
-            if (si === undefined || ti === undefined) continue;
+            if (si === undefined || ti === undefined) {
+                continue;
+            }
 
             const dx = nodes[ti].x - nodes[si].x;
             const dy = nodes[ti].y - nodes[si].y;
             const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < 1) continue;
+            if (dist < 1) {
+                continue;
+            }
 
             const force = dist * attractionStrength * temp;
             const fx = (dx / dist) * force;
@@ -135,22 +161,74 @@ function computeLayout(
             nodes[ti].vy -= fy;
         }
 
-        // Center gravity
+        // Center gravity（只拉非中心节点；中心节点钉在正中）
         for (const node of nodes) {
-            node.vx += (cx - node.x) * 0.01 * temp;
-            node.vy += (cy - node.y) * 0.01 * temp;
+            if (node.uuid === centerUuid) {
+                node.vx = 0;
+                node.vy = 0;
+                node.x = cx;
+                node.y = cy;
+                continue;
+            }
+            node.vx += (cx - node.x) * centerGravity * temp;
+            node.vy += (cy - node.y) * centerGravity * temp;
         }
 
-        // Apply velocities with damping
+        // Integrate with damping + boundary
         for (const node of nodes) {
             node.vx *= damping;
             node.vy *= damping;
             node.x += node.vx;
             node.y += node.vy;
 
-            // Boundary constraints
-            node.x = Math.max(40, Math.min(width - 40, node.x));
-            node.y = Math.max(40, Math.min(height - 40, node.y));
+            node.x = Math.max(node.r + 8, Math.min(width - node.r - 8, node.x));
+            node.y = Math.max(node.r + 8, Math.min(height - node.r - 8, node.y));
+        }
+    }
+
+    // 碰撞分离收尾：多轮硬推开残余重叠（min 间距 = 两半径和 + 18）
+    for (let pass = 0; pass < 40; pass++) {
+        let moved = false;
+        for (let i = 0; i < n; i++) {
+            for (let j = i + 1; j < n; j++) {
+                let dx = nodes[j].x - nodes[i].x;
+                let dy = nodes[j].y - nodes[i].y;
+                let dist = Math.sqrt(dx * dx + dy * dy);
+                const minDist = nodes[i].r + nodes[j].r + 18;
+                if (dist >= minDist) {
+                    continue;
+                }
+                if (dist < 1) {
+                    dx = Math.random() - 0.5;
+                    dy = Math.random() - 0.5;
+                    dist = 1;
+                }
+                const overlap = (minDist - dist) / 2;
+                const ux = dx / dist;
+                const uy = dy / dist;
+
+                // 中心节点不动（钉在中心），只推对方
+                const iFixed = nodes[i].uuid === centerUuid;
+                const jFixed = nodes[j].uuid === centerUuid;
+                if (!iFixed) {
+                    nodes[i].x -= ux * overlap * (jFixed ? 2 : 1);
+                    nodes[i].y -= uy * overlap * (jFixed ? 2 : 1);
+                }
+                if (!jFixed) {
+                    nodes[j].x += ux * overlap * (iFixed ? 2 : 1);
+                    nodes[j].y += uy * overlap * (iFixed ? 2 : 1);
+                }
+                moved = true;
+            }
+        }
+        if (!moved) {
+            break;
+        }
+
+        // 边界再夹一次
+        for (const node of nodes) {
+            node.x = Math.max(node.r + 8, Math.min(width - node.r - 8, node.x));
+            node.y = Math.max(node.r + 8, Math.min(height - node.r - 8, node.y));
         }
     }
 
@@ -180,47 +258,39 @@ const KnowledgeGraph = ({
     const graphHeight = size.height;
     const onLayout = useCallback((e: {nativeEvent: {layout: {width: number; height: number}}}) => {
         const {width: w, height: h} = e.nativeEvent.layout;
-        if (w > 0 && h > 0) {
+        if (w > 0 && h > 0 && (w !== size.width || h !== size.height)) {
             setSize({width: w, height: h});
         }
-    }, []);
+    }, [size.width, size.height]);
 
-    // Compute node positions
-    const nodePositions = useMemo(() => {
-        return computeLayout(entities, relations, graphWidth, graphHeight);
-    }, [entities, relations, graphWidth, graphHeight]);
-
-    // Build relation count for node sizing
-    const relCountMap = useMemo(() => {
-        const map = new Map<string, number>();
-        entities.forEach((e) => map.set(e.uuid, 0));
-        relations.forEach((rel) => {
-            const src = entities.find((e) => e.uuid === rel.source || e.name === rel.source);
-            const tgt = entities.find((e) => e.uuid === rel.target || e.name === rel.target);
-            if (src) map.set(src.uuid, (map.get(src.uuid) || 0) + 1);
-            if (tgt) map.set(tgt.uuid, (map.get(tgt.uuid) || 0) + 1);
-        });
-        return map;
-    }, [entities, relations]);
-
-    // Get related nodes for highlighting
+    // 一跳邻居集合（配色/半径三档）
     const relatedUuids = useMemo(() => {
-        if (!selectedUuid) return new Set<string>();
+        if (!selectedUuid) {
+            return new Set<string>();
+        }
         const related = new Set<string>();
         for (const rel of relations) {
             const srcEntity = entities.find((e) => e.uuid === rel.source || e.name === rel.source);
             const tgtEntity = entities.find((e) => e.uuid === rel.target || e.name === rel.target);
-            if (srcEntity?.uuid === selectedUuid && tgtEntity) {
+            if (srcEntity?.uuid === selectedUuid && tgtEntity && tgtEntity.uuid !== selectedUuid) {
                 related.add(tgtEntity.uuid);
             }
-            if (tgtEntity?.uuid === selectedUuid && srcEntity) {
+            if (tgtEntity?.uuid === selectedUuid && srcEntity && srcEntity.uuid !== selectedUuid) {
                 related.add(srcEntity.uuid);
             }
         }
         return related;
     }, [selectedUuid, relations, entities]);
 
-    // Pan and zoom state
+    // 节点位置（可拖拽的 mutable 状态；数据/尺寸变化时重算布局）
+    const [positions, setPositions] = useState<Map<string, NodePosition>>(() => new Map());
+    useEffect(() => {
+        setPositions(computeLayout(entities, relations, graphWidth, graphHeight, selectedUuid));
+    }, [entities, relations, graphWidth, graphHeight, selectedUuid]);
+    const positionsRef = useRef(positions);
+    positionsRef.current = positions;
+
+    // Pan / zoom state
     const translateX = useSharedValue(0);
     const translateY = useSharedValue(0);
     const scale = useSharedValue(1);
@@ -228,29 +298,114 @@ const KnowledgeGraph = ({
     const savedTranslateY = useRef(0);
     const savedScale = useRef(1);
 
-    // Gesture handler
+    // 节点拖拽状态（点中节点=拖节点；否则拖全图；轻点=选中）
+    const dragMode = useSharedValue(false);
+    const dragUuidRef = useRef<string | null>(null);
+    const dragStartRef = useRef<NodePosition>({x: 0, y: 0});
+
+    // 命中检测：屏幕坐标 → 图坐标（screen = center + (g-center)*scale + translate）
+    const hitTest = useCallback((sx: number, sy: number): {uuid: string; pos: NodePosition} | null => {
+        const gX = (sx - translateX.value - graphWidth / 2) / scale.value + graphWidth / 2;
+        const gY = (sy - translateY.value - graphHeight / 2) / scale.value + graphHeight / 2;
+        let best: {uuid: string; pos: NodePosition; dist: number} | null = null;
+        for (const entity of entities) {
+            const pos = positionsRef.current.get(entity.uuid);
+            if (!pos) {
+                continue;
+            }
+            const isCenter = entity.uuid === selectedUuid;
+            const isRelated = relatedUuids.has(entity.uuid);
+            let r = NODE_RADIUS_OTHER;
+            if (isCenter) {
+                r = NODE_RADIUS_CENTER;
+            } else if (isRelated) {
+                r = NODE_RADIUS_RELATED;
+            }
+            const dist = Math.sqrt((gX - pos.x) ** 2 + (gY - pos.y) ** 2);
+            if (dist <= r + 12 && (!best || dist < best.dist)) {
+                best = {uuid: entity.uuid, pos, dist};
+            }
+        }
+        return best ? {uuid: best.uuid, pos: best.pos} : null;
+    }, [entities, selectedUuid, relatedUuids, graphWidth, graphHeight, translateX, translateY, scale]);
+
+    // 拖节点：位移按当前缩放换算回图坐标
+    const setNodePos = useCallback((dx: number, dy: number) => {
+        const uuid = dragUuidRef.current;
+        if (!uuid) {
+            return;
+        }
+        const s = scale.value || 1;
+        const start = dragStartRef.current;
+        const nx = start.x + dx / s;
+        const ny = start.y + dy / s;
+        setPositions((prev) => {
+            const next = new Map(prev);
+            next.set(uuid, {x: nx, y: ny});
+            return next;
+        });
+    }, [scale]);
+
+    // 轻点判定：位移极小且命中了节点 → 视为点击选中
+    const onPanEnd = useCallback((dx: number, dy: number) => {
+        const uuid = dragUuidRef.current;
+        if (uuid && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+            onSelectEntity(selectedUuid === uuid ? null : uuid);
+        }
+        dragUuidRef.current = null;
+        dragMode.value = false;
+    }, [onSelectEntity, selectedUuid, dragMode]);
+
+    const onPanStart = useCallback((sx: number, sy: number) => {
+        savedTranslateX.current = translateX.value;
+        savedTranslateY.current = translateY.value;
+        const hit = hitTest(sx, sy);
+        if (hit) {
+            dragUuidRef.current = hit.uuid;
+            dragStartRef.current = hit.pos;
+            dragMode.value = true;
+        } else {
+            dragUuidRef.current = null;
+            dragMode.value = false;
+        }
+    }, [hitTest, translateX, translateY, dragMode]);
+
+    const setNodePosJS = runOnJS(setNodePos);
+    const onPanEndJS = runOnJS(onPanEnd);
+    const onPanStartJS = runOnJS(onPanStart);
+
     const gesture = useMemo(() => {
         return Gesture.Simultaneous(
-            // Pan gesture
-            Gesture.Pan()
-                .onStart(() => {
-                    savedTranslateX.current = translateX.value;
-                    savedTranslateY.current = translateY.value;
-                })
-                .onUpdate((e) => {
-                    translateX.value = savedTranslateX.current + e.translationX;
-                    translateY.value = savedTranslateY.current + e.translationY;
+
+            // Pan：命中节点=拖节点（对齐 webapp 鼠标拖放），否则拖全图；轻点=选中
+            Gesture.Pan().
+                onStart((e) => {
+                    onPanStartJS(e.x, e.y);
+                }).
+                onUpdate((e) => {
+                    if (dragMode.value) {
+                        setNodePosJS(e.translationX, e.translationY);
+                    } else {
+                        translateX.value = savedTranslateX.current + e.translationX;
+                        translateY.value = savedTranslateY.current + e.translationY;
+                    }
+                }).
+                onEnd((e) => {
+                    if (dragMode.value) {
+                        onPanEndJS(e.translationX, e.translationY);
+                    }
                 }),
-            // Pinch gesture
-            Gesture.Pinch()
-                .onStart(() => {
+
+            // Pinch zoom
+            Gesture.Pinch().
+                onStart(() => {
                     savedScale.current = scale.value;
-                })
-                .onUpdate((e) => {
+                }).
+                onUpdate((e) => {
                     scale.value = Math.max(0.5, Math.min(3, savedScale.current * e.scale));
                 }),
         );
-    }, [translateX, translateY, scale]);
+    }, [translateX, translateY, scale, onPanStartJS, setNodePosJS, onPanEndJS, dragMode]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [
@@ -260,38 +415,29 @@ const KnowledgeGraph = ({
         ],
     }));
 
-    // Handle node press
-    const handleNodePress = useCallback((uuid: string) => {
-        onSelectEntity(selectedUuid === uuid ? null : uuid);
-    }, [selectedUuid, onSelectEntity]);
-
-    // Reset view
-    const handleReset = useCallback(() => {
-        translateX.value = withSpring(0);
-        translateY.value = withSpring(0);
-        scale.value = withSpring(1);
-    }, [translateX, translateY, scale]);
-
     if (entities.length === 0) {
         return (
             <View style={style.emptyContainer}>
-                <SvgText fill={changeOpacity(theme.centerChannelColor, 0.5)} fontSize={14} textAnchor='middle'>
+                <SvgText
+                    fill={changeOpacity(theme.centerChannelColor, 0.5)}
+                    fontSize={14}
+                    textAnchor='middle'
+                >
                     暂无图谱数据
                 </SvgText>
             </View>
         );
     }
 
-    // 节点半径/配色对齐 webapp smart_notebook_graph：
-    // 中心实体=绿（onlineIndicator）r38 描边加粗；一跳邻居=主题色 r32；其余=主题色半透明 r28
+    // 节点三档（中心/邻居/其余）：尺寸+颜色+透明度都区分，中心带光圈不会认错
     const getNodeRadius = (uuid: string): number => {
         if (uuid === selectedUuid) {
-            return 38;
+            return NODE_RADIUS_CENTER;
         }
         if (relatedUuids.has(uuid)) {
-            return 32;
+            return NODE_RADIUS_RELATED;
         }
-        return 28;
+        return NODE_RADIUS_OTHER;
     };
 
     const getNodeColor = (uuid: string): string => {
@@ -301,7 +447,7 @@ const KnowledgeGraph = ({
         if (relatedUuids.has(uuid)) {
             return theme.buttonBg;
         }
-        return changeOpacity(theme.buttonBg, 0.5);
+        return changeOpacity(theme.centerChannelColor, 0.25);
     };
 
     const getNodeTextColor = (uuid: string): string => {
@@ -311,6 +457,12 @@ const KnowledgeGraph = ({
         return theme.centerChannelColor;
     };
 
+    const getNodeFontSize = (uuid: string): number => {
+        if (uuid === selectedUuid) {
+            return 13;
+        }
+        return relatedUuids.has(uuid) ? 11 : 10;
+    };
 
     return (
         <View
@@ -319,16 +471,23 @@ const KnowledgeGraph = ({
         >
             <GestureDetector gesture={gesture}>
                 <Animated.View style={[style.graphContainer, animatedStyle]}>
-                    <Svg width={graphWidth} height={graphHeight}>
+                    <Svg
+                        width={graphWidth}
+                        height={graphHeight}
+                    >
                         {/* Edges */}
                         {relations.map((rel, idx) => {
                             const srcEntity = entities.find((e) => e.uuid === rel.source || e.name === rel.source);
                             const tgtEntity = entities.find((e) => e.uuid === rel.target || e.name === rel.target);
-                            if (!srcEntity || !tgtEntity) return null;
+                            if (!srcEntity || !tgtEntity) {
+                                return null;
+                            }
 
-                            const srcPos = nodePositions.get(srcEntity.uuid);
-                            const tgtPos = nodePositions.get(tgtEntity.uuid);
-                            if (!srcPos || !tgtPos) return null;
+                            const srcPos = positions.get(srcEntity.uuid);
+                            const tgtPos = positions.get(tgtEntity.uuid);
+                            if (!srcPos || !tgtPos) {
+                                return null;
+                            }
 
                             const midX = (srcPos.x + tgtPos.x) / 2;
                             const midY = (srcPos.y + tgtPos.y) / 2;
@@ -358,36 +517,47 @@ const KnowledgeGraph = ({
                             );
                         })}
 
-                        {/* Nodes */}
+                        {/* Nodes（点按/拖拽由手势统一处理） */}
                         {entities.map((entity) => {
-                            const pos = nodePositions.get(entity.uuid);
-                            if (!pos) return null;
+                            const pos = positions.get(entity.uuid);
+                            if (!pos) {
+                                return null;
+                            }
 
                             const radius = getNodeRadius(entity.uuid);
                             const color = getNodeColor(entity.uuid);
                             const textColor = getNodeTextColor(entity.uuid);
-                            const displayName = entity.name.length > 6
-                                ? entity.name.substring(0, 5) + '...'
-                                : entity.name;
+                            const isCenter = entity.uuid === selectedUuid;
+                            const displayName = entity.name.length > 8? entity.name.substring(0, 7) + '…': entity.name;
 
                             return (
-                                <G
-                                    key={entity.uuid}
-                                    onPress={() => handleNodePress(entity.uuid)}
-                                >
+                                <G key={entity.uuid}>
+                                    {isCenter && (
+
+                                        // 中心光圈（与其它节点拉开识别度）
+                                        <Circle
+                                            cx={pos.x}
+                                            cy={pos.y}
+                                            r={radius + 9}
+                                            fill='transparent'
+                                            stroke={changeOpacity(theme.onlineIndicator, 0.45)}
+                                            strokeWidth={2}
+                                        />
+                                    )}
                                     <Circle
                                         cx={pos.x}
                                         cy={pos.y}
                                         r={radius}
                                         fill={color}
-                                        stroke={entity.uuid === selectedUuid ? theme.onlineIndicator : 'transparent'}
-                                        strokeWidth={entity.uuid === selectedUuid ? 4 : 2}
+                                        stroke={isCenter ? theme.onlineIndicator : changeOpacity(theme.centerChannelColor, 0.35)}
+                                        strokeWidth={isCenter ? 4 : 1.5}
                                     />
                                     <SvgText
                                         x={pos.x}
-                                        y={pos.y + 4}
+                                        y={pos.y + 5}
                                         fill={textColor}
-                                        fontSize={11}
+                                        fontSize={getNodeFontSize(entity.uuid)}
+                                        fontWeight={isCenter ? 'bold' : 'normal'}
                                         textAnchor='middle'
                                     >
                                         {displayName}

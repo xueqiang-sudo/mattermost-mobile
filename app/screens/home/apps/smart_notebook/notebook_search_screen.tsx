@@ -85,7 +85,8 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
         };
     }, [serverUrl, channelId, term]);
 
-    // ── 图上点节点 → 该实体变新中心，拉它的一跳邻居合并进图（探索式挖关系） ──
+    // ── 图上点节点 → 整图替换为该实体的一跳邻居（跳转语义不叠加，对齐 webapp：
+    //    合并扩展实测图越点越乱） ──
     const handleEntityClick = useCallback(async (uuid: string | null) => {
         if (!uuid || expanding) {
             return;
@@ -98,24 +99,19 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
         } catch {
             // ignore
         }
-        if (userId) {
-            const graph = await fetchEntityGraph(serverUrl, userId, {uuid});
-            if (graph.entities.length > 0) {
-                const entityMap = new Map(graphEntities.map((e) => [e.uuid, e]));
-                for (const e of graph.entities) {
-                    entityMap.set(e.uuid, e);
+        try {
+            if (userId) {
+                const graph = await fetchEntityGraph(serverUrl, userId, {uuid});
+                if (graph.entities.length > 0) {
+                    setGraphEntities(graph.entities);
+                    setGraphRelations(graph.relations);
+                    setCenterUuid(uuid);
                 }
-                const relationMap = new Map(graphRelations.map((r) => [r.uuid, r]));
-                for (const r of graph.relations) {
-                    relationMap.set(r.uuid, r);
-                }
-                setGraphEntities(Array.from(entityMap.values()));
-                setGraphRelations(Array.from(relationMap.values()));
-                setCenterUuid(uuid);
             }
+        } finally {
+            setExpanding(false);
         }
-        setExpanding(false);
-    }, [serverUrl, expanding, graphEntities, graphRelations]);
+    }, [serverUrl, expanding]);
 
     // ── 笔记卡片 → sn_ 频道当日视图 ──
     const openDay = useCallback(async (date: string) => {

@@ -3143,6 +3143,8 @@
   "smart_notebook.search_empty": "No matching notes or knowledge. Try another keyword",
   "smart_notebook.search_entities": "Related knowledge · {count} entities",
   "smart_notebook.search_notes": "Notes · {count} matched",
+  "smart_notebook.tab_entities": "Entities",
+  "smart_notebook.tab_timeline": "Timeline",
   "smart_notebook.search_results": "Search results",
   "smart_notebook.search_graph_title": "Relations of \"{query}\"",
   "smart_notebook.query_banner": "Found {count} related entities",

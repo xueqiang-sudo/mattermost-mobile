@@ -3189,6 +3189,8 @@
   "smart_notebook.search_empty": "没有找到相关笔记和知识，换个关键词试试",
   "smart_notebook.search_entities": "相关知识 · {count} 个实体",
   "smart_notebook.search_notes": "笔记命中 · {count} 条",
+  "smart_notebook.tab_entities": "实体列表",
+  "smart_notebook.tab_timeline": "时间线",
   "smart_notebook.search_results": "搜索结果",
   "smart_notebook.search_graph_title": "「{query}」的关联",
   "smart_notebook.query_banner": "找到 {count} 个相关实体",

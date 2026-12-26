@@ -124,7 +124,7 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
             <Stack.Screen name={Screens.WORK_BRIEF} component={WorkBriefScreen} options={{headerShown: false}}/>
 
             {/* ── 智能笔记日期列表（首页卡片/应用Tab共用；点日期→sn_频道当日视图） ── */}
-            <Stack.Screen name={Screens.APPS_NOTEBOOK} component={NotebookListScreen} options={{title: '智能笔记'}}/>
+            <Stack.Screen name={Screens.APPS_NOTEBOOK} component={NotebookListScreen} options={{title: '智能笔记列表'}}/>
 
             {/* ── 个人客户/供应商管理（my-crm 插件，非 ERP 用户） ── */}
             <Stack.Screen

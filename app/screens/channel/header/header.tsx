@@ -167,11 +167,6 @@ const ChannelHeader = ({
         goToScreen(Screens.AI_ASSISTANT_PANEL, title, {channelId, teamId});
     }, [channelId, teamId, intl]);
 
-    const openKnowledgeNotes = useCallback(() => {
-        const title = intl.formatMessage({id: 'smart_notebook.title', defaultMessage: '主题列表'});
-        goToScreen(Screens.APPS_SMART_NOTEBOOK, title, {channelId});
-    }, [intl, channelId]);
-
     const isSmartNotebookChannel = channelName?.startsWith('sn_');
 
     // 智能笔记频道：当日视图的日期（今天/昨天/M月D日）做标题后缀，替代成员数 (N)
@@ -198,12 +193,6 @@ const ChannelHeader = ({
             return;
         }
 
-        // 智能笔记本频道：直接打开知识笔记页面，不弹下拉菜单
-        if (isSmartNotebookChannel) {
-            openKnowledgeNotes();
-            return;
-        }
-
         // Show overflow menu dropdown below the "..." button
         const menuItems: PlusMenuEntry[] = [];
 
@@ -224,15 +213,6 @@ const ChannelHeader = ({
             testID: 'channel_header.overflow.group_summary',
         });
 
-        if (isSmartNotebookChannel) {
-            menuItems.push({
-                labelId: 'channel_header.knowledge_notes',
-                defaultLabel: '知识笔记',
-                onPress: openKnowledgeNotes,
-                testID: 'channel_header.overflow.knowledge_notes',
-            });
-        }
-
         menuItems.push({
             labelId: 'screens.group_info',
             defaultLabel: 'Group Info',
@@ -251,7 +231,7 @@ const ChannelHeader = ({
             anchorTop: (pageY || 0) + buttonHeight + 4, // 4px gap below button
             items: menuItems,
         });
-    }, [channelType, isSmartNotebookChannel, openConsultation, openAIAssistant, openKnowledgeNotes, onTitlePress, openPlusMenu]);
+    }, [channelType, openConsultation, openAIAssistant, onTitlePress, openPlusMenu]);
 
     const openPlaybooksRuns = useCallback(() => {
         // If no active runs, create a new one instead

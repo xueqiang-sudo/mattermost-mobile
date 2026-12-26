@@ -3162,6 +3162,8 @@
   "smart_notebook.search_empty": "沒有找到相關筆記和知識，換個關鍵詞試試",
   "smart_notebook.search_entities": "相關知識 · {count} 個實體",
   "smart_notebook.search_notes": "筆記命中 · {count} 條",
+  "smart_notebook.tab_entities": "實體列表",
+  "smart_notebook.tab_timeline": "時間線",
   "smart_notebook.search_results": "搜索結果",
   "smart_notebook.search_graph_title": "「{query}」的關聯",
   "smart_notebook.query_banner": "找到 {count} 個相關實體",

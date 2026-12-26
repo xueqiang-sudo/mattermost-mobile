@@ -37,7 +37,7 @@ export default function SmartNotebookWrapper() {
             >
                 <Stack.Screen
                     name='NotebookList'
-                    options={{title: '智能笔记'}}
+                    options={{title: '智能笔记列表'}}
                 >
                     {() => <NotebookListScreen/>}
                 </Stack.Screen>

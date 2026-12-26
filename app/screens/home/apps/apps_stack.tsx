@@ -68,7 +68,7 @@ export function AppsStack({currentUser, currentTeam, rnnHomeComponentId}: AppsSt
                 <Stack.Screen name={Screens.KB_DETAIL} component={KbDetailScreen} options={{title: '文档详情'}}/>
                 <Stack.Screen name={Screens.KB_ADD} component={KbAddScreen} options={{title: '新建文档'}}/>
                 <Stack.Screen name={Screens.KB_EDIT} component={KbEditScreen} options={{title: '编辑文档'}}/>
-                <Stack.Screen name={Screens.APPS_NOTEBOOK} component={NotebookListScreen} options={{headerShown: true, title: '智能笔记'}}/>
+                <Stack.Screen name={Screens.APPS_NOTEBOOK} component={NotebookListScreen} options={{headerShown: true, title: '智能笔记列表'}}/>
                 <Stack.Screen name={Screens.APPS_SMART_NOTEBOOK} component={SmartNotebookScreen} options={{headerShown: false}}/>
                 <Stack.Screen name={Screens.APPS_PROMOTION} component={PromotionScreen} options={{title: '邀请统计'}}/>
                 <Stack.Screen name={Screens.APPS_ROLE_MANAGEMENT} component={RoleManagementScreen} options={{title: '角色管理'}}/>

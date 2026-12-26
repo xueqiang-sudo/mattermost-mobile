@@ -24,6 +24,7 @@ import {
     consumePendingNotebookDate,
     getCurrentNotebookDayLabel,
     NOTEBOOK_DAY_CHANGED_EVENT,
+    NOTEBOOK_DAY_REQUESTED_EVENT,
     setCurrentNotebookDayLabel,
 } from './notebook_jump';
 import {fetchNotebookPosts, type Post} from './smart_notebook_api';
@@ -80,11 +81,30 @@ const NotebookDayView = ({channelId}: Props) => {
     }, [selectedDate, loadDay]);
 
     // ── 频道切换重置（重新消费 pending date） ──
+    // 初次挂载必须跳过：initial state 已消费过 pending date，这里再消费只会
+    // 拿到 null 并把选中日期重置成今天（点历史日期总显示今天的根因）。
+    const firstRunRef = useRef(true);
     useEffect(() => {
+        if (firstRunRef.current) {
+            firstRunRef.current = false;
+            return;
+        }
         const pending = consumePendingNotebookDate();
         setSelectedDate(pending || todayStr());
         setDayPosts([]);
     }, [channelId]);
+
+    // ── 日期列表点条目：RNN 复用本屏（popTo/updateProps 不重挂载）时靠事件
+    //    收到新日期；fresh mount 靠 initial state 消费（事件在监听注册前已发） ──
+    useEffect(() => {
+        const listener = DeviceEventEmitter.addListener(NOTEBOOK_DAY_REQUESTED_EVENT, (date: string) => {
+            if (date && date !== todayStr()) {
+                consumePendingNotebookDate(); // 清掉 pending，避免后续 fresh mount 误用
+                setSelectedDate(date);
+            }
+        });
+        return () => listener.remove();
+    }, []);
 
     // ── 新帖到达：归今天的桶；正在看历史日期时自动切回今天（对齐 webapp） ──
     useEffect(() => {
