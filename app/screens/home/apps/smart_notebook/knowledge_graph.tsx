@@ -290,18 +290,20 @@ const KnowledgeGraph = ({
     const positionsRef = useRef(positions);
     positionsRef.current = positions;
 
-    // Pan / zoom state
+    // Pan / zoom state（全部 shared value——worklet 不能捕获普通 ref，
+    // 否则 UI 线程访问 .current 直接崩溃；对齐 channel.tsx 手势成熟写法）
     const translateX = useSharedValue(0);
     const translateY = useSharedValue(0);
     const scale = useSharedValue(1);
-    const savedTranslateX = useRef(0);
-    const savedTranslateY = useRef(0);
-    const savedScale = useRef(1);
+    const savedTranslateX = useSharedValue(0);
+    const savedTranslateY = useSharedValue(0);
+    const savedScale = useSharedValue(1);
 
-    // 节点拖拽状态（点中节点=拖节点；否则拖全图；轻点=选中）
+    // 节点拖拽（dragMode=shared；uuid/起点/刚拖过标记只在 JS 回调里用 ref）
     const dragMode = useSharedValue(false);
     const dragUuidRef = useRef<string | null>(null);
     const dragStartRef = useRef<NodePosition>({x: 0, y: 0});
+    const justDraggedRef = useRef(false);
 
     // 命中检测：屏幕坐标 → 图坐标（screen = center + (g-center)*scale + translate）
     const hitTest = useCallback((sx: number, sy: number): {uuid: string; pos: NodePosition} | null => {
@@ -346,19 +348,10 @@ const KnowledgeGraph = ({
         });
     }, [scale]);
 
-    // 轻点判定：位移极小且命中了节点 → 视为点击选中
-    const onPanEnd = useCallback((dx: number, dy: number) => {
-        const uuid = dragUuidRef.current;
-        if (uuid && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
-            onSelectEntity(selectedUuid === uuid ? null : uuid);
-        }
-        dragUuidRef.current = null;
-        dragMode.value = false;
-    }, [onSelectEntity, selectedUuid, dragMode]);
-
+    // 触摸落下（JS）：记录基准平移 + 命中检测决定拖节点还是拖全图
     const onPanStart = useCallback((sx: number, sy: number) => {
-        savedTranslateX.current = translateX.value;
-        savedTranslateY.current = translateY.value;
+        savedTranslateX.value = translateX.value;
+        savedTranslateY.value = translateY.value;
         const hit = hitTest(sx, sy);
         if (hit) {
             dragUuidRef.current = hit.uuid;
@@ -368,44 +361,67 @@ const KnowledgeGraph = ({
             dragUuidRef.current = null;
             dragMode.value = false;
         }
-    }, [hitTest, translateX, translateY, dragMode]);
+    }, [hitTest, translateX, translateY, savedTranslateX, savedTranslateY]);
+
+    // 手势结束（JS）：位移明显=拖拽，抑制紧随其后的 SVG 轻点
+    const onPanEnd = useCallback((dx: number, dy: number) => {
+        if (Math.abs(dx) >= 10 || Math.abs(dy) >= 10) {
+            justDraggedRef.current = true;
+        }
+        dragUuidRef.current = null;
+        dragMode.value = false;
+    }, []);
+
+    // 轻点节点（SVG onPress，JS 线程——旧版验证过的可靠路径）
+    const handleNodePress = useCallback((uuid: string) => {
+        if (justDraggedRef.current) {
+            justDraggedRef.current = false;
+            return;
+        }
+        onSelectEntity(selectedUuid === uuid ? null : uuid);
+    }, [onSelectEntity, selectedUuid]);
 
     const setNodePosJS = runOnJS(setNodePos);
-    const onPanEndJS = runOnJS(onPanEnd);
     const onPanStartJS = runOnJS(onPanStart);
+    const onPanEndJS = runOnJS(onPanEnd);
 
     const gesture = useMemo(() => {
         return Gesture.Simultaneous(
-
-            // Pan：命中节点=拖节点（对齐 webapp 鼠标拖放），否则拖全图；轻点=选中
-            Gesture.Pan().
-                onStart((e) => {
-                    onPanStartJS(e.x, e.y);
-                }).
-                onUpdate((e) => {
+            // Pan：触摸落下即命中检测（拖节点/拖全图；对齐 webapp 鼠标拖放）
+            Gesture.Pan()
+                .onTouchesDown((e) => {
+                    'worklet';
+                    if (e.numberOfTouches > 0) {
+                        onPanStartJS(e.allTouches[0].x, e.allTouches[0].y);
+                    }
+                })
+                .onUpdate((e) => {
+                    'worklet';
                     if (dragMode.value) {
                         setNodePosJS(e.translationX, e.translationY);
                     } else {
-                        translateX.value = savedTranslateX.current + e.translationX;
-                        translateY.value = savedTranslateY.current + e.translationY;
+                        translateX.value = savedTranslateX.value + e.translationX;
+                        translateY.value = savedTranslateY.value + e.translationY;
                     }
-                }).
-                onEnd((e) => {
+                })
+                .onEnd((e) => {
+                    'worklet';
                     if (dragMode.value) {
                         onPanEndJS(e.translationX, e.translationY);
                     }
                 }),
-
             // Pinch zoom
-            Gesture.Pinch().
-                onStart(() => {
-                    savedScale.current = scale.value;
-                }).
-                onUpdate((e) => {
-                    scale.value = Math.max(0.5, Math.min(3, savedScale.current * e.scale));
+            Gesture.Pinch()
+                .onStart(() => {
+                    'worklet';
+                    savedScale.value = scale.value;
+                })
+                .onUpdate((e) => {
+                    'worklet';
+                    scale.value = Math.max(0.5, Math.min(3, savedScale.value * e.scale));
                 }),
         );
-    }, [translateX, translateY, scale, onPanStartJS, setNodePosJS, onPanEndJS, dragMode]);
+    }, [translateX, translateY, scale, savedTranslateX, savedTranslateY, savedScale, onPanStartJS, setNodePosJS, onPanEndJS]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [
@@ -517,7 +533,7 @@ const KnowledgeGraph = ({
                             );
                         })}
 
-                        {/* Nodes（点按/拖拽由手势统一处理） */}
+                        {/* Nodes（轻点=SVG onPress 选中替换；拖拽=手势命中检测拖节点） */}
                         {entities.map((entity) => {
                             const pos = positions.get(entity.uuid);
                             if (!pos) {
@@ -531,7 +547,10 @@ const KnowledgeGraph = ({
                             const displayName = entity.name.length > 8? entity.name.substring(0, 7) + '…': entity.name;
 
                             return (
-                                <G key={entity.uuid}>
+                                <G
+                                    key={entity.uuid}
+                                    onPress={() => handleNodePress(entity.uuid)}
+                                >
                                     {isCenter && (
 
                                         // 中心光圈（与其它节点拉开识别度）
