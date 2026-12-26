@@ -83,13 +83,18 @@ export async function listDriveFiles(
     teamId: string,
     params: {parent_id?: string; scope?: string; owner_id?: string; page?: number; per_page?: number},
 ): Promise<{files: DriveFile[]; total_count: number}> {
-    const query = new URLSearchParams();
-    if (params.parent_id !== undefined) query.set('parent_id', params.parent_id);
-    if (params.scope) query.set('scope', params.scope);
-    if (params.owner_id) query.set('owner_id', params.owner_id);
-    query.set('page', String(params.page ?? 0));
-    query.set('per_page', String(params.per_page ?? 50));
-    const data = await apiFetch(serverUrl, `/api/v4/teams/${teamId}/drive/files?${query.toString()}`, {method: 'get'});
+    // 手动拼 query string：Hermes 引擎的 URLSearchParams 未实现 .set()
+    const parts = [`page=${params.page ?? 0}`, `per_page=${params.per_page ?? 50}`];
+    if (params.parent_id !== undefined) {
+        parts.push(`parent_id=${encodeURIComponent(params.parent_id)}`);
+    }
+    if (params.scope) {
+        parts.push(`scope=${encodeURIComponent(params.scope)}`);
+    }
+    if (params.owner_id) {
+        parts.push(`owner_id=${encodeURIComponent(params.owner_id)}`);
+    }
+    const data = await apiFetch(serverUrl, `/api/v4/teams/${teamId}/drive/files?${parts.join('&')}`, {method: 'get'});
     return {files: Array.isArray(data) ? data : [], total_count: 0};
 }
 
