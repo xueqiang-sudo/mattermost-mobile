@@ -143,7 +143,7 @@ const Channel = ({
         }) : undefined;
 
     /** 消息区从顶栏+公告栏底部开始，避免绝对定位顶栏（zIndex 10）或公告栏遮住消息 */
-    const marginTop = announcementBarHeight || defaultHeight;
+    const marginTop = isSmartNotebook ? 0 : (announcementBarHeight || defaultHeight);
 
     // 切换频道时重置公告栏高度，避免旧值导致消息区位置错误
     useEffect(() => {
@@ -191,16 +191,18 @@ const Channel = ({
             onLayout={onLayout}
             nativeID={componentId ? SecurityManager.getShieldScreenId(componentId) : undefined}
         >
-            <ChannelHeader
-                channelId={channelId}
-                componentId={componentId}
-                callsEnabledInChannel={isCallsEnabledInChannel}
-                groupCallsAllowed={groupCallsAllowed}
-                isTabletView={isTabletView}
-                shouldRenderBookmarks={shouldRender}
-                shouldRenderChannelBanner={includeChannelBanner}
-                onAnnouncementBarHeightChange={setAnnouncementBarHeight}
-            />
+            {!isSmartNotebook && (
+                <ChannelHeader
+                    channelId={channelId}
+                    componentId={componentId}
+                    callsEnabledInChannel={isCallsEnabledInChannel}
+                    groupCallsAllowed={groupCallsAllowed}
+                    isTabletView={isTabletView}
+                    shouldRenderBookmarks={shouldRender}
+                    shouldRenderChannelBanner={includeChannelBanner}
+                    onAnnouncementBarHeightChange={setAnnouncementBarHeight}
+                />
+            )}
             {shouldRender &&
                 <ExtraKeyboardProvider>
                     <View style={[styles.messageArea, {marginTop, backgroundColor: getChatListBackdropColor(theme)}]}>

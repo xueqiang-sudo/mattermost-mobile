@@ -3158,6 +3158,7 @@
   "smart_notebook.initializing": "正在初始化...",
   "smart_notebook.error": "無法加載知識圖譜",
   "smart_notebook.search_placeholder": "搜索筆記和知識…",
+  "smart_notebook.search_btn": "搜索",
   "smart_notebook.search_empty": "沒有找到相關筆記和知識，換個關鍵詞試試",
   "smart_notebook.search_entities": "相關知識 · {count} 個實體",
   "smart_notebook.search_notes": "筆記命中 · {count} 條",

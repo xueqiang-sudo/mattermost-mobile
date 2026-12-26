@@ -27,12 +27,12 @@ import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
-import NetworkManager from '@managers/network_manager';
 import {getCurrentTeamId, getCurrentUserId} from '@queries/servers/system';
 import {goToScreen, popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
+import KnowledgeGraph from './knowledge_graph';
 import NoteCard from './note_card';
 import {setPendingNotebookDate} from './notebook_jump';
 import {
@@ -41,6 +41,7 @@ import {
     queryGraph,
     searchNotebookPosts,
     type GraphEntity,
+    type GraphRelation,
     type NotebookDaySummary,
     type Post,
 } from './smart_notebook_api';
@@ -79,7 +80,7 @@ const NotebookListScreen = () => {
     const [searching, setSearching] = useState(false);
     const [noteResults, setNoteResults] = useState<Post[]>([]);
     const [entityResults, setEntityResults] = useState<GraphEntity[]>([]);
-    const [profiles, setProfiles] = useState<Record<string, UserProfile>>({});
+    const [entityRelations, setEntityRelations] = useState<GraphRelation[]>([]);
 
     const today = todayStr();
 
@@ -268,59 +269,44 @@ const NotebookListScreen = () => {
         } catch {
             // 图谱路失败不阻塞
         }
-        const [notes, entities] = await Promise.all([
+        const [notes, entitiesAndRelations] = await Promise.all([
             searchNotebookPosts(serverUrl, channelId, q),
             (async () => {
                 if (!userId) {
-                    return [] as GraphEntity[];
+                    return {entities: [] as GraphEntity[], relations: [] as GraphRelation[]};
                 }
                 try {
                     const result = await queryGraph(serverUrl, userId, q, 10);
                     if (Array.isArray(result)) {
-                        return result as GraphEntity[];
+                        return {entities: result as GraphEntity[], relations: [] as GraphRelation[]};
                     }
-                    return (result?.entities || []) as GraphEntity[];
+                    return {
+                        entities: (result?.entities || []) as GraphEntity[],
+                        relations: (result?.relations || []) as GraphRelation[],
+                    };
                 } catch {
-                    return [] as GraphEntity[];
+                    return {entities: [] as GraphEntity[], relations: [] as GraphRelation[]};
                 }
             })(),
         ]);
         setNoteResults(notes);
-        setEntityResults(entities);
+        setEntityResults(entitiesAndRelations.entities);
+        setEntityRelations(entitiesAndRelations.relations);
         setSearching(false);
-
-        // 补齐搜索结果作者档案
-        const profilesMap = {...profiles};
-        const missing = Array.from(new Set(notes.map((p) => p.user_id).filter((id) => Boolean(id) && !profilesMap[id])));
-        if (missing.length > 0) {
-            try {
-                const client = NetworkManager.getClient(serverUrl);
-                const list = await client.getProfilesByIds(missing);
-                for (const u of list) {
-                    profilesMap[u.id] = u;
-                }
-                setProfiles(profilesMap);
-            } catch {
-                // 档案缺失走占位头像
-            }
-        }
-    }, [serverUrl, channelId, profiles]);
+    }, [serverUrl, channelId]);
 
     const clearSearch = useCallback(() => {
         setSearch('');
         setSearchActive(false);
         setNoteResults([]);
         setEntityResults([]);
+        setEntityRelations([]);
     }, []);
 
-    // ── 主题列表/图谱入口（对齐 webapp 头部知识图谱按钮） ──
+    // ── 图谱入口：点搜索图谱中的节点 → 图谱屏聚焦该实体 ──
     const goToTopicGraph = useCallback((entity: GraphEntity) => {
         goToScreen(Screens.APPS_SMART_NOTEBOOK, entity.name, {focusEntity: entity});
     }, []);
-
-    const goToTopicGraphList = useCallback(() => {
-        goToScreen(Screens.APPS_SMART_NOTEBOOK, intl.formatMessage({id: 'ai_agent.smart_notebook', defaultMessage: '主题列表'}), {});
-    }, [intl]);
 
     // ── 渲染：搜索结果模式 ──
     const renderSearchResults = () => (
@@ -349,35 +335,24 @@ const NotebookListScreen = () => {
                     keyExtractor={(item: {type: 'entities' | 'notes'}) => item.type}
                     renderItem={({item}: {item: {type: 'entities' | 'notes'}}) => {
                         if (item.type === 'entities') {
+                            // 语义命中直接显示知识图谱（对齐 webapp：点实体开图谱；用户决策用图谱展示）
                             return (
                                 <View style={style.searchSection}>
                                     <Text style={style.searchSectionTitle}>
                                         {intl.formatMessage({id: 'smart_notebook.search_entities', defaultMessage: '相关知识 · {count} 个实体'}, {count: entityResults.length})}
                                     </Text>
-                                    <View style={style.entityChipRow}>
-                                        {entityResults.map((e) => (
-                                            <TouchableOpacity
-                                                key={e.uuid || e.name}
-                                                style={style.entityChip}
-                                                onPress={() => goToTopicGraph(e)}
-                                            >
-                                                <Text
-                                                    style={style.entityChipName}
-                                                    numberOfLines={1}
-                                                >
-                                                    {e.name}
-                                                </Text>
-                                                {entitySubLabel(e) ? (
-                                                    <Text
-                                                        style={style.entityChipType}
-                                                        numberOfLines={1}
-                                                    >
-                                                        {entitySubLabel(e)}
-                                                    </Text>
-                                                ) : null}
-                                            </TouchableOpacity>
-                                        ))}
-                                    </View>
+                                    <KnowledgeGraph
+                                        entities={entityResults}
+                                        relations={entityRelations}
+                                        selectedUuid={null}
+                                        onSelectEntity={(uuid) => {
+                                            const entity = entityResults.find((e) => e.uuid === uuid);
+                                            if (entity) {
+                                                goToTopicGraph(entity);
+                                            }
+                                        }}
+                                        theme={theme}
+                                    />
                                 </View>
                             );
                         }
@@ -396,7 +371,6 @@ const NotebookListScreen = () => {
                                             <Text style={style.searchNoteDate}>{dayLabel(date)}</Text>
                                             <NoteCard
                                                 post={post}
-                                                profile={profiles[post.user_id]}
                                                 highlight={search.trim()}
                                             />
                                         </TouchableOpacity>
@@ -534,15 +508,20 @@ const NotebookListScreen = () => {
                         </TouchableOpacity>
                     )}
                 </View>
+                {/* 文本搜索按钮（用户决策：替代图标按钮，与键盘 return 并存） */}
                 <TouchableOpacity
-                    style={style.graphButton}
-                    onPress={goToTopicGraphList}
+                    style={style.searchTextBtn}
+                    onPress={() => doSearch(search)}
+                    disabled={searching || !search.trim()}
                 >
-                    <CompassIcon
-                        name='notebook-outline'
-                        size={20}
-                        color={theme.buttonBg}
-                    />
+                    <Text
+                        style={[
+                            style.searchTextBtnLabel,
+                            (searching || !search.trim()) && style.searchTextBtnDisabled,
+                        ]}
+                    >
+                        {intl.formatMessage({id: 'smart_notebook.search_btn', defaultMessage: '搜索'})}
+                    </Text>
                 </TouchableOpacity>
             </View>
 
@@ -552,16 +531,6 @@ const NotebookListScreen = () => {
         </SafeAreaView>
     );
 };
-
-/** 实体 chip 副标签：Graphiti 实体类型/摘要首词（对齐 webapp entitySubLabel） */
-function entitySubLabel(e: GraphEntity): string {
-    const type = String(e.attributes?.type || e.attributes?.entity_type || '').trim();
-    if (type) {
-        return type;
-    }
-    const summary = String(e.summary || '').trim();
-    return summary ? summary.slice(0, 12) : '';
-}
 
 function formatDateFromCreateAt(createAt: number): string {
     const d = new Date(createAt);
@@ -621,9 +590,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         color: theme.centerChannelColor,
         padding: 0,
     },
-    graphButton: {
-        padding: 8,
-    },
 
     listContent: {
         paddingHorizontal: 16,
@@ -668,6 +634,19 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         marginTop: 2,
     },
 
+    // 文本搜索按钮
+    searchTextBtn: {
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+    },
+    searchTextBtnLabel: {
+        ...typography('Body', 100, 'SemiBold'),
+        color: theme.buttonBg,
+    },
+    searchTextBtnDisabled: {
+        opacity: 0.4,
+    },
+
     // ── 搜索结果 ──
     searchSection: {
         marginBottom: 16,
@@ -676,29 +655,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 75, 'SemiBold'),
         color: changeOpacity(theme.centerChannelColor, 0.64),
         marginBottom: 8,
-    },
-    entityChipRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 8,
-    },
-    entityChip: {
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: changeOpacity(theme.buttonBg, 0.4),
-        backgroundColor: changeOpacity(theme.buttonBg, 0.06),
-        paddingHorizontal: 10,
-        paddingVertical: 8,
-        maxWidth: 200,
-    },
-    entityChipName: {
-        ...typography('Body', 75, 'SemiBold'),
-        color: theme.buttonBg,
-    },
-    entityChipType: {
-        ...typography('Body', 50),
-        color: changeOpacity(theme.centerChannelColor, 0.56),
-        marginTop: 1,
     },
     searchNoteDate: {
         ...typography('Body', 50),

@@ -3139,6 +3139,7 @@
   "smart_notebook.initializing": "Initializing...",
   "smart_notebook.error": "Failed to load knowledge graph",
   "smart_notebook.search_placeholder": "Search notes and knowledge…",
+  "smart_notebook.search_btn": "Search",
   "smart_notebook.search_empty": "No matching notes or knowledge. Try another keyword",
   "smart_notebook.search_entities": "Related knowledge · {count} entities",
   "smart_notebook.search_notes": "Notes · {count} matched",

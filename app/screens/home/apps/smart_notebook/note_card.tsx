@@ -1,15 +1,15 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 智能笔记本笔记卡片（对齐 webapp note_card：当日视图与搜索结果模式共用）：
-// 头像/作者/时刻 + 正文（可选关键词高亮）+ 附件 chips（点击文件预览）。
+// 智能笔记本笔记卡片（当日视图与搜索结果模式共用）。
+// sn_ 频道是用户私有频道、笔记都是本人发的（用户决策）：不显示头像和昵称，
+// 只保留时刻 + 正文（可选关键词高亮）+ 附件 chips（点击文件预览）。
 
 import React, {useCallback, useMemo} from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 
 import {buildFileUrl} from '@actions/remote/file';
 import CompassIcon from '@components/compass_icon';
-import ContactAvatar from '@components/contact_avatar';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import {showMediaViewer} from '@utils/gallery';
@@ -20,20 +20,17 @@ import type {Post} from './smart_notebook_api';
 
 type Props = {
     post: Post;
-    profile?: UserProfile | null;
 
     /** 搜索结果模式：关键词高亮 */
     highlight?: string;
 };
 
-const NoteCard = ({post, profile, highlight}: Props) => {
+const NoteCard = ({post, highlight}: Props) => {
     const theme = useTheme();
     const serverUrl = useServerUrl();
     const style = getStyleSheet(theme);
 
     const files = useMemo(() => (post.metadata?.files || []) as FileInfo[], [post.metadata?.files]);
-
-    const displayName = profile?.nickname || profile?.username || '';
 
     const time = useMemo(() => {
         const d = new Date(post.create_at);
@@ -53,17 +50,7 @@ const NoteCard = ({post, profile, highlight}: Props) => {
 
     return (
         <View style={style.card}>
-            <View style={style.avatarRow}>
-                <ContactAvatar
-                    employee={profile || undefined}
-                    size={28}
-                />
-                <Text
-                    style={style.author}
-                    numberOfLines={1}
-                >
-                    {displayName}
-                </Text>
+            <View style={style.topRow}>
                 <Text style={style.time}>
                     {time}
                 </Text>
@@ -86,10 +73,7 @@ const NoteCard = ({post, profile, highlight}: Props) => {
                                 size={16}
                                 color={changeOpacity(theme.centerChannelColor, 0.64)}
                             />
-                            <Text
-                                style={style.fileName}
-                                numberOfLines={1}
-                            >
+                            <Text style={style.fileName} numberOfLines={1}>
                                 {file.name}
                             </Text>
                             {Boolean(file.size) && (
@@ -172,16 +156,10 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         padding: 12,
         marginBottom: 8,
     },
-    avatarRow: {
+    topRow: {
         flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        marginBottom: 6,
-    },
-    author: {
-        ...typography('Body', 75, 'SemiBold'),
-        color: theme.centerChannelColor,
-        flex: 1,
+        justifyContent: 'flex-end',
+        marginBottom: 4,
     },
     time: {
         ...typography('Body', 50),
