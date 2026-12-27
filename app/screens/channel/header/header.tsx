@@ -257,6 +257,11 @@ const ChannelHeader = ({
     const rightButtons = useMemo(() => {
         const buttons: HeaderRightButton[] = [];
 
+        // 智能笔记频道：纯笔记视图，右上角不放任何按钮（「…」菜单项均与笔记无关）
+        if (isSmartNotebookChannel) {
+            return buttons;
+        }
+
         // 手机微信风格：仅保留「…」，AI功能等收入底部菜单
         if (isTablet && isPlaybooksEnabled && !isDMorGM) {
             buttons.push({
@@ -275,7 +280,7 @@ const ChannelHeader = ({
         });
 
         return buttons;
-    }, [isTablet, isPlaybooksEnabled, playbooksActiveRuns, isDMorGM, onChannelQuickAction, openPlaybooksRuns]);
+    }, [isTablet, isPlaybooksEnabled, playbooksActiveRuns, isDMorGM, isSmartNotebookChannel, onChannelQuickAction, openPlaybooksRuns]);
 
     let title = displayName;
     let titleSuffix: string | undefined;
