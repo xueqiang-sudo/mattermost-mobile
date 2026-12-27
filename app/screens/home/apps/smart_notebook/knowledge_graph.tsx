@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, {Circle, Line, Text as SvgText, G} from 'react-native-svg';
 
+import {debugLog} from '@store/debug_log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 
 import type {GraphEntity, GraphRelation} from './smart_notebook_api';
@@ -370,6 +371,7 @@ const KnowledgeGraph = ({
             dragMode.value = false;
         }
         downInfoRef.current = {x: sx, y: sy, uuid: hit?.uuid ?? null, multi: downInfoRef.current?.multi ?? false};
+        debugLog('[kgraph] touch down', sx, sy, 'hit=', hit?.uuid ?? 'none');
     }, [hitTest, translateX, translateY, savedTranslateX, savedTranslateY]);
 
     // 第二根手指落下（捏合）：本次触摸不判轻点
@@ -386,6 +388,7 @@ const KnowledgeGraph = ({
     }, []);
 
     // 手指抬起（JS）：位移小于阈值=轻点；300ms 内同节点两次轻点=双击，否则单击
+    // （skip/drag 不打日志——touch down 之后没有 tap 日志即说明未判为轻点）
     const onTouchUp = useCallback((x: number, y: number) => {
         const down = downInfoRef.current;
         downInfoRef.current = null;
@@ -398,10 +401,12 @@ const KnowledgeGraph = ({
         const now = Date.now();
         const last = lastTapRef.current;
         if (last && last.uuid === down.uuid && now - last.time <= 300) {
+            debugLog('[kgraph] tap double → activate', down.uuid);
             lastTapRef.current = null;
             onEntityActivate(down.uuid);
             return;
         }
+        debugLog('[kgraph] tap single → select', down.uuid);
         lastTapRef.current = {uuid: down.uuid, time: now};
         onSelectEntity(down.uuid);
     }, [onSelectEntity, onEntityActivate]);

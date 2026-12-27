@@ -18,6 +18,7 @@ import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {getCurrentTeamId, getCurrentUserId} from '@queries/servers/system';
+import {debugLog} from '@store/debug_log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -95,6 +96,7 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
             setDetailEntity(null);
             return;
         }
+        debugLog('[kgraph] search select → detail panel', uuid);
         setDetailEntity(graphEntities.find((e) => e.uuid === uuid) || null);
     }, [graphEntities]);
 
@@ -104,6 +106,7 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
         if (uuid === centerUuid || expanding) {
             return;
         }
+        debugLog('[kgraph] search activate → fetch subgraph', uuid);
         setDetailEntity(null);
         setExpanding(true);
         let userId = '';
@@ -116,6 +119,7 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
         try {
             if (userId) {
                 const graph = await fetchEntityGraph(serverUrl, userId, {uuid});
+                debugLog('[kgraph] search activate fetched', `${graph.entities.length} entities`);
                 if (graph.entities.length > 0) {
                     setGraphEntities(graph.entities);
                     setGraphRelations(graph.relations);

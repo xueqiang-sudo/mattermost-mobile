@@ -18,6 +18,7 @@ import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import {getCurrentUserId} from '@queries/servers/system';
 import {popTopScreen} from '@screens/navigation';
+import {debugLog} from '@store/debug_log';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -119,6 +120,7 @@ const GraphScreen = ({entityUuid, entityName, userId: propUserId}: Props) => {
             setDetailEntity(null);
             return;
         }
+        debugLog('[kgraph] graph select → detail panel', uuid);
         setDetailEntity(entities.find((e) => e.uuid === uuid) || null);
     }, [entities]);
 
@@ -127,6 +129,7 @@ const GraphScreen = ({entityUuid, entityName, userId: propUserId}: Props) => {
         if (!uuid || uuid === centerUuid || loading) {
             return;
         }
+        debugLog('[kgraph] graph activate → load subgraph', uuid);
         setDetailEntity(null);
         loadGraph(uuid);
     }, [centerUuid, loading, loadGraph]);
