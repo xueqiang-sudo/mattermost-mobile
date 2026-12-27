@@ -3175,6 +3175,7 @@
   "smart_notebook.graph_empty": "暫無圖譜數據，寫筆記後自動同步",
   "smart_notebook.graph_stats": "{entities} 個實體 · {relations} 條關係",
   "smart_notebook.graph_focus": "聚焦",
+  "smart_notebook.graph.double_tap_hint": "雙擊跳轉到該實體",
   "smart_notebook.title": "實體列表",
   "workbench.tab.smart_notebook": "智能筆記",
   "workspace.schedules.title": "日程安排",

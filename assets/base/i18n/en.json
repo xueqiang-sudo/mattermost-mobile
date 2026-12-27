@@ -3156,6 +3156,7 @@
   "smart_notebook.graph_empty": "No graph data yet. It syncs automatically after you write notes",
   "smart_notebook.graph_stats": "{entities} entities · {relations} relations",
   "smart_notebook.graph_focus": "Focus",
+  "smart_notebook.graph.double_tap_hint": "Double-tap to navigate to this entity",
   "snack.bar.agent.regenerate.error": "Failed to regenerate response",
   "snack.bar.agent.stop.error": "Failed to stop generation",
   "snack.bar.agent.tool.approval.error": "Failed to submit tool approval",

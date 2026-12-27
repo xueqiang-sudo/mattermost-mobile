@@ -3202,6 +3202,7 @@
   "smart_notebook.graph_empty": "暂无图谱数据，写笔记后自动同步",
   "smart_notebook.graph_stats": "{entities} 个实体 · {relations} 条关系",
   "smart_notebook.graph_focus": "聚焦",
+  "smart_notebook.graph.double_tap_hint": "双击跳转到该实体",
   "snack.bar.agent.regenerate.error": "Failed to regenerate response",
   "snack.bar.agent.stop.error": "Failed to stop generation",
   "snack.bar.agent.tool.approval.error": "Failed to submit tool approval",

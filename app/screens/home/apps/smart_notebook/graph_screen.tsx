@@ -4,7 +4,8 @@
 // 知识图谱屏（对齐 webapp smart_notebook_graph_overlay 最新实现）：
 // 点实体列表条目/搜索图谱节点 → entity-graph?uuid= 端点直接取该实体的
 // 一跳邻居子图（服务端查询，替代旧「拉全量实体+关系再前端过滤」——旧路径首查慢）；
-// 点节点 = 整图替换为该实体的一跳邻居（跳转语义，不叠加——合并扩展实测太乱）。
+// 单击节点 = 详情面板、双击节点 = 整图替换为该实体的一跳邻居（对齐 webapp
+// 单击/双击语义，不叠加——合并扩展实测太乱）。
 // 实体名由 RNN topBar 标题显示；中心实体绿色高亮带光圈（配色见 knowledge_graph）。
 
 import React, {useCallback, useEffect, useState} from 'react';
@@ -20,6 +21,7 @@ import {popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
+import GraphDetailPanel from './graph_detail_panel';
 import KnowledgeGraph from './knowledge_graph';
 import {
     fetchEntityGraph,
@@ -46,6 +48,7 @@ const GraphScreen = ({entityUuid, entityName, userId: propUserId}: Props) => {
     const [entities, setEntities] = useState<GraphEntity[]>([]);
     const [relations, setRelations] = useState<GraphRelation[]>([]);
     const [centerUuid, setCenterUuid] = useState<string | null>(entityUuid || null);
+    const [detailEntity, setDetailEntity] = useState<GraphEntity | null>(null);
 
     // ── 拉取某实体的一跳邻居子图（整图替换；uid 可显式传入——init 里
     //    setUserId 后闭包仍读旧值，需把当次解析的 uid 直接带进来） ──
@@ -110,11 +113,21 @@ const GraphScreen = ({entityUuid, entityName, userId: propUserId}: Props) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [serverUrl, propUserId, entityUuid, entityName]);
 
-    // ── 点节点 = 整图替换为该实体的一跳邻居（对齐 webapp 跳转语义，不叠加） ──
+    // ── 单击节点 → 详情面板（不换图，对齐 webapp 单击语义） ──
     const handleSelectEntity = useCallback((uuid: string | null) => {
+        if (!uuid) {
+            setDetailEntity(null);
+            return;
+        }
+        setDetailEntity(entities.find((e) => e.uuid === uuid) || null);
+    }, [entities]);
+
+    // ── 双击节点 / 聚焦按钮 = 整图替换为该实体的一跳邻居（对齐 webapp 双击跳转，不叠加） ──
+    const handleActivateEntity = useCallback((uuid: string) => {
         if (!uuid || uuid === centerUuid || loading) {
             return;
         }
+        setDetailEntity(null);
         loadGraph(uuid);
     }, [centerUuid, loading, loadGraph]);
 
@@ -178,16 +191,25 @@ const GraphScreen = ({entityUuid, entityName, userId: propUserId}: Props) => {
             edges={['left', 'right']}
             style={style.container}
         >
-            {/* 图谱（点节点整图替换；实体名由 RNN topBar 标题显示） */}
+            {/* 图谱（单击节点=详情面板、双击=整图替换；实体名由 RNN topBar 标题显示） */}
             <View style={style.graphBox}>
                 <KnowledgeGraph
                     entities={entities}
                     relations={relations}
                     selectedUuid={centerUuid}
                     onSelectEntity={handleSelectEntity}
+                    onEntityActivate={handleActivateEntity}
                     theme={theme}
                 />
             </View>
+            {detailEntity && (
+                <GraphDetailPanel
+                    entity={detailEntity}
+                    isCenter={detailEntity.uuid === centerUuid}
+                    onActivate={() => handleActivateEntity(detailEntity.uuid)}
+                    onClose={() => setDetailEntity(null)}
+                />
+            )}
         </SafeAreaView>
     );
 };

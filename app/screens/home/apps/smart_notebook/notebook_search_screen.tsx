@@ -2,8 +2,9 @@
 // See LICENSE.txt for license information.
 
 // 智能笔记搜索结果独立屏（对齐 webapp 搜索结果模式）：
-// 关联图谱为主结果（entity-graph，CONTAINS 严格匹配无语义兜底；点节点=该实体
-// 变新中心并拉它的一跳邻居合并进图）+ 笔记原文命中折叠区（点卡片跳当日视图）。
+// 关联图谱为主结果（entity-graph，CONTAINS 严格匹配无语义兜底；单击节点=详情
+// 面板、双击节点=整图替换为该实体的一跳邻居，对齐 webapp 单击/双击语义）
+// + 笔记原文命中区（点卡片跳当日视图）。
 // header 由 RNN topBar 提供（左上角返回键 → 回智能笔记日期列表）。
 
 import React, {useCallback, useEffect, useState} from 'react';
@@ -20,6 +21,7 @@ import {getCurrentTeamId, getCurrentUserId} from '@queries/servers/system';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
+import GraphDetailPanel from './graph_detail_panel';
 import KnowledgeGraph from './knowledge_graph';
 import NoteCard from './note_card';
 import {setPendingNotebookDate} from './notebook_jump';
@@ -46,7 +48,8 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
 
     const [loading, setLoading] = useState(true);
     const [notes, setNotes] = useState<Post[]>([]);
-    const [notesOpen, setNotesOpen] = useState(false);
+    const [notesOpen, setNotesOpen] = useState(true);
+    const [detailEntity, setDetailEntity] = useState<GraphEntity | null>(null);
     const [graphEntities, setGraphEntities] = useState<GraphEntity[]>([]);
     const [graphRelations, setGraphRelations] = useState<GraphRelation[]>([]);
     const [centerUuid, setCenterUuid] = useState<string | undefined>(undefined);
@@ -77,6 +80,7 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
             setGraphEntities(graph.entities);
             setGraphRelations(graph.relations);
             setCenterUuid(graph.seeds[0]);
+            setDetailEntity(null);
             setLoading(false);
         };
         run();
@@ -85,12 +89,22 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
         };
     }, [serverUrl, channelId, term]);
 
-    // ── 图上点节点 → 整图替换为该实体的一跳邻居（跳转语义不叠加，对齐 webapp：
-    //    合并扩展实测图越点越乱） ──
-    const handleEntityClick = useCallback(async (uuid: string | null) => {
-        if (!uuid || expanding) {
+    // ── 单击节点 → 详情面板（不换图，对齐 webapp 单击语义） ──
+    const handleEntitySelect = useCallback((uuid: string | null) => {
+        if (!uuid) {
+            setDetailEntity(null);
             return;
         }
+        setDetailEntity(graphEntities.find((e) => e.uuid === uuid) || null);
+    }, [graphEntities]);
+
+    // ── 双击节点 / 聚焦按钮 → 整图替换为该实体的一跳邻居（跳转语义不叠加，
+    //    对齐 webapp 双击跳转：合并扩展实测图越点越乱） ──
+    const handleEntityActivate = useCallback(async (uuid: string) => {
+        if (uuid === centerUuid || expanding) {
+            return;
+        }
+        setDetailEntity(null);
         setExpanding(true);
         let userId = '';
         try {
@@ -111,7 +125,7 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
         } finally {
             setExpanding(false);
         }
-    }, [serverUrl, expanding]);
+    }, [serverUrl, expanding, centerUuid]);
 
     // ── 笔记卡片 → sn_ 频道当日视图 ──
     const openDay = useCallback(async (date: string) => {
@@ -187,10 +201,19 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
                             entities={graphEntities}
                             relations={graphRelations}
                             selectedUuid={centerUuid ?? null}
-                            onSelectEntity={handleEntityClick}
+                            onSelectEntity={handleEntitySelect}
+                            onEntityActivate={handleEntityActivate}
                             theme={theme}
                             height={420}
                         />
+                        {detailEntity && (
+                            <GraphDetailPanel
+                                entity={detailEntity}
+                                isCenter={detailEntity.uuid === centerUuid}
+                                onActivate={() => handleEntityActivate(detailEntity.uuid)}
+                                onClose={() => setDetailEntity(null)}
+                            />
+                        )}
                     </View>
                 ) : null}
 

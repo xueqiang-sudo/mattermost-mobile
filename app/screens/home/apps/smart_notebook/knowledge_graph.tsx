@@ -35,7 +35,10 @@ type KnowledgeGraphProps = {
     entities: GraphEntity[];
     relations: GraphRelation[];
     selectedUuid: string | null;
+    /** 单击节点 → 选中显示详情面板（不换图，对齐 webapp 单击语义） */
     onSelectEntity: (uuid: string | null) => void;
+    /** 双击节点 → 整图替换为该实体的一跳邻居（对齐 webapp 双击跳转） */
+    onEntityActivate: (uuid: string) => void;
     theme: Theme;
 
     /** ScrollView 场景需显式给高；缺省 flex:1 填满父容器（onLayout 实测尺寸布局） */
@@ -246,6 +249,7 @@ const KnowledgeGraph = ({
     relations,
     selectedUuid,
     onSelectEntity,
+    onEntityActivate,
     theme,
     height,
 }: KnowledgeGraphProps) => {
@@ -372,14 +376,24 @@ const KnowledgeGraph = ({
         dragMode.value = false;
     }, []);
 
-    // 轻点节点（SVG onPress，JS 线程——旧版验证过的可靠路径）
+    // 轻点节点（SVG onPress，JS 线程——旧版验证过的可靠路径）：
+    // 300ms 内同节点两次轻点=双击（激活跳转），否则单击（选中显示详情面板）
+    const lastTapRef = useRef<{uuid: string; time: number} | null>(null);
     const handleNodePress = useCallback((uuid: string) => {
         if (justDraggedRef.current) {
             justDraggedRef.current = false;
             return;
         }
-        onSelectEntity(selectedUuid === uuid ? null : uuid);
-    }, [onSelectEntity, selectedUuid]);
+        const now = Date.now();
+        const last = lastTapRef.current;
+        if (last && last.uuid === uuid && now - last.time <= 300) {
+            lastTapRef.current = null;
+            onEntityActivate(uuid);
+            return;
+        }
+        lastTapRef.current = {uuid, time: now};
+        onSelectEntity(uuid);
+    }, [onSelectEntity, onEntityActivate]);
 
     const setNodePosJS = runOnJS(setNodePos);
     const onPanStartJS = runOnJS(onPanStart);
@@ -533,7 +547,7 @@ const KnowledgeGraph = ({
                             );
                         })}
 
-                        {/* Nodes（轻点=SVG onPress 选中替换；拖拽=手势命中检测拖节点） */}
+                        {/* Nodes（轻点=SVG onPress 选中；双击=跳转换图；拖拽=手势命中检测拖节点） */}
                         {entities.map((entity) => {
                             const pos = positions.get(entity.uuid);
                             if (!pos) {
