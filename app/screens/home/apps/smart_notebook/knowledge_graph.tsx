@@ -295,6 +295,11 @@ const KnowledgeGraph = ({
     const positionsRef = useRef(positions);
     positionsRef.current = positions;
 
+    // 挂载即打点：无此行=包不含本代码（打日志验证 build 新旧，无需点击）
+    useEffect(() => {
+        debugLog('[kgraph] KnowledgeGraph mounted, tap=Gesture.Tap');
+    }, []);
+
     // Pan / zoom state（全部 shared value——worklet 不能捕获普通 ref，
     // 否则 UI 线程访问 .current 直接崩溃；对齐 channel.tsx 手势成熟写法）
     const translateX = useSharedValue(0);
@@ -309,9 +314,7 @@ const KnowledgeGraph = ({
     const dragUuidRef = useRef<string | null>(null);
     const dragStartRef = useRef<NodePosition>({x: 0, y: 0});
 
-    // 轻点不走 SVG onPress（其老 TouchableMixin 与 RNGH 共存会崩，718 实测单击
-    // SIGABRT），统一走 RNGH 触摸回调：down 记录命中节点，up 时位移小即轻点
-    const downInfoRef = useRef<{x: number; y: number; uuid: string | null; multi: boolean} | null>(null);
+    // 轻点判定（双击窗口用）：300ms 内同节点两次轻点
     const lastTapRef = useRef<{uuid: string; time: number} | null>(null);
 
     // 命中检测：屏幕坐标 → 图坐标（screen = center + (g-center)*scale + translate）
@@ -357,8 +360,9 @@ const KnowledgeGraph = ({
         });
     }, [scale]);
 
-    // 触摸落下（JS）：记录基准平移 + 命中检测决定拖节点还是拖全图
-    const onPanStart = useCallback((sx: number, sy: number) => {
+    // 手势开始（JS，Pan.onBegin=手指落下即回调）：记录基准平移 + 命中检测
+    // 决定拖节点还是拖全图
+    const onGestureBegin = useCallback((sx: number, sy: number) => {
         savedTranslateX.value = translateX.value;
         savedTranslateY.value = translateY.value;
         const hit = hitTest(sx, sy);
@@ -370,16 +374,8 @@ const KnowledgeGraph = ({
             dragUuidRef.current = null;
             dragMode.value = false;
         }
-        downInfoRef.current = {x: sx, y: sy, uuid: hit?.uuid ?? null, multi: downInfoRef.current?.multi ?? false};
-        debugLog('[kgraph] touch down', sx, sy, 'hit=', hit?.uuid ?? 'none');
+        debugLog('[kgraph] gesture begin', sx, sy, 'hit=', hit?.uuid ?? 'none');
     }, [hitTest, translateX, translateY, savedTranslateX, savedTranslateY]);
-
-    // 第二根手指落下（捏合）：本次触摸不判轻点
-    const onMultiTouch = useCallback(() => {
-        if (downInfoRef.current) {
-            downInfoRef.current.multi = true;
-        }
-    }, []);
 
     // 手势结束（JS）：拖拽收尾
     const onPanEnd = useCallback(() => {
@@ -387,55 +383,38 @@ const KnowledgeGraph = ({
         dragMode.value = false;
     }, []);
 
-    // 手指抬起（JS）：位移小于阈值=轻点；300ms 内同节点两次轻点=双击，否则单击
-    // （skip/drag 不打日志——touch down 之后没有 tap 日志即说明未判为轻点）
-    const onTouchUp = useCallback((x: number, y: number) => {
-        const down = downInfoRef.current;
-        downInfoRef.current = null;
-        if (!down || down.multi || !down.uuid) {
-            return;
-        }
-        if (Math.abs(x - down.x) >= 10 || Math.abs(y - down.y) >= 10) {
+    // 轻点（JS，Gesture.Tap 成功回调——Tap 在 image_preview 等屏生产验证过；
+    // 位移/时长由 Tap 原生把关）：命中节点→单击选中/300ms 内二次=双击跳转
+    const onTap = useCallback((x: number, y: number) => {
+        const hit = hitTest(x, y);
+        if (!hit?.uuid) {
             return;
         }
         const now = Date.now();
         const last = lastTapRef.current;
-        if (last && last.uuid === down.uuid && now - last.time <= 300) {
-            debugLog('[kgraph] tap double → activate', down.uuid);
+        if (last && last.uuid === hit.uuid && now - last.time <= 300) {
+            debugLog('[kgraph] tap double → activate', hit.uuid);
             lastTapRef.current = null;
-            onEntityActivate(down.uuid);
+            onEntityActivate(hit.uuid);
             return;
         }
-        debugLog('[kgraph] tap single → select', down.uuid);
-        lastTapRef.current = {uuid: down.uuid, time: now};
-        onSelectEntity(down.uuid);
-    }, [onSelectEntity, onEntityActivate]);
+        debugLog('[kgraph] tap single → select', hit.uuid);
+        lastTapRef.current = {uuid: hit.uuid, time: now};
+        onSelectEntity(hit.uuid);
+    }, [hitTest, onSelectEntity, onEntityActivate]);
 
     const setNodePosJS = runOnJS(setNodePos);
-    const onPanStartJS = runOnJS(onPanStart);
-    const onMultiTouchJS = runOnJS(onMultiTouch);
+    const onGestureBeginJS = runOnJS(onGestureBegin);
     const onPanEndJS = runOnJS(onPanEnd);
-    const onTouchUpJS = runOnJS(onTouchUp);
+    const onTapJS = runOnJS(onTap);
 
     const gesture = useMemo(() => {
         return Gesture.Simultaneous(
-            // Pan：触摸落下即命中检测（拖节点/拖全图，对齐 webapp 鼠标拖放）；
-            // 手指抬起位移小=轻点（不走 SVG onPress，见 downInfoRef 注释）
+            // Pan：onBegin（手指落下）即命中检测（拖节点/拖全图，对齐 webapp 鼠标拖放）
             Gesture.Pan()
-                .onTouchesDown((e) => {
+                .onBegin((e) => {
                     'worklet';
-                    if (e.numberOfTouches > 0) {
-                        onPanStartJS(e.allTouches[0].x, e.allTouches[0].y);
-                        if (e.numberOfTouches > 1) {
-                            onMultiTouchJS();
-                        }
-                    }
-                })
-                .onTouchesUp((e) => {
-                    'worklet';
-                    if (e.changedTouches.length > 0) {
-                        onTouchUpJS(e.changedTouches[0].x, e.changedTouches[0].y);
-                    }
+                    onGestureBeginJS(e.x, e.y);
                 })
                 .onUpdate((e) => {
                     'worklet';
@@ -462,8 +441,17 @@ const KnowledgeGraph = ({
                     'worklet';
                     scale.value = Math.max(0.5, Math.min(3, savedScale.value * e.scale));
                 }),
+            // Tap：轻点判定（单击选中/双击跳转；不走 SVG onPress 也不走
+            // onTouchesDown/Up 触摸回调——两者均为图谱独有路径，真机均崩）
+            Gesture.Tap()
+                .onEnd((e, success) => {
+                    'worklet';
+                    if (success) {
+                        onTapJS(e.x, e.y);
+                    }
+                }),
         );
-    }, [translateX, translateY, scale, savedTranslateX, savedTranslateY, savedScale, onPanStartJS, onMultiTouchJS, onTouchUpJS, setNodePosJS, onPanEndJS]);
+    }, [translateX, translateY, scale, savedTranslateX, savedTranslateY, savedScale, onGestureBeginJS, onTapJS, setNodePosJS, onPanEndJS]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [
