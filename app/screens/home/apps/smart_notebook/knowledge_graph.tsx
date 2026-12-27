@@ -403,55 +403,51 @@ const KnowledgeGraph = ({
         onSelectEntity(hit.uuid);
     }, [hitTest, onSelectEntity, onEntityActivate]);
 
-    const setNodePosJS = runOnJS(setNodePos);
-    const onGestureBeginJS = runOnJS(onGestureBegin);
-    const onPanEndJS = runOnJS(onPanEnd);
-    const onTapJS = runOnJS(onTap);
-
-    const gesture = useMemo(() => {
-        return Gesture.Simultaneous(
-            // Pan：onBegin（手指落下）即命中检测（拖节点/拖全图，对齐 webapp 鼠标拖放）
-            Gesture.Pan()
-                .onBegin((e) => {
-                    'worklet';
-                    onGestureBeginJS(e.x, e.y);
-                })
-                .onUpdate((e) => {
-                    'worklet';
-                    if (dragMode.value) {
-                        setNodePosJS(e.translationX, e.translationY);
-                    } else {
-                        translateX.value = savedTranslateX.value + e.translationX;
-                        translateY.value = savedTranslateY.value + e.translationY;
-                    }
-                })
-                .onEnd(() => {
-                    'worklet';
-                    if (dragMode.value) {
-                        onPanEndJS();
-                    }
-                }),
-            // Pinch zoom
-            Gesture.Pinch()
-                .onStart(() => {
-                    'worklet';
-                    savedScale.value = scale.value;
-                })
-                .onUpdate((e) => {
-                    'worklet';
-                    scale.value = Math.max(0.5, Math.min(3, savedScale.value * e.scale));
-                }),
-            // Tap：轻点判定（单击选中/双击跳转；不走 SVG onPress 也不走
-            // onTouchesDown/Up 触摸回调——两者均为图谱独有路径，真机均崩）
-            Gesture.Tap()
-                .onEnd((e, success) => {
-                    'worklet';
-                    if (success) {
-                        onTapJS(e.x, e.y);
-                    }
-                }),
-        );
-    }, [translateX, translateY, scale, savedTranslateX, savedTranslateY, savedScale, onGestureBeginJS, onTapJS, setNodePosJS, onPanEndJS]);
+    // 手势构建对齐生产验证写法（image_preview/transformer 同款）：render 直接
+    // 组合、worklet 内只做 shared value 运算 + 内联 runOnJS(fn)(args)——不预包装
+    // 闭包捕获（预包装为图谱独有写法，真机崩）、也不用 useMemo
+    const gesture = Gesture.Simultaneous(
+        // Pan：onBegin（手指落下）即命中检测（拖节点/拖全图，对齐 webapp 鼠标拖放）
+        Gesture.Pan()
+            .onBegin((e) => {
+                'worklet';
+                runOnJS(onGestureBegin)(e.x, e.y);
+            })
+            .onUpdate((e) => {
+                'worklet';
+                if (dragMode.value) {
+                    runOnJS(setNodePos)(e.translationX, e.translationY);
+                } else {
+                    translateX.value = savedTranslateX.value + e.translationX;
+                    translateY.value = savedTranslateY.value + e.translationY;
+                }
+            })
+            .onEnd(() => {
+                'worklet';
+                if (dragMode.value) {
+                    runOnJS(onPanEnd)();
+                }
+            }),
+        // Pinch zoom
+        Gesture.Pinch()
+            .onStart(() => {
+                'worklet';
+                savedScale.value = scale.value;
+            })
+            .onUpdate((e) => {
+                'worklet';
+                scale.value = Math.max(0.5, Math.min(3, savedScale.value * e.scale));
+            }),
+        // Tap：轻点判定（单击选中/双击跳转；不走 SVG onPress 也不走
+        // onTouchesDown/Up 触摸回调——两者均为图谱独有路径，真机均崩）
+        Gesture.Tap()
+            .onEnd((e, success) => {
+                'worklet';
+                if (success) {
+                    runOnJS(onTap)(e.x, e.y);
+                }
+            }),
+    );
 
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [
