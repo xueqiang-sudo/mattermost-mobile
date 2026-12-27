@@ -303,11 +303,15 @@ const KnowledgeGraph = ({
     const savedTranslateY = useSharedValue(0);
     const savedScale = useSharedValue(1);
 
-    // 节点拖拽（dragMode=shared；uuid/起点/刚拖过标记只在 JS 回调里用 ref）
+    // 节点拖拽（dragMode=shared；uuid/起点只在 JS 回调里用 ref）
     const dragMode = useSharedValue(false);
     const dragUuidRef = useRef<string | null>(null);
     const dragStartRef = useRef<NodePosition>({x: 0, y: 0});
-    const justDraggedRef = useRef(false);
+
+    // 轻点不走 SVG onPress（其老 TouchableMixin 与 RNGH 共存会崩，718 实测单击
+    // SIGABRT），统一走 RNGH 触摸回调：down 记录命中节点，up 时位移小即轻点
+    const downInfoRef = useRef<{x: number; y: number; uuid: string | null; multi: boolean} | null>(null);
+    const lastTapRef = useRef<{uuid: string; time: number} | null>(null);
 
     // 命中检测：屏幕坐标 → 图坐标（screen = center + (g-center)*scale + translate）
     const hitTest = useCallback((sx: number, sy: number): {uuid: string; pos: NodePosition} | null => {
@@ -365,48 +369,67 @@ const KnowledgeGraph = ({
             dragUuidRef.current = null;
             dragMode.value = false;
         }
+        downInfoRef.current = {x: sx, y: sy, uuid: hit?.uuid ?? null, multi: downInfoRef.current?.multi ?? false};
     }, [hitTest, translateX, translateY, savedTranslateX, savedTranslateY]);
 
-    // 手势结束（JS）：位移明显=拖拽，抑制紧随其后的 SVG 轻点
-    const onPanEnd = useCallback((dx: number, dy: number) => {
-        if (Math.abs(dx) >= 10 || Math.abs(dy) >= 10) {
-            justDraggedRef.current = true;
+    // 第二根手指落下（捏合）：本次触摸不判轻点
+    const onMultiTouch = useCallback(() => {
+        if (downInfoRef.current) {
+            downInfoRef.current.multi = true;
         }
+    }, []);
+
+    // 手势结束（JS）：拖拽收尾
+    const onPanEnd = useCallback(() => {
         dragUuidRef.current = null;
         dragMode.value = false;
     }, []);
 
-    // 轻点节点（SVG onPress，JS 线程——旧版验证过的可靠路径）：
-    // 300ms 内同节点两次轻点=双击（激活跳转），否则单击（选中显示详情面板）
-    const lastTapRef = useRef<{uuid: string; time: number} | null>(null);
-    const handleNodePress = useCallback((uuid: string) => {
-        if (justDraggedRef.current) {
-            justDraggedRef.current = false;
+    // 手指抬起（JS）：位移小于阈值=轻点；300ms 内同节点两次轻点=双击，否则单击
+    const onTouchUp = useCallback((x: number, y: number) => {
+        const down = downInfoRef.current;
+        downInfoRef.current = null;
+        if (!down || down.multi || !down.uuid) {
+            return;
+        }
+        if (Math.abs(x - down.x) >= 10 || Math.abs(y - down.y) >= 10) {
             return;
         }
         const now = Date.now();
         const last = lastTapRef.current;
-        if (last && last.uuid === uuid && now - last.time <= 300) {
+        if (last && last.uuid === down.uuid && now - last.time <= 300) {
             lastTapRef.current = null;
-            onEntityActivate(uuid);
+            onEntityActivate(down.uuid);
             return;
         }
-        lastTapRef.current = {uuid, time: now};
-        onSelectEntity(uuid);
+        lastTapRef.current = {uuid: down.uuid, time: now};
+        onSelectEntity(down.uuid);
     }, [onSelectEntity, onEntityActivate]);
 
     const setNodePosJS = runOnJS(setNodePos);
     const onPanStartJS = runOnJS(onPanStart);
+    const onMultiTouchJS = runOnJS(onMultiTouch);
     const onPanEndJS = runOnJS(onPanEnd);
+    const onTouchUpJS = runOnJS(onTouchUp);
 
     const gesture = useMemo(() => {
         return Gesture.Simultaneous(
-            // Pan：触摸落下即命中检测（拖节点/拖全图；对齐 webapp 鼠标拖放）
+            // Pan：触摸落下即命中检测（拖节点/拖全图，对齐 webapp 鼠标拖放）；
+            // 手指抬起位移小=轻点（不走 SVG onPress，见 downInfoRef 注释）
             Gesture.Pan()
                 .onTouchesDown((e) => {
                     'worklet';
                     if (e.numberOfTouches > 0) {
                         onPanStartJS(e.allTouches[0].x, e.allTouches[0].y);
+                        if (e.numberOfTouches > 1) {
+                            onMultiTouchJS();
+                        }
+                    }
+                })
+                .onTouchesUp((e) => {
+                    'worklet';
+                    if (e.changedTouches.length > 0) {
+                        onTouchUpJS(e.changedTouches[0].x, e.changedTouches[0].y);
                     }
                 })
                 .onUpdate((e) => {
@@ -418,10 +441,10 @@ const KnowledgeGraph = ({
                         translateY.value = savedTranslateY.value + e.translationY;
                     }
                 })
-                .onEnd((e) => {
+                .onEnd(() => {
                     'worklet';
                     if (dragMode.value) {
-                        onPanEndJS(e.translationX, e.translationY);
+                        onPanEndJS();
                     }
                 }),
             // Pinch zoom
@@ -435,7 +458,7 @@ const KnowledgeGraph = ({
                     scale.value = Math.max(0.5, Math.min(3, savedScale.value * e.scale));
                 }),
         );
-    }, [translateX, translateY, scale, savedTranslateX, savedTranslateY, savedScale, onPanStartJS, setNodePosJS, onPanEndJS]);
+    }, [translateX, translateY, scale, savedTranslateX, savedTranslateY, savedScale, onPanStartJS, onMultiTouchJS, onTouchUpJS, setNodePosJS, onPanEndJS]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [
@@ -547,7 +570,8 @@ const KnowledgeGraph = ({
                             );
                         })}
 
-                        {/* Nodes（轻点=SVG onPress 选中；双击=跳转换图；拖拽=手势命中检测拖节点） */}
+                        {/* Nodes（无触摸处理器：轻点/双击/拖拽全走 RNGH 手势，
+                            避免react-native-svg老 TouchableMixin 与 RNGH 共存崩溃） */}
                         {entities.map((entity) => {
                             const pos = positions.get(entity.uuid);
                             if (!pos) {
@@ -561,10 +585,7 @@ const KnowledgeGraph = ({
                             const displayName = entity.name.length > 8? entity.name.substring(0, 7) + '…': entity.name;
 
                             return (
-                                <G
-                                    key={entity.uuid}
-                                    onPress={() => handleNodePress(entity.uuid)}
-                                >
+                                <G key={entity.uuid}>
                                     {isCenter && (
 
                                         // 中心光圈（与其它节点拉开识别度）
