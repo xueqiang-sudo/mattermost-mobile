@@ -65,6 +65,8 @@
 		7F0F4B0A24BA173900E14C60 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 7F0F4B0924BA173900E14C60 /* LaunchScreen.storyboard */; };
 		7F151D3E221B062700FAD8F3 /* RuntimeUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F151D3D221B062700FAD8F3 /* RuntimeUtils.swift */; };
 		7F1EB88527FDE361002E7EEC /* GekidouWrapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1EB88427FDE361002E7EEC /* GekidouWrapper.swift */; };
+		9A6DE0012E0A140000000001 /* AgeDeclarationModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A6DE0032E0A140000000003 /* AgeDeclarationModule.swift */; };
+		9A6DE0022E0A140000000002 /* AgeDeclarationModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 9A6DE0042E0A140000000004 /* AgeDeclarationModule.m */; };
 		7F1EBFCE286F2AE200824AF1 /* MultipleAttachmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1EBFCD286F2AE200824AF1 /* MultipleAttachmentView.swift */; };
 		7F1EBFD0286F2B2C00824AF1 /* RemoveAttachmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1EBFCF286F2B2C00824AF1 /* RemoveAttachmentView.swift */; };
 		7F292A711E8AB73400A450A3 /* SplashScreenResource in Resources */ = {isa = PBXBuildFile; fileRef = 7F292A701E8AB73400A450A3 /* SplashScreenResource */; };
@@ -287,6 +289,8 @@
 		7F5E9A132BFE011400F00001 /* Expo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Dedalix/Expo.plist; sourceTree = "<group>"; };
 		7F151D43221B082A00FAD8F3 /* Dedalix-Bridging-Header.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = "Dedalix-Bridging-Header.h"; path = "Dedalix/Dedalix-Bridging-Header.h"; sourceTree = "<group>"; };
 		7F1EB88427FDE361002E7EEC /* GekidouWrapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GekidouWrapper.swift; sourceTree = "<group>"; };
+		9A6DE0032E0A140000000003 /* AgeDeclarationModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dedalix/AgeDeclaration/AgeDeclarationModule.swift; sourceTree = "<group>"; };
+		9A6DE0042E0A140000000004 /* AgeDeclarationModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Dedalix/AgeDeclaration/AgeDeclarationModule.m; sourceTree = "<group>"; };
 		7F1EBFCD286F2AE200824AF1 /* MultipleAttachmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultipleAttachmentView.swift; sourceTree = "<group>"; };
 		7F1EBFCF286F2B2C00824AF1 /* RemoveAttachmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoveAttachmentView.swift; sourceTree = "<group>"; };
 		7F25B626270F666D00F32373 /* Metropolis-Light.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Metropolis-Light.ttf"; path = "../assets/fonts/Metropolis-Light.ttf"; sourceTree = "<group>"; };
@@ -480,6 +484,8 @@
 				7F151D43221B082A00FAD8F3 /* Dedalix-Bridging-Header.h */,
 				7F0F4B0924BA173900E14C60 /* LaunchScreen.storyboard */,
 				C9A1070F2BBD7C8700753CDC /* PrivacyInfo.xcprivacy */,
+				9A6DE0032E0A140000000003 /* AgeDeclarationModule.swift */,
+				9A6DE0042E0A140000000004 /* AgeDeclarationModule.m */,
 			);
 			name = Dedalix;
 			sourceTree = "<group>";
@@ -1480,6 +1486,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				7F1EB88527FDE361002E7EEC /* GekidouWrapper.swift in Sources */,
+				9A6DE0012E0A140000000001 /* AgeDeclarationModule.swift in Sources */,
+				9A6DE0022E0A140000000002 /* AgeDeclarationModule.m in Sources */,
 				7FCEFB9326B7934F006DC1DE /* SDWebImageDownloaderOperation+Swizzle.m in Sources */,
 				13B07FBC1A68108700A75B9A /* AppDelegate.mm in Sources */,
 				7F151D3E221B062700FAD8F3 /* RuntimeUtils.swift in Sources */,

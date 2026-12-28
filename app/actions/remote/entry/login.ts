@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+import {NativeModules, Platform} from 'react-native';
+
 import {fetchConfigAndLicense} from '@actions/remote/systems';
 import {startBackgroundSync} from '@actions/remote/channel_sync';
 import DatabaseManager from '@database/manager';
@@ -44,6 +46,20 @@ export async function loginEntry({serverUrl}: AfterLoginArgs): Promise<{error?: 
             SecurityManager.addServer(serverUrl, clData.config, false, intunePolicy);
             WebsocketManager.createClient(serverUrl, credentials.token, credentials.preauthSecret);
             await WebsocketManager.initializeClient(serverUrl, 'Login');
+
+            // Declared Age Range（App Store 2.3.6 Age Assurance 合规）：登录成功
+            // 后请求声明年龄区间——iOS 26+ 首次弹系统授权 sheet（原生模块每设备
+            // 只请求一次，结果落 UserDefaults）；iOS 26 以下/Android 静默跳过。
+            // 不阻塞登录流程，结果仅记录（企业协作工具不做未成年限制）。
+            if (Platform.OS === 'ios') {
+                NativeModules.AgeDeclarationModule?.requestDeclaredAgeRange?.().
+                    then((result: unknown) => {
+                        debugLog('[AgeDeclaration] result:', JSON.stringify(result));
+                    }).
+                    catch((err: unknown) => {
+                        debugLog('[AgeDeclaration] error:', String(err));
+                    });
+            }
 
             // 启动后台全量异步增量同步（不阻塞登录流程）
             debugLog('[Login] calling startBackgroundSync');
