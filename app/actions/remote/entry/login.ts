@@ -57,11 +57,13 @@ export async function loginEntry({serverUrl}: AfterLoginArgs): Promise<{error?: 
                 if (ageModule?.requestDeclaredAgeRange) {
                     // 登录→首页转场瞬间 RCTPresentedViewController 拿到的是正在销毁
                     // 的登录屏，从它呈现系统 sheet 静默失败且 promise 永不返回（真机
-                    // 实测 requesting 后无 result）→ 延迟 3s 等界面稳定再触发；15s
-                    // 未返回自动重试一次（此时 UI 必然稳定），彻底排除转场窗口
-                    const requestAge = (attempt: number) => {
-                        debugLog(`[AgeDeclaration] requesting (attempt ${attempt})...`);
-                        let settled = false;
+                    // 实测 requesting 后无 result）→ 延迟 3s 等界面稳定后单次触发。
+                    // 不做15s自动重试：sheet 弹出后等用户操作常超15s，重试会叠出
+                    // 第二张 sheet（真机实测弹2次）；挂起场景由下次启动 loginEntry
+                    // 天然重试兜底（原生未落结果即不缓存），超时仅打日志便于定位
+                    let settled = false;
+                    setTimeout(() => {
+                        debugLog('[AgeDeclaration] requesting...');
                         ageModule.requestDeclaredAgeRange!().
                             then((result: unknown) => {
                                 settled = true;
@@ -72,13 +74,11 @@ export async function loginEntry({serverUrl}: AfterLoginArgs): Promise<{error?: 
                                 debugLog('[AgeDeclaration] error:', String(err));
                             });
                         setTimeout(() => {
-                            if (!settled && attempt === 1) {
-                                debugLog('[AgeDeclaration] timeout (原生未返回), retrying...');
-                                requestAge(2);
+                            if (!settled) {
+                                debugLog('[AgeDeclaration] timeout (原生未返回，下次启动将自然重试)');
                             }
                         }, 15000);
-                    };
-                    setTimeout(() => requestAge(1), 3000);
+                    }, 3000);
                 } else {
                     debugLog('[AgeDeclaration] module missing (旧包或原生模块未注册)');
                 }
