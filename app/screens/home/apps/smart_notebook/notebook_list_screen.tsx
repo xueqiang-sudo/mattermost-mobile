@@ -14,10 +14,8 @@ import {
     ActivityIndicator,
     DeviceEventEmitter,
     FlatList,
-    Keyboard,
     StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
 } from 'react-native';
@@ -71,8 +69,6 @@ const NotebookListScreen = () => {
     const [error, setError] = useState<string | null>(null);
     const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
 
-    const [search, setSearch] = useState('');
-
     // 列表 Tab：时间线（按日期分组的笔记）｜实体列表（全量实体，分页自动加载）
     const [listTab, setListTab] = useState<'timeline' | 'entities'>('timeline');
     const [entities, setEntities] = useState<GraphEntity[]>([]);
@@ -82,33 +78,62 @@ const NotebookListScreen = () => {
     const entitiesOffsetRef = useRef(0);
     const entitiesLoadingRef = useRef(false);
     const entityUuidsRef = useRef<Set<string>>(new Set());
+    const consecutiveDupPagesRef = useRef(0);
     const ENTITY_PAGE_SIZE = 30;
     const [entityUserId, setEntityUserId] = useState('');
 
     const today = todayStr();
 
+    // ── 搜索：栈头右上角图标 → 独立搜索屏（屏内自带输入框，对齐 webapp：
+    //    CONTAINS 严格匹配无语义兜底） ──
+    const openSearch = useCallback(() => {
+        if (!channelId) {
+            return;
+        }
+        goToScreen(Screens.NOTEBOOK_SEARCH, intl.formatMessage({id: 'smart_notebook.search_title', defaultMessage: '搜索笔记'}), {
+            channelId,
+            query: '',
+        });
+    }, [channelId, intl]);
+
     // 根级返回键：RNN wrapper（WORKSPACE_NOTEBOOK）里本屏是嵌套栈根节点、无默认返回箭头，
     // 显式放一个（popTopScreen 弹出整个 wrapper）；WorkspaceStack 内有栈父级、走默认返回。
+    // 右上角搜索图标 → 独立搜索屏（屏内自带输入框，替代原列表顶部搜索栏）。
     useLayoutEffect(() => {
+        const options: Record<string, unknown> = {
+            headerRight: () => (
+                <TouchableOpacity
+                    onPress={openSearch}
+                    style={{paddingHorizontal: 8, paddingVertical: 6}}
+                    hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
+                    testID='notebook_list.search_entry'
+                >
+                    <CompassIcon
+                        name='magnify'
+                        size={24}
+                        color={theme.centerChannelColor}
+                    />
+                </TouchableOpacity>
+            ),
+        };
         if (!navigation.canGoBack()) {
-            navigation.setOptions({
-                headerLeft: () => (
-                    <TouchableOpacity
-                        onPress={() => popTopScreen()}
-                        style={{paddingHorizontal: 8, paddingVertical: 6}}
-                        hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
-                        testID='notebook_list.root_back'
-                    >
-                        <CompassIcon
-                            name='arrow-left'
-                            size={24}
-                            color={theme.centerChannelColor}
-                        />
-                    </TouchableOpacity>
-                ),
-            });
+            options.headerLeft = () => (
+                <TouchableOpacity
+                    onPress={() => popTopScreen()}
+                    style={{paddingHorizontal: 8, paddingVertical: 6}}
+                    hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
+                    testID='notebook_list.root_back'
+                >
+                    <CompassIcon
+                        name='arrow-left'
+                        size={24}
+                        color={theme.centerChannelColor}
+                    />
+                </TouchableOpacity>
+            );
         }
-    }, [navigation, theme]);
+        navigation.setOptions(options);
+    }, [navigation, theme, openSearch]);
 
     // ── 频道就绪（ensure 跨团队绑定 / 首次创建 + 欢迎帖） ──
     useEffect(() => {
@@ -242,8 +267,9 @@ const NotebookListScreen = () => {
     }, [intl]);
 
     // ── 实体列表分页加载（点条目=原聊天窗⋯实体列表条目，跳图谱屏） ──
-    // uuid 去重判定是否真有新数据：offset 超出总数时 Graphiti 会返回末页重复数据，
-    // 旧实现按「返回非空」判定还有更多 → 无限追加重复项（永远滚不完）。
+    // uuid 去重防重复渲染；到底判定：空页 / total 已取尽 / 连续多页全重复
+    // （Graphiti 按 name 排序分页，翻页期间新实体写入会使窗口平移出现整页
+    // 重复——此时继续翻页而不是判死，offset 照常推进；连续3页全重复为安全阀）。
     const loadEntities = useCallback(async (refresh = false) => {
         if (!entityUserId || entitiesLoadingRef.current) {
             return;
@@ -256,6 +282,7 @@ const NotebookListScreen = () => {
             setEntitiesLoading(true);
             entitiesOffsetRef.current = 0;
             entityUuidsRef.current = new Set();
+            consecutiveDupPagesRef.current = 0;
             setEntitiesHasMore(true);
         } else {
             setEntitiesLoadingMore(true);
@@ -276,17 +303,23 @@ const NotebookListScreen = () => {
             entitiesOffsetRef.current = offset + batch.length;
             const total = typeof result.total === 'number' ? result.total : undefined;
             let hasMoreVal: boolean;
-            if (batch.length === 0 || fresh.length === 0) {
-                // 空页或全是重复项（offset 超界）→ 到底
+            if (batch.length === 0) {
+                // 空页（offset 超界）→ 到底
                 hasMoreVal = false;
             } else if (total !== undefined) {
+                // 服务端 total 为准（重复页 offset 也在推进，最终会取尽）
                 hasMoreVal = entitiesOffsetRef.current < total;
+            } else if (fresh.length === 0) {
+                // 无 total 且全重复：续翻（安全阀：连续 3 页全重复才停）
+                consecutiveDupPagesRef.current += 1;
+                hasMoreVal = consecutiveDupPagesRef.current < 3;
             } else {
+                consecutiveDupPagesRef.current = 0;
                 hasMoreVal = batch.length >= ENTITY_PAGE_SIZE;
             }
             setEntitiesHasMore(hasMoreVal);
         } catch {
-            // 静默失败，下拉/滚动重试
+            // 静默失败，下拉/滚动/按钮重试
         } finally {
             setEntitiesLoading(false);
             setEntitiesLoadingMore(false);
@@ -346,20 +379,6 @@ const NotebookListScreen = () => {
     const toggleMonth = useCallback((key: string) => {
         setCollapsedMonths((prev) => ({...prev, [key]: !prev[key]}));
     }, []);
-
-    // ── 搜索：跳独立搜索结果屏（带 header 返回键；图谱主结果+笔记折叠在屏内渲染，
-    //    搜索逻辑对齐 webapp：CONTAINS 严格匹配无语义兜底）；搜索时收起键盘 ──
-    const doSearch = useCallback(() => {
-        const q = search.trim();
-        if (!q || !channelId) {
-            return;
-        }
-        Keyboard.dismiss();
-        goToScreen(Screens.NOTEBOOK_SEARCH, intl.formatMessage({id: 'smart_notebook.search_results', defaultMessage: '搜索结果'}), {
-            channelId,
-            query: q,
-        });
-    }, [search, channelId, intl]);
 
     // ── 渲染：日期列表模式 ──
     const renderDayList = () => (
@@ -450,56 +469,9 @@ const NotebookListScreen = () => {
             edges={['left', 'right']}
             style={style.container}
         >
-            {/* 搜索栏 + 知识图谱入口（对齐 webapp 头部行） */}
-            <View style={style.searchBar}>
-                <View style={style.searchInputWrap}>
-                    <CompassIcon
-                        name='magnify'
-                        size={18}
-                        color={changeOpacity(theme.centerChannelColor, 0.4)}
-                    />
-                    <TextInput
-                        style={style.searchInput}
-                        value={search}
-                        onChangeText={(text: string) => {
-                            setSearch(text);
-                        }}
-                        onSubmitEditing={doSearch}
-                        placeholder={intl.formatMessage({id: 'smart_notebook.search_placeholder', defaultMessage: '搜索笔记和知识…'})}
-                        placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
-                        returnKeyType='search'
-                        testID='notebook_list.search'
-                    />
-                    {Boolean(search) && (
-                        <TouchableOpacity onPress={() => setSearch('')}>
-                            <CompassIcon
-                                name='close-circle'
-                                size={18}
-                                color={changeOpacity(theme.centerChannelColor, 0.5)}
-                            />
-                        </TouchableOpacity>
-                    )}
-                </View>
-                {/* 文本搜索按钮（用户决策：替代图标按钮，与键盘 return 并存） */}
-                <TouchableOpacity
-                    style={style.searchTextBtn}
-                    onPress={doSearch}
-                    disabled={!search.trim()}
-                >
-                    <Text
-                        style={[
-                            style.searchTextBtnLabel,
-                            !search.trim() && style.searchTextBtnDisabled,
-                        ]}
-                    >
-                        {intl.formatMessage({id: 'smart_notebook.search_btn', defaultMessage: '搜索'})}
-                    </Text>
-                </TouchableOpacity>
-            </View>
-
             {error ? <Text style={style.errorText}>{error}</Text> : null}
 
-            {/* 列表 Tab：时间线｜实体列表 */}
+            {/* 列表 Tab：时间线｜实体列表（搜索入口在栈头右上角） */}
             <View style={style.listTabBar}>
                 <TouchableOpacity
                     style={[style.listTab, listTab === 'timeline' && style.listTabActive]}
@@ -554,11 +526,30 @@ const NotebookListScreen = () => {
                             onEndReachedThreshold={0.3}
                             refreshing={entitiesLoading}
                             onRefresh={() => loadEntities(true)}
-                            ListFooterComponent={entitiesLoadingMore ? (
-                                <View style={style.footerLoader}>
-                                    <ActivityIndicator size='small' color={theme.buttonBg}/>
-                                </View>
-                            ) : null}
+                            ListFooterComponent={() => {
+                                if (entitiesLoadingMore) {
+                                    return (
+                                        <View style={style.footerLoader}>
+                                            <ActivityIndicator size='small' color={theme.buttonBg}/>
+                                        </View>
+                                    );
+                                }
+                                if (entitiesHasMore) {
+                                    return (
+                                        <TouchableOpacity
+                                            style={style.loadMoreBtn}
+                                            onPress={() => loadEntities(false)}
+                                            activeOpacity={0.7}
+                                            testID='notebook_list.entity_load_more'
+                                        >
+                                            <Text style={style.loadMoreText}>
+                                                {intl.formatMessage({id: 'smart_notebook.load_more', defaultMessage: '加载更多'})}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                }
+                                return null;
+                            }}
                             ListEmptyComponent={
                                 <View style={style.centerBox}>
                                     <Text style={style.emptyText}>
@@ -607,29 +598,19 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         paddingVertical: 8,
     },
 
-    // ── 搜索栏 ──
-    searchBar: {
-        flexDirection: 'row',
+    // 加载更多按钮（webapp 同款兜底；滚动自动加载为主）
+    loadMoreBtn: {
+        marginVertical: 12,
+        marginHorizontal: 16,
+        paddingVertical: 10,
         alignItems: 'center',
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        gap: 8,
-    },
-    searchInputWrap: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        height: 38,
-        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
         borderRadius: 8,
-        paddingHorizontal: 12,
-        gap: 8,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: changeOpacity(theme.buttonBg, 0.4),
     },
-    searchInput: {
-        flex: 1,
-        ...typography('Body', 100),
-        color: theme.centerChannelColor,
-        padding: 0,
+    loadMoreText: {
+        ...typography('Body', 75, 'SemiBold'),
+        color: theme.buttonBg,
     },
 
     listContent: {
@@ -734,19 +715,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         gap: 4,
         paddingHorizontal: 16,
         paddingVertical: 10,
-    },
-
-    // 文本搜索按钮
-    searchTextBtn: {
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-    },
-    searchTextBtnLabel: {
-        ...typography('Body', 100, 'SemiBold'),
-        color: theme.buttonBg,
-    },
-    searchTextBtnDisabled: {
-        opacity: 0.4,
     },
 
     // ── 搜索结果 ──

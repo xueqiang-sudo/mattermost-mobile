@@ -9,7 +9,7 @@
 
 import React, {useCallback, useEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {ActivityIndicator, ScrollView, Text, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Keyboard, ScrollView, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {switchToChannelById} from '@actions/remote/channel';
@@ -36,7 +36,7 @@ import {
 
 type Props = {
     channelId: string;
-    query: string;
+    query?: string;
 };
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -47,19 +47,30 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
     const serverUrl = useServerUrl();
     const style = getStyleSheet(theme);
 
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(Boolean((query || '').trim()));
     const [notes, setNotes] = useState<Post[]>([]);
     const [notesOpen, setNotesOpen] = useState(true);
     const [detailEntity, setDetailEntity] = useState<GraphEntity | null>(null);
+
+    // 屏内搜索：输入框值 input + 已提交的搜索词 term（空词进入=只显示输入框和空态）
+    const [input, setInput] = useState((query || '').trim());
+    const [term, setTerm] = useState((query || '').trim());
     const [graphEntities, setGraphEntities] = useState<GraphEntity[]>([]);
     const [graphRelations, setGraphRelations] = useState<GraphRelation[]>([]);
     const [centerUuid, setCenterUuid] = useState<string | undefined>(undefined);
     const [expanding, setExpanding] = useState(false);
 
-    const term = query.trim();
-
-    // ── 初始搜索：笔记原文 + entity-graph 双路（对齐 webapp doSearch） ──
+    // ── 搜索执行：笔记原文 + entity-graph 双路（对齐 webapp doSearch）；空词=空态 ──
     useEffect(() => {
+        if (!term) {
+            setNotes([]);
+            setGraphEntities([]);
+            setGraphRelations([]);
+            setCenterUuid(undefined);
+            setDetailEntity(null);
+            setLoading(false);
+            return undefined;
+        }
         let cancelled = false;
         const run = async () => {
             setLoading(true);
@@ -89,6 +100,16 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
             cancelled = true;
         };
     }, [serverUrl, channelId, term]);
+
+    // ── 屏内搜索提交（输入框回车/按钮）：收起键盘、提交搜索词 ──
+    const onSearch = useCallback(() => {
+        const q = input.trim();
+        if (!q) {
+            return;
+        }
+        Keyboard.dismiss();
+        setTerm(q);
+    }, [input]);
 
     // ── 单击节点 → 详情面板（不换图，对齐 webapp 单击语义） ──
     const handleEntitySelect = useCallback((uuid: string | null) => {
@@ -162,12 +183,60 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
         return isZh ? `${m}月${d}日` : `${m}/${d}`;
     }, [intl]);
 
+    // 屏内搜索栏（列表页原顶部搜索栏搬来；输入回车或按钮提交）
+    const renderSearchBar = () => (
+        <View style={style.searchBar}>
+            <View style={style.searchInputWrap}>
+                <CompassIcon
+                    name='magnify'
+                    size={18}
+                    color={changeOpacity(theme.centerChannelColor, 0.4)}
+                />
+                <TextInput
+                    style={style.searchInput}
+                    value={input}
+                    onChangeText={setInput}
+                    onSubmitEditing={onSearch}
+                    autoFocus={!term}
+                    placeholder={intl.formatMessage({id: 'smart_notebook.search_placeholder', defaultMessage: '搜索笔记和知识…'})}
+                    placeholderTextColor={changeOpacity(theme.centerChannelColor, 0.4)}
+                    returnKeyType='search'
+                    testID='notebook_search.input'
+                />
+                {Boolean(input) && (
+                    <TouchableOpacity onPress={() => setInput('')}>
+                        <CompassIcon
+                            name='close-circle'
+                            size={18}
+                            color={changeOpacity(theme.centerChannelColor, 0.5)}
+                        />
+                    </TouchableOpacity>
+                )}
+            </View>
+            <TouchableOpacity
+                style={style.searchTextBtn}
+                onPress={onSearch}
+                disabled={!input.trim()}
+            >
+                <Text
+                    style={[
+                        style.searchTextBtnLabel,
+                        !input.trim() && style.searchTextBtnDisabled,
+                    ]}
+                >
+                    {intl.formatMessage({id: 'smart_notebook.search_btn', defaultMessage: '搜索'})}
+                </Text>
+            </TouchableOpacity>
+        </View>
+    );
+
     if (loading) {
         return (
             <SafeAreaView
                 edges={['left', 'right']}
                 style={style.container}
             >
+                {renderSearchBar()}
                 <View style={style.centerBox}>
                     <ActivityIndicator
                         size='large'
@@ -186,6 +255,7 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
             edges={['left', 'right']}
             style={style.container}
         >
+            {renderSearchBar()}
             <ScrollView keyboardShouldPersistTaps='handled'>
                 {/* 关联图谱（主结果） */}
                 {graphEntities.length > 0 ? (
@@ -256,8 +326,15 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
                     </View>
                 ) : null}
 
-                {/* 空结果 */}
-                {graphEntities.length === 0 && notes.length === 0 && (
+                {/* 空态：未输入关键词 / 空结果 */}
+                {!term && (
+                    <View style={style.centerBox}>
+                        <Text style={style.emptyText}>
+                            {intl.formatMessage({id: 'smart_notebook.search_input_hint', defaultMessage: '输入关键词搜索笔记和知识'})}
+                        </Text>
+                    </View>
+                )}
+                {term && graphEntities.length === 0 && notes.length === 0 && (
                     <View style={style.centerBox}>
                         <Text style={style.emptyText}>
                             {intl.formatMessage({id: 'smart_notebook.search_empty', defaultMessage: '没有找到相关笔记和知识，换个关键词试试'})}
@@ -273,6 +350,42 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     container: {
         flex: 1,
         backgroundColor: theme.centerChannelBg,
+    },
+
+    // 屏内搜索栏（自列表页原顶部搜索栏迁来）
+    searchBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        gap: 8,
+    },
+    searchInputWrap: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        height: 38,
+        backgroundColor: changeOpacity(theme.centerChannelColor, 0.06),
+        borderRadius: 8,
+        paddingHorizontal: 12,
+        gap: 8,
+    },
+    searchInput: {
+        flex: 1,
+        ...typography('Body', 100),
+        color: theme.centerChannelColor,
+        padding: 0,
+    },
+    searchTextBtn: {
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+    },
+    searchTextBtnLabel: {
+        ...typography('Body', 100, 'SemiBold'),
+        color: theme.buttonBg,
+    },
+    searchTextBtnDisabled: {
+        opacity: 0.4,
     },
     centerBox: {
         flex: 1,
