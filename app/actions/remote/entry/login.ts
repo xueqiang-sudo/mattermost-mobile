@@ -55,14 +55,30 @@ export async function loginEntry({serverUrl}: AfterLoginArgs): Promise<{error?: 
             if (Platform.OS === 'ios') {
                 const ageModule = (NativeModules as {AgeDeclarationModule?: {requestDeclaredAgeRange?: () => Promise<unknown>}}).AgeDeclarationModule;
                 if (ageModule?.requestDeclaredAgeRange) {
-                    debugLog('[AgeDeclaration] module found, requesting...');
-                    ageModule.requestDeclaredAgeRange().
-                        then((result: unknown) => {
-                            debugLog('[AgeDeclaration] result:', JSON.stringify(result));
-                        }).
-                        catch((err: unknown) => {
-                            debugLog('[AgeDeclaration] error:', String(err));
-                        });
+                    // 登录→首页转场瞬间 RCTPresentedViewController 拿到的是正在销毁
+                    // 的登录屏，从它呈现系统 sheet 静默失败且 promise 永不返回（真机
+                    // 实测 requesting 后无 result）→ 延迟 3s 等界面稳定再触发；15s
+                    // 未返回自动重试一次（此时 UI 必然稳定），彻底排除转场窗口
+                    const requestAge = (attempt: number) => {
+                        debugLog(`[AgeDeclaration] requesting (attempt ${attempt})...`);
+                        let settled = false;
+                        ageModule.requestDeclaredAgeRange!().
+                            then((result: unknown) => {
+                                settled = true;
+                                debugLog('[AgeDeclaration] result:', JSON.stringify(result));
+                            }).
+                            catch((err: unknown) => {
+                                settled = true;
+                                debugLog('[AgeDeclaration] error:', String(err));
+                            });
+                        setTimeout(() => {
+                            if (!settled && attempt === 1) {
+                                debugLog('[AgeDeclaration] timeout (原生未返回), retrying...');
+                                requestAge(2);
+                            }
+                        }, 15000);
+                    };
+                    setTimeout(() => requestAge(1), 3000);
                 } else {
                     debugLog('[AgeDeclaration] module missing (旧包或原生模块未注册)');
                 }
