@@ -1842,6 +1842,7 @@
   "mobile.server_name.exists": "您正在另一個服務器使用此名字。",
   "mobile.server_ping_failed": "無法連接到此服務器。",
   "mobile.server_requires_client_certificate": "服務器需要客戶證書來完成認證。",
+  "mobile.invite_only_registration": "該帳號未開通，請聯繫企業管理員或成員邀請後登錄",
   "mobile.server_upgrade.button": "確定",
   "mobile.server_upgrade.description": "\n爲了使用Dedalix需要一次服務器更新。請聯繫您的系統管理員瞭解更多信息。\n",
   "mobile.server_upgrade.title": "服務器需要更新",

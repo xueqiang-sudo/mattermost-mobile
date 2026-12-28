@@ -2243,6 +2243,7 @@
   "mobile.server_name.exists": "You are using this name for another server.",
   "mobile.server_ping_failed": "Cannot connect to the server.",
   "mobile.server_requires_client_certificate": "Server requires client certificate for authentication.",
+  "mobile.invite_only_registration": "This account has not been activated. Please ask your enterprise administrator or a member to invite you before signing in.",
   "mobile.server_upgrade.button": "OK",
   "mobile.server_upgrade.description": "\nA server upgrade is required to use the Dedalix app. Please ask your System Administrator for details.\n",
   "mobile.server_upgrade.title": "Server upgrade required",

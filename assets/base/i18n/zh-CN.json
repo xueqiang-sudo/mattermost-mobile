@@ -2289,6 +2289,7 @@
   "mobile.server_name.exists": "您正在另一个服务器使用此名字。",
   "mobile.server_ping_failed": "无法连接到此服务器。",
   "mobile.server_requires_client_certificate": "服务器需要客户证书来完成认证。",
+  "mobile.invite_only_registration": "该账号未开通，请联系企业管理员或成员邀请后登录",
   "mobile.server_upgrade.button": "确定",
   "mobile.server_upgrade.description": "\n为了使用Dedalix需要一次服务器更新。请联系您的系统管理员了解更多信息。\n",
   "mobile.server_upgrade.title": "服务器需要更新",

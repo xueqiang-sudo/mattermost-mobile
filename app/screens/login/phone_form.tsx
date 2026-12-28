@@ -516,7 +516,19 @@ const PhoneLoginForm = ({
             await goToHome();
         } catch (loginError) {
             logInfo('error on signInWithCode', getFullErrorMessage(loginError));
-            setError(getFullErrorMessage(loginError, intl));
+
+            // 受邀制（服务端 EnablePersonalRegistration=false）：未受邀账号的
+            // 自动注册被服务端拒绝——提示联系管理员邀请，不裸报服务器错误
+            const serverErrorId = (loginError as ClientError).server_error_id;
+            if (serverErrorId === 'api.user.create_personal_user.no_invitation.app_error' ||
+                serverErrorId === 'api.user.create_personal_user.disabled.app_error') {
+                setError(intl.formatMessage({
+                    id: 'mobile.invite_only_registration',
+                    defaultMessage: '该账号未开通，请联系企业管理员或成员邀请后登录',
+                }));
+            } else {
+                setError(getFullErrorMessage(loginError, intl));
+            }
             setIsLoading(false);
         }
     }, [goToHome, intl, isPhoneInput, loginId, serverUrl, showNicknameInput, verificationCode]);
