@@ -2,21 +2,5 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>EXUpdatesCheckOnLaunch</key>
-	<string>ALWAYS</string>
-	<!-- 暂关热更新（与 Android AndroidManifest expo.modules.updates.ENABLED=false 同步）：链路未验证完先回稳定本地 bundle 启动路径，以后研究通了再两端一起打开 -->
-	<key>EXUpdatesEnabled</key>
-	<false/>
-	<key>EXUpdatesLaunchWaitMs</key>
-	<integer>0</integer>
-	<key>EXUpdatesRuntimeVersion</key>
-	<string>2.40.0</string>
-	<key>EXUpdatesURL</key>
-	<string>https://update.optibot.cn:9443</string>
-	<key>EXUpdatesRequestHeaders</key>
-	<dict>
-		<key>expo-channel-name</key>
-		<string>production</string>
-	</dict>
 </dict>
 </plist>
