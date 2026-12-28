@@ -16,6 +16,12 @@ import Foundation
 
 @objc(AgeDeclarationModule)
 class AgeDeclarationModule: NSObject, RCTBridgeModule {
+    // RCTBridgeModule @required：模块 JS 名（与 .m 的 RCT_EXTERN_MODULE 注册同名；
+    // 运行时若 category 的空名实现生效，桥会回退到类名，结果一致）
+    @objc
+    public static func moduleName() -> String {
+        return "AgeDeclarationModule"
+    }
     private static let storedKey = "com.optibot.ageDeclaration.result"
 
     @objc
