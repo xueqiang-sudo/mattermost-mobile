@@ -4,5 +4,6 @@
 #import <React/RCTBridgeModule.h>
 #import <React/RCTEventEmitter.h>
 #import <React/RCTConstants.h>
+#import <React/RCTUtils.h>
 #import "AppDelegate.h"
 #import <Expo/Expo.h>
