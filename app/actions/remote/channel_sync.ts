@@ -10,8 +10,8 @@ import {Q} from '@nozbe/watermelondb';
 
 import {fetchPosts, fetchPostsSince} from '@actions/remote/post';
 import {fetchProfilesInGroupChannels} from '@actions/remote/user';
-import {queryMyChannels} from '@queries/servers/channel';
-import {getPostsForChannel} from '@queries/servers/post';
+import {queryAllMyChannel} from '@queries/servers/channel';
+import {queryLastPostInChannel} from '@queries/servers/post';
 import DatabaseManager from '@database/manager';
 import {debugLog} from '@store/debug_log';
 import {logInfo} from '@utils/log';
@@ -38,8 +38,9 @@ export async function startBackgroundSync(serverUrl: string): Promise<void> {
         }
         const {database} = serverDb;
 
-        // 获取用户加入的所有频道
-        const myChannels = await queryMyChannels(database).fetch();
+        // 获取用户加入的所有频道（全部团队；原 queryMyChannels 不存在导致
+        // startBackgroundSync 自诞生即 TypeError 静默失败，后台同步从未跑过）
+        const myChannels = await queryAllMyChannel(database).fetch();
 
         if (!myChannels || myChannels.length === 0) {
             debugLog('[BgSync] no myChannels, abort');
@@ -160,13 +161,13 @@ async function syncSingleChannel(
     const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
 
     try {
-        // 查询本地数据库中该频道的最新消息时间戳
-        const localPosts = await getPostsForChannel(database, channelId).fetch();
+        // 查询本地该频道最新一条消息的时间戳作为增量起点（原 getPostsForChannel
+        // 是不存在的导出，幽灵导入拿到 undefined 一调用即 TypeError）
+        const lastPosts = await queryLastPostInChannel(database, channelId).fetch();
 
         let since = 0;
-        if (localPosts && localPosts.length > 0) {
-            // 找到最新的时间戳
-            since = Math.max(...localPosts.map(p => p.createAt));
+        if (lastPosts.length > 0) {
+            since = lastPosts[0].createAt;
         }
 
         if (since === 0) {
