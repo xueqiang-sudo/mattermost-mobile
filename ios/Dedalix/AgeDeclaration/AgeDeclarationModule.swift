@@ -15,7 +15,7 @@ import DeclaredAgeRange
 import Foundation
 
 @objc(AgeDeclarationModule)
-class AgeDeclarationModule: NSObject {
+class AgeDeclarationModule: NSObject, RCTBridgeModule {
     private static let storedKey = "com.optibot.ageDeclaration.result"
 
     @objc

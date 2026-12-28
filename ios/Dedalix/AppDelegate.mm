@@ -218,7 +218,13 @@
 {
   NSMutableArray<id<RCTBridgeModule>> *extraModules = [NSMutableArray new];
   [extraModules addObjectsFromArray:[ReactNativeNavigation extraModulesForBridge:bridge]];
-  
+
+  // Declared Age Range（Age Assurance 合规）模块显式注入：constructor 自动注册
+  // 在本 App 的桥配置下 JS 侧拿不到（真机实测 NativeModules 无此模块、且 .m
+  // 编译确认在 target 内），extraModules 是 RNN 模块同款已验证路径；与 .m 的
+  // RCT_EXTERN_MODULE 注册并存时 extraModules 实例优先（bridge 去重机制）。
+  [extraModules addObject:[[AgeDeclarationModule alloc] init]];
+
   // You can inject any extra modules that you would like here, more information at:
   // https://facebook.github.io/react-native/docs/native-modules-ios.html#dependency-injection
   return extraModules;

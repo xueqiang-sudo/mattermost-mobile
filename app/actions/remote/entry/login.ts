@@ -51,14 +51,21 @@ export async function loginEntry({serverUrl}: AfterLoginArgs): Promise<{error?: 
             // 后请求声明年龄区间——iOS 26+ 首次弹系统授权 sheet（原生模块每设备
             // 只请求一次，结果落 UserDefaults）；iOS 26 以下/Android 静默跳过。
             // 不阻塞登录流程，结果仅记录（企业协作工具不做未成年限制）。
+            // 模块缺失显式打日志（旧包无此代码/注册失败时零日志无法定位）。
             if (Platform.OS === 'ios') {
-                NativeModules.AgeDeclarationModule?.requestDeclaredAgeRange?.().
-                    then((result: unknown) => {
-                        debugLog('[AgeDeclaration] result:', JSON.stringify(result));
-                    }).
-                    catch((err: unknown) => {
-                        debugLog('[AgeDeclaration] error:', String(err));
-                    });
+                const ageModule = (NativeModules as {AgeDeclarationModule?: {requestDeclaredAgeRange?: () => Promise<unknown>}}).AgeDeclarationModule;
+                if (ageModule?.requestDeclaredAgeRange) {
+                    debugLog('[AgeDeclaration] module found, requesting...');
+                    ageModule.requestDeclaredAgeRange().
+                        then((result: unknown) => {
+                            debugLog('[AgeDeclaration] result:', JSON.stringify(result));
+                        }).
+                        catch((err: unknown) => {
+                            debugLog('[AgeDeclaration] error:', String(err));
+                        });
+                } else {
+                    debugLog('[AgeDeclaration] module missing (旧包或原生模块未注册)');
+                }
             }
 
             // 启动后台全量异步增量同步（不阻塞登录流程）
