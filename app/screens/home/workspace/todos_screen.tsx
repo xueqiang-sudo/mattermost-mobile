@@ -18,12 +18,14 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
-import {Events} from '@constants';
+import {Events, Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
+import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
 import {NetworkManager} from '@managers/network_manager';
 import {getCurrentTeamId} from '@queries/servers/system';
+import {popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
@@ -162,6 +164,12 @@ const TodosScreen = () => {
     const serverUrl = useServerUrl();
     const navigation = useNavigation();
     const styles = getStyles(theme);
+
+    // 系统返回手势：本屏可由 goToScreen（RNN，消息页待办入口）推入，原生返回
+    // 未被消费会落穿导致 App 最小化——补 JS 拦截，对齐 RNN header 返回键
+    useAndroidHardwareBackHandler(Screens.WORKSPACE_TODOS, () => {
+        popTopScreen();
+    });
 
     useLayoutEffect(() => {
         navigation.setOptions({title: intl.formatMessage({id: 'workspace.todos.title', defaultMessage: 'To-Do'})});

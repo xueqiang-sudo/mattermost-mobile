@@ -16,14 +16,15 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CompassIcon from '@components/compass_icon';
-import {popTopScreen, goToScreen} from '@screens/navigation';
 import Markdown from '@components/markdown';
 import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
+import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
 import {useDownloadFileAndPreview} from '@hooks/files';
 import {getCurrentTeamId} from '@queries/servers/system';
+import {popTopScreen, goToScreen} from '@screens/navigation';
 import {isImage, isVideo, isAudio} from '@utils/file';
 import {showMediaViewer} from '@utils/gallery';
 import {debugLog} from '@store/debug_log';
@@ -64,6 +65,12 @@ const KBDetailScreen = ({componentId, docId, docTitle, onDocUpdated}: Props) => 
     const theme = useTheme();
     const serverUrl = useServerUrl();
     const style = getStyleSheet(theme);
+
+    // 系统返回手势：本屏可由 goToScreen（RNN）推入，原生返回未被消费会落穿
+    // 导致 App 最小化——补 JS 拦截，对齐 RNN header 返回键（popTopScreen）
+    useAndroidHardwareBackHandler(Screens.KB_DETAIL, () => {
+        popTopScreen();
+    });
 
     const [loading, setLoading] = useState(true);
     const [doc, setDoc] = useState<KBDoc | null>(null);

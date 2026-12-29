@@ -13,9 +13,11 @@ import {useIntl} from 'react-intl';
 import {ActivityIndicator, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
+import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
+import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
 import {getCurrentUserId} from '@queries/servers/system';
 import {popTopScreen} from '@screens/navigation';
 import {debugLog} from '@store/debug_log';
@@ -40,6 +42,12 @@ type Props = {
 const GraphScreen = ({entityUuid, entityName, userId: propUserId}: Props) => {
     const intl = useIntl();
     const theme = useTheme();
+
+    // 系统返回手势：本屏由 goToScreen（RNN）推入，原生返回未被消费会落穿
+    // 导致 App 最小化——补 JS 拦截，对齐 RNN header 返回键（popTopScreen）
+    useAndroidHardwareBackHandler(Screens.SMART_NOTEBOOK_GRAPH, () => {
+        popTopScreen();
+    });
     const serverUrl = useServerUrl();
     const style = getStyleSheet(theme);
 

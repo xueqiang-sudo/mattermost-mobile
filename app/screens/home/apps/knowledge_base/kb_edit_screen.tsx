@@ -15,9 +15,11 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {useNavigation} from '@react-navigation/native';
 import CompassIcon from '@components/compass_icon';
+import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
+import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
 import {getCurrentTeamId} from '@queries/servers/system';
 import {popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
@@ -39,6 +41,12 @@ const KBEditScreen = ({doc, onDocUpdated}: Props) => {
     const serverUrl = useServerUrl();
     const navigation = useNavigation();
     const style = getStyleSheet(theme);
+
+    // 系统返回手势：本屏由 goToScreen（RNN）推入，原生返回未被消费会落穿
+    // 导致 App 最小化——补 JS 拦截，对齐 RNN header 返回键（popTopScreen）
+    useAndroidHardwareBackHandler(Screens.KB_EDIT, () => {
+        popTopScreen();
+    });
 
     const [title, setTitle] = useState(doc?.title || '');
     const [content, setContent] = useState(doc?.content || '');
