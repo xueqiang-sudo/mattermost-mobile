@@ -162,13 +162,6 @@ const AppsScreen = ({currentUser, currentTeam, rnnHomeComponentId}: Props) => {
                 screen: Screens.APPS_ROLE_MANAGEMENT,
             },
             {
-                key: 'conversations',
-                icon: 'forum-outline',
-                labelId: 'apps.conversations',
-                defaultLabel: '工作简报',
-                screen: Screens.APPS_CONVERSATIONS,
-            },
-            {
                 key: 'stats',
                 icon: 'chart-line',
                 labelId: 'apps.stats',
