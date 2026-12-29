@@ -12,10 +12,12 @@ import {handleTeamChange} from '@actions/remote/team';
 
 
 import CompassIcon from '@components/compass_icon';
+import Badge from '@components/badge';
 import TouchableWithFeedback from '@components/touchable_with_feedback';
 import {Preferences} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
+import {observeTeamUnreadCount} from '@queries/servers/channel';
 import {queryPreferencesByCategoryAndName} from '@queries/servers/preference';
 import {observeCurrentTeamId} from '@queries/servers/system';
 import {queryJoinedTeams, queryMyTeams, observeTeam} from '@queries/servers/team';
@@ -80,11 +82,13 @@ function DrawerTeamListInner({
     myTeam,
     team,
     selected,
+    unreadCount,
     onClose,
 }: {
     myTeam: MyTeamModel;
     team?: TeamModel;
     selected: boolean;
+    unreadCount: number;
     onClose: () => void;
 }) {
     const theme = useTheme();
@@ -123,6 +127,14 @@ function DrawerTeamListInner({
             >
                 {team.displayName}
             </Text>
+            {unreadCount > 0 && (
+                <Badge
+                    borderColor={theme.sidebarBg}
+                    visible={true}
+                    style={styles.teamBadge}
+                    value={unreadCount}
+                />
+            )}
             {selected && (
                 <CompassIcon
                     name='check-circle'
@@ -136,6 +148,7 @@ function DrawerTeamListInner({
 
 const DrawerTeamRow = withDatabase(withObservables(['myTeam'], ({myTeam, database}: WithDatabaseArgs & {myTeam: MyTeamModel}) => ({
     team: observeTeam(database, myTeam.id),
+    unreadCount: observeTeamUnreadCount(database, myTeam.id),
     selected: observeCurrentTeamId(database).pipe(
         switchMap((ct) => of$(ct === myTeam.id)),
         distinctUntilChanged(),
@@ -192,6 +205,10 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         ...typography('Body', 200),
         marginRight: 8,
         minWidth: 0,
+    },
+    teamBadge: {
+        marginRight: 8,
+        flexShrink: 0,
     },
     teamNameSelected: {
         color: theme.sidebarText,

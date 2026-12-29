@@ -741,6 +741,35 @@ export function observeMyChannelUnreads(database: Database, teamId: string) {
     );
 }
 
+/**
+ * 团队未读数（企业微信式角标）：该团队全部非删除频道的未读消息总数
+ * （is_unread 频道的 message_count 累加），团队抽屉每行角标用。
+ */
+export function observeTeamUnreadCount(database: Database, teamId: string): Observable<number> {
+    return database.get<MyChannelModel>(MY_CHANNEL).query(
+        Q.unsafeSqlQuery(
+            `SELECT my.* FROM ${MY_CHANNEL} my INNER JOIN ${CHANNEL} c ON c.id = my.id WHERE c.delete_at = 0 AND ${channelTeamWhereSql(teamId)} AND my.is_unread = 1`,
+        ),
+    ).observeWithColumns(['is_unread', 'message_count']).pipe(
+        map$((mycs) => mycs.reduce((acc, v) => acc + (v.messageCount || 0), 0)),
+        distinctUntilChanged(),
+    );
+}
+
+/**
+ * 全部频道总未读（含 DM/GM，不限团队）：汉堡按钮角标用。
+ */
+export function observeTotalUnreadCount(database: Database): Observable<number> {
+    return database.get<MyChannelModel>(MY_CHANNEL).query(
+        Q.unsafeSqlQuery(
+            `SELECT my.* FROM ${MY_CHANNEL} my INNER JOIN ${CHANNEL} c ON c.id = my.id WHERE c.delete_at = 0 AND my.is_unread = 1`,
+        ),
+    ).observeWithColumns(['is_unread', 'message_count']).pipe(
+        map$((mycs) => mycs.reduce((acc, v) => acc + (v.messageCount || 0), 0)),
+        distinctUntilChanged(),
+    );
+}
+
 export function queryMyRecentChannels(database: Database, take: number) {
     const count: Q.Clause[] = [];
 

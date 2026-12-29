@@ -10,6 +10,7 @@ import {observePermissionForTeam} from '@queries/servers/role';
 import {observeConfigBooleanValue} from '@queries/servers/system';
 import {observeCurrentTeam, queryMyTeams} from '@queries/servers/team';
 import {observeCurrentUser} from '@queries/servers/user';
+import {observeTotalUnreadCount} from '@queries/servers/channel';
 
 import ChannelListHeader from './header';
 
@@ -48,6 +49,7 @@ const enhanced = withObservables([], ({database}: WithDatabaseArgs) => {
         ),
         currentUser,
         currentTeam: team,
+        totalUnread: observeTotalUnreadCount(database),
         hasCurrentTeam: team.pipe(
             switchMap((t) => of$(Boolean(t?.id))),
             distinctUntilChanged(),

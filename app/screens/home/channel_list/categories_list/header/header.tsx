@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+/* eslint-disable max-lines */
 
 import {useNetInfo} from '@react-native-community/netinfo';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -13,6 +14,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import {logout} from '@actions/remote/session';
 import OpenDrawerIcon from '@assets/images/svgs/open_drawer.svg';
 import CompassIcon from '@components/compass_icon';
+import Badge from '@components/badge';
 import TouchableWithFeedback from '@components/touchable_with_feedback';
 import {Screens} from '@constants';
 
@@ -46,6 +48,7 @@ type Props = {
     iconPad?: boolean;
     onHeaderPress?: () => void;
     showMenuButton?: boolean;
+    totalUnread?: number;
 
     /** 话题按钮，放在搜索左侧，顺序：话题 | 搜索 | + */
     threadsButton?: React.ReactNode;
@@ -152,6 +155,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         alignItems: 'center',
         marginLeft: -6,
     },
+    menuBadge: {position: 'absolute', top: -1, right: -4},
     statusText: {
         position: 'absolute',
         left: 52,
@@ -243,6 +247,7 @@ const ChannelListHeader = ({
     iconPad,
     onHeaderPress,
     showMenuButton = true,
+    totalUnread = 0,
     threadsButton,
 }: Props) => {
     const theme = useTheme();
@@ -502,6 +507,13 @@ const ChannelListHeader = ({
                                 color={theme.centerChannelColor}
                             />
                         </TouchableWithFeedback>
+                        {totalUnread > 0 && (
+                            <Badge
+                                borderColor={theme.sidebarBg}
+                                value={totalUnread}
+                                style={styles.menuBadge}
+                            />
+                        )}
                     </View>
                 )}
                 <View style={{flex: 1}}/>
