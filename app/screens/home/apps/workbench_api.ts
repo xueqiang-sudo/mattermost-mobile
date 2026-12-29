@@ -138,35 +138,7 @@ export async function copyDriveFileToChannel(serverUrl: string, teamId: string, 
 
 import {debugLog} from '@store/debug_log';
 import {toMilliseconds} from '@utils/datetime';
-
-// 服务端（drive.go uploadDriveFile / KB upload）从 multipart part 的 filename 取文件名，
-// 而 apiClient.upload 用本地路径的 basename 作为该 filename。若 basename ≠ 期望文件名
-// （如 channel 文件复用缓存时 basename 是 "原名-fileId.ext"，或下载临时文件带前缀），
-// 上传后云盘/知识库显示的名字就会不对。这里在上传前把文件复制到一个 basename=目标
-// 文件名的唯一临时目录，保证服务端拿到正确文件名。不依赖 apiClient.upload 的可选字段。
-async function ensureUploadBasename(fileUri: string, fileName: string): Promise<string> {
-    try {
-        const safeName = fileName.replace(/[/\\]/g, '');
-        if (!safeName) {
-            return fileUri;
-        }
-        const withScheme = fileUri.startsWith('file://') ? fileUri : `file://${fileUri}`;
-        const currentBase = decodeURIComponent(withScheme.split('/').pop() || '');
-        if (currentBase === safeName) {
-            return fileUri; // basename 已正确，无需复制
-        }
-        const {cacheDirectory, makeDirectoryAsync, copyAsync} = await import('expo-file-system');
-        const dir = `${cacheDirectory}upload_name_${Date.now()}/`;
-        await makeDirectoryAsync(dir, {intermediates: true});
-        const dest = `${dir}${safeName}`;
-        await copyAsync({from: withScheme, to: dest});
-        debugLog('[upload] Normalized basename for upload:', dest);
-        return dest;
-    } catch (e) {
-        debugLog('[upload] ensureUploadBasename failed, using original:', e instanceof Error ? e.message : String(e));
-        return fileUri;
-    }
-}
+import {ensureUploadBasename} from '@utils/ensure_upload_basename';
 
 // 上传完成后清理「中转副本」。只删缓存目录下、由上传流程自己产生的临时文件：
 // - upload_name_*：ensureUploadBasename 为纠正文件名复制出的副本

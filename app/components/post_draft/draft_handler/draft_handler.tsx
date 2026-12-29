@@ -17,6 +17,7 @@ import {useServerUrl} from '@context/server';
 import useFileUploadError from '@hooks/file_upload_error';
 import DraftEditPostUploadManager from '@managers/draft_upload_manager';
 import {copyDriveFileToChannel} from '@screens/home/apps/workbench_api';
+import {ensureUploadBasename} from '@utils/ensure_upload_basename';
 import {getErrorMessage} from '@utils/errors';
 import {
     clearDraftVideoProcessingAborted,
@@ -344,6 +345,14 @@ export default function DraftHandler(props: Props) {
 
                         debugLog('DRAFT', `addFiles: Phase 1 - file ${index + 1}: final dimensions ${fileWidth}x${fileHeight}`);
 
+                        // 上传路径文件名规范化：原生上传用 localPath 的 basename 作为
+                        // 服务器端文件名（聊天列表预览显示），选取器临时名 basename ≠
+                        // 期望名时先复制到正确名的缓存副本（云盘 ensureUploadBasename 同款）
+                        let uploadLocalPath = file.localPath || oldIdToLocalPath[file.id!] || file.uri || '';
+                        if (uploadLocalPath && fileName) {
+                            uploadLocalPath = await ensureUploadBasename(uploadLocalPath, fileName);
+                        }
+
                         const localFile: FileInfo = {
                             ...file,
                             id: pendingFileId,
@@ -359,7 +368,7 @@ export default function DraftHandler(props: Props) {
                             height: fileHeight,
                             width: fileWidth,
                             // For copied server files, inherit localPath from original file to avoid re-download
-                            localPath: file.localPath || oldIdToLocalPath[file.id!] || file.uri || '',
+                            localPath: uploadLocalPath,
                             uri: file.uri || '',
                             create_at: Date.now(),
                             update_at: Date.now(),
