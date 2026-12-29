@@ -1,8 +1,9 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+import {cacheDirectory, readAsStringAsync} from 'expo-file-system';
 import React, {useCallback, useState} from 'react';
-import {Clipboard, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {Clipboard, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
@@ -31,7 +32,23 @@ const DebugScreen = ({componentId, navigation}: Props) => {
 
     const handleShowFileLog = useCallback(async () => {
         const content = await readPersistedLog();
-        setFileLogContent(content || '(文件日志为空)');
+
+        // Android 原生崩溃日志：MainApplication 的 CrashHandler 把未捕获 Java
+        // 异常写入 cacheDir/native_privacy.log（崩溃重启后仍在）——无 adb 取证用；
+        // native 层崩溃（SIGSEGV 等）不在此文件，仍需 logcat
+        let nativeCrash = '';
+        if (Platform.OS === 'android') {
+            try {
+                const native = await readAsStringAsync(`${cacheDirectory}native_privacy.log`);
+                if (native) {
+                    nativeCrash = `\n\n═══ 原生崩溃日志（native_privacy.log 尾部）═══\n${native.slice(-3000)}`;
+                }
+            } catch {
+                // 文件不存在或读取失败
+            }
+        }
+
+        setFileLogContent((content || '(文件日志为空)') + nativeCrash);
         setShowFileLog(true);
     }, []);
 
