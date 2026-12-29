@@ -1,8 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {NativeModules, Platform} from 'react-native';
-
 import {fetchConfigAndLicense} from '@actions/remote/systems';
 import {startBackgroundSync} from '@actions/remote/channel_sync';
 import DatabaseManager from '@database/manager';
@@ -47,42 +45,12 @@ export async function loginEntry({serverUrl}: AfterLoginArgs): Promise<{error?: 
             WebsocketManager.createClient(serverUrl, credentials.token, credentials.preauthSecret);
             await WebsocketManager.initializeClient(serverUrl, 'Login');
 
-            // Declared Age Range（App Store 2.3.6 Age Assurance 合规）：登录成功
-            // 后请求声明年龄区间——iOS 26+ 首次弹系统授权 sheet（原生模块每设备
-            // 只请求一次，结果落 UserDefaults）；iOS 26 以下/Android 静默跳过。
-            // 不阻塞登录流程，结果仅记录（企业协作工具不做未成年限制）。
-            // 模块缺失显式打日志（旧包无此代码/注册失败时零日志无法定位）。
-            if (Platform.OS === 'ios') {
-                const ageModule = (NativeModules as {AgeDeclarationModule?: {requestDeclaredAgeRange?: () => Promise<unknown>}}).AgeDeclarationModule;
-                if (ageModule?.requestDeclaredAgeRange) {
-                    // 登录→首页转场瞬间 RCTPresentedViewController 拿到的是正在销毁
-                    // 的登录屏，从它呈现系统 sheet 静默失败且 promise 永不返回（真机
-                    // 实测 requesting 后无 result）→ 延迟 3s 等界面稳定后单次触发。
-                    // 不做15s自动重试：sheet 弹出后等用户操作常超15s，重试会叠出
-                    // 第二张 sheet（真机实测弹2次）；挂起场景由下次启动 loginEntry
-                    // 天然重试兜底（原生未落结果即不缓存），超时仅打日志便于定位
-                    let settled = false;
-                    setTimeout(() => {
-                        debugLog('[AgeDeclaration] requesting...');
-                        ageModule.requestDeclaredAgeRange!().
-                            then((result: unknown) => {
-                                settled = true;
-                                debugLog('[AgeDeclaration] result:', JSON.stringify(result));
-                            }).
-                            catch((err: unknown) => {
-                                settled = true;
-                                debugLog('[AgeDeclaration] error:', String(err));
-                            });
-                        setTimeout(() => {
-                            if (!settled) {
-                                debugLog('[AgeDeclaration] timeout (原生未返回，下次启动将自然重试)');
-                            }
-                        }, 15000);
-                    }, 3000);
-                } else {
-                    debugLog('[AgeDeclaration] module missing (旧包或原生模块未注册)');
-                }
-            }
+            // Declared Age Range（App Store 2.3.6 Age Assurance 合规）：原生模块
+            // 集成保留（AgeDeclarationModule.swift/.m + extraModules 注入 +
+            // entitlement），但不再自动触发——requestAgeRange 会弹系统 sheet，
+            // 用户决策：不向用户展示年龄界面（真机实测弹过2次/系统记忆拒绝
+            // 态等行为打扰用户）。需要时可在任意时机调
+            // NativeModules.AgeDeclarationModule.requestDeclaredAgeRange() 激活。
 
             // 启动后台全量异步增量同步（不阻塞登录流程）
             debugLog('[Login] calling startBackgroundSync');
