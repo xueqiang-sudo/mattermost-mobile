@@ -7,7 +7,7 @@ import {Alert, SectionList, StyleSheet, Text, TouchableOpacity, View} from 'reac
 import {debugLog} from '@store/debug_log';
 import {Q} from '@nozbe/watermelondb';
 import {withDatabase, withObservables} from '@nozbe/watermelondb/react';
-import {of as of$} from 'rxjs';
+import {combineLatest, of as of$, from} from 'rxjs';
 import {switchMap, combineLatestWith, distinctUntilChanged, map} from 'rxjs/operators';
 
 import {deleteCategory} from '../../../apps/workbench_api';
@@ -24,6 +24,7 @@ import {observeBotGmChannelIds, queryChannelsById, parseUserIdsFromGroupedChanne
 import {HOME_CARD_BOT_USERNAMES} from '@utils/home_card_bots';
 import {queryCategoriesByTeamIds} from '@queries/servers/categories';
 import {queryPreferencesByCategoryAndName} from '@queries/servers/preference';
+import {queryLastPostInChannel} from '@queries/servers/post';
 import {observeUserIdsInTeam} from '@queries/servers/user';
 import {getLocalizedMessage} from '@i18n';
 import {buildGmMemberMap, classifyChannel} from '@utils/channel_classification';
@@ -41,7 +42,6 @@ import {moveChannelToCategory} from '@actions/remote/category';
 import {getChannelById} from '@queries/servers/channel';
 import {getCurrentTeamId, getCurrentUserId} from '@queries/servers/system';
 import DatabaseManager from '@database/manager';
-import {from} from 'rxjs';
 
 import type {WithDatabaseArgs} from '@typings/database/database';
 import type CategoryModel from '@typings/database/models/servers/category';
@@ -604,6 +604,34 @@ const enhanced = withObservables(
             ),
         );
 
+        // 微信式排序数据源①：MyChannel 记录表——websocket 收到消息时
+        // handleNewPostEvent 实时更新 last_post_at（posts.ts updateLastPostAt），
+        // 本观察随之重发，列表即时重排
+        const myChannelRecords = database.get<MyChannelModel>(MY_CHANNEL).query().observe().pipe(
+            map((myChannels) => new Map(myChannels.map((m) => [m.id, m]))),
+        );
+
+        // 微信式排序数据源②：每频道本地最新一条帖子时间——覆盖 CRT 线程回复
+        // 等不更新 last_post_at 的路径；仅按频道集合变化重建观察者
+        const lastPostTimeFor = (id: string) => queryLastPostInChannel(database, id).observe().pipe(
+            map((posts) => [id, posts.length > 0 ? (posts[0].createAt || 0) : 0] as [string, number]),
+        );
+        const channelIdsKey = channels.pipe(
+            map((chs) => chs.map((c) => c.id).sort().join(',')),
+            distinctUntilChanged(),
+        );
+        const latestPostTimes = channelIdsKey.pipe(
+            switchMap((key) => {
+                const ids = key ? key.split(',') : [];
+                if (ids.length === 0) {
+                    return of$(new Map<string, number>());
+                }
+                return combineLatest(ids.map(lastPostTimeFor)).pipe(
+                    map((pairs) => new Map(pairs)),
+                );
+            }),
+        );
+
         // For GM channels, observe their memberships
         const gmMemberMap = channels.pipe(
             switchMap((chs) => {
@@ -685,8 +713,8 @@ const enhanced = withObservables(
 
         // Classify channels into internal/external
         const classified = channels.pipe(
-            combineLatestWith(gmMemberMap, of$(currentUserId), teamMemberIds$, favoritedChannelIds, botUserIds, hiddenChannelIds),
-            map(([chs, gmMembers, userId, teamMembers, favoritedIds, bots, hidden]) => {
+            combineLatestWith(gmMemberMap, of$(currentUserId), teamMemberIds$, favoritedChannelIds, botUserIds, hiddenChannelIds, myChannelRecords, latestPostTimes),
+            map(([chs, gmMembers, userId, teamMembers, favoritedIds, bots, hidden, myChannels, postTimes]) => {
                 const internal: ChannelModel[] = [];
                 const external: ChannelModel[] = [];
 
@@ -733,33 +761,46 @@ const enhanced = withObservables(
                     const extDetails = external.map(ch => `${ch.id.substring(0, 8)}(${ch.type},${ch.display_name || ch.name?.substring(0, 15)})`).join(', ');
                 }
 
-                // Sort internal channels: public first, then favorited, then others
+                // 微信式排序（对齐 webapp 2026-12-29 口径）：
+                // recency = max(myChannel.lastPostAt[websocket实时], channel.createAt,
+                // 本地最新帖create_at)——自己发消息也实时置前
+                const recencyOf = (ch: ChannelModel): number => Math.max(
+                    myChannels.get(ch.id)?.lastPostAt || 0,
+                    ch.createAt || 0,
+                    postTimes.get(ch.id) || 0,
+                );
+
+                // 内部群：公共频道(O)整体在前 → 每层内「置顶在前（组内保持
+                // 手动顺序）→ 其余按最新消息倒序」（稳定排序保证置顶组内不重排）
                 internal.sort((a, b) => {
-                    const aIsPublic = a.type === 'O';
-                    const bIsPublic = b.type === 'O';
-                    const aIsFavorited = favoritedIds.has(a.id);
-                    const bIsFavorited = favoritedIds.has(b.id);
-
-                    // Public channels first
-                    if (aIsPublic && !bIsPublic) return -1;
-                    if (!aIsPublic && bIsPublic) return 1;
-
-                    // Then favorited channels
-                    if (aIsFavorited && !bIsFavorited) return -1;
-                    if (!aIsFavorited && bIsFavorited) return 1;
-
-                    return 0;
+                    const tierA = a.type === 'O' ? 0 : 1;
+                    const tierB = b.type === 'O' ? 0 : 1;
+                    if (tierA !== tierB) {
+                        return tierA - tierB;
+                    }
+                    const pinnedA = favoritedIds.has(a.id) ? 0 : 1;
+                    const pinnedB = favoritedIds.has(b.id) ? 0 : 1;
+                    if (pinnedA !== pinnedB) {
+                        return pinnedA - pinnedB;
+                    }
+                    if (pinnedA === 0) {
+                        return 0;
+                    }
+                    return recencyOf(b) - recencyOf(a);
                 });
 
-                // Sort external channels: favorited first, then others
+                // 外部群：置顶在前（组内保持手动顺序）→ 其余按最新消息倒序
+                // （收到新消息的会话实时跳到最前，微信同款）
                 external.sort((a, b) => {
-                    const aIsFavorited = favoritedIds.has(a.id);
-                    const bIsFavorited = favoritedIds.has(b.id);
-
-                    if (aIsFavorited && !bIsFavorited) return -1;
-                    if (!aIsFavorited && bIsFavorited) return 1;
-
-                    return 0;
+                    const pinnedA = favoritedIds.has(a.id) ? 0 : 1;
+                    const pinnedB = favoritedIds.has(b.id) ? 0 : 1;
+                    if (pinnedA !== pinnedB) {
+                        return pinnedA - pinnedB;
+                    }
+                    if (pinnedA === 0) {
+                        return 0;
+                    }
+                    return recencyOf(b) - recencyOf(a);
                 });
 
                 return {internal, external};
@@ -782,14 +823,20 @@ const enhanced = withObservables(
             : of$([] as any[]);
 
         const customCategorySections = customCategoryChannelRecords.pipe(
-            combineLatestWith(of$(customCategories), favoritedChannelIds),
-            switchMap(([categoryChannels, cats, favoritedIds]) => {
-                // Group category channels by category ID
+            combineLatestWith(of$(customCategories), favoritedChannelIds, myChannelRecords, latestPostTimes),
+            switchMap(([categoryChannels, cats, favoritedIds, myChannels, postTimes]) => {
+                // Group category channels by category ID（按 sort_order 排——
+                // 用户手动拖拽顺序的存储位置）
                 const channelsByCat = new Map<string, string[]>();
+                const recordsByCat = new Map<string, any[]>();
                 for (const cc of categoryChannels) {
-                    const ids = channelsByCat.get(cc.categoryId) || [];
-                    ids.push(cc.channelId);
-                    channelsByCat.set(cc.categoryId, ids);
+                    const records = recordsByCat.get(cc.categoryId) || [];
+                    records.push(cc);
+                    recordsByCat.set(cc.categoryId, records);
+                }
+                for (const [catId, records] of recordsByCat) {
+                    records.sort((x, y) => (x.sortOrder || 0) - (y.sortOrder || 0));
+                    channelsByCat.set(catId, records.map((r) => r.channelId));
                 }
 
                 return from((async () => {
@@ -797,28 +844,41 @@ const enhanced = withObservables(
                     for (const cat of cats) {
                         const channelIds = channelsByCat.get(cat.id) || [];
                         if (channelIds.length > 0) {
-                            const channelModels = await queryChannelsById(database, channelIds).fetch();
+                            const fetched = await queryChannelsById(database, channelIds).fetch();
+                            // queryChannelsById 不保序：按拖拽顺序的 channelIds 重排
+                            const modelById = new Map(fetched.map((c) => [c.id, c]));
+                            const ordered = channelIds.
+                                map((id) => modelById.get(id)).
+                                filter((c): c is ChannelModel => Boolean(c));
 
-                            // Sort custom category channels: favorited first, then others
-                            channelModels.sort((a, b) => {
-                                const aIsFavorited = favoritedIds.has(a.id);
-                                const bIsFavorited = favoritedIds.has(b.id);
-
-                                if (aIsFavorited && !bIsFavorited) return -1;
-                                if (!aIsFavorited && bIsFavorited) return 1;
-
-                                return 0;
+                            // 微信式排序（对齐内部/外部群口径）：置顶在前（组内
+                            // 保持拖拽顺序）→ 其余按最新消息倒序
+                            const recencyOf = (ch: ChannelModel): number => Math.max(
+                                myChannels.get(ch.id)?.lastPostAt || 0,
+                                ch.createAt || 0,
+                                postTimes.get(ch.id) || 0,
+                            );
+                            ordered.sort((a, b) => {
+                                const pinnedA = favoritedIds.has(a.id) ? 0 : 1;
+                                const pinnedB = favoritedIds.has(b.id) ? 0 : 1;
+                                if (pinnedA !== pinnedB) {
+                                    return pinnedA - pinnedB;
+                                }
+                                if (pinnedA === 0) {
+                                    return 0;
+                                }
+                                return recencyOf(b) - recencyOf(a);
                             });
 
                             sections.push({
                                 title: cat.displayName,
-                                data: channelModels,
+                                data: ordered,
                                 key: `custom_${cat.id}`,
                                 type: 'custom',
                                 categoryId: cat.id,
                                 teamId: cat.teamId,
                                 isCustomCategory: true,
-                                actualCount: channelModels.length,
+                                actualCount: ordered.length,
                             });
                         } else {
                             sections.push({
