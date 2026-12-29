@@ -361,8 +361,8 @@ const ConversationListSwipeableItem = ({
             <ReanimatedSwipeable
                 ref={swipeableRef}
                 childrenContainerStyle={styles.channelItemWrapper}
-                rightThreshold={ACTION_WIDTH * 1.5}
-                friction={2}
+                rightThreshold={ACTION_WIDTH}
+                friction={1}
                 overshootRight={false}
                 leftThreshold={0}
                 renderRightActions={renderRightActions}
