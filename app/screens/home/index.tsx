@@ -3,10 +3,10 @@
 
 import {useHardwareKeyboardEvents} from '@dedalix/hardware-keyboard';
 import {createBottomTabNavigator, type BottomTabBarProps} from '@react-navigation/bottom-tabs';
-import {NavigationContainer, DefaultTheme} from '@react-navigation/native';
+import {DefaultTheme, NavigationContainer, StackActions, type NavigationContainerRef, type ParamListBase} from '@react-navigation/native';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {DeviceEventEmitter, Platform, StatusBar, StyleSheet, View} from 'react-native';
+import {BackHandler, DeviceEventEmitter, Platform, StatusBar, StyleSheet, View} from 'react-native';
 import {enableFreeze, enableScreens} from 'react-native-screens';
 import tinyColor from 'tinycolor2';
 
@@ -68,10 +68,55 @@ const styles = StyleSheet.create({
     flex: {flex: 1},
 });
 
+// 系统返回手势路由：根是底部 Tab（backBehavior='none' 时容器级 canGoBack 恒
+// false，Android 硬件返回会落穿到原生 → Activity 结束＝看似「直接最小化」，
+// Xiaomi 真机实测）。从导航 state 向聚焦方向找「有历史可退的嵌套 Stack」，
+// 手势返回时 pop 它——对齐各屏左上角返回按钮的 goBack 语义。
+type NavStateLike = {
+    key: string;
+    index?: number;
+    type?: string;
+    routes?: Array<{key: string; state?: NavStateLike}>;
+}
+
+const findPoppableStackKey = (state?: NavStateLike): string | undefined => {
+    if (!state) {
+        return undefined;
+    }
+    const focused = state.routes?.[state.index ?? 0];
+    if (focused?.state) {
+        const nested = findPoppableStackKey(focused.state);
+        if (nested) {
+            return nested;
+        }
+    }
+    if (state.type === 'stack' && (state.index ?? 0) > 0) {
+        return state.key;
+    }
+    return undefined;
+};
+
 export function HomeScreen(props: HomeProps) {
     const theme = useTheme();
     const intl = useIntl();
     const appState = useAppState();
+    const navigationRef = React.useRef<NavigationContainerRef<ParamListBase>>(null);
+
+    useEffect(() => {
+        const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+            const nav = navigationRef.current;
+            if (!nav) {
+                return false;
+            }
+            const target = findPoppableStackKey(nav.getRootState() as NavStateLike);
+            if (target) {
+                nav.dispatch({...StackActions.pop(), target});
+                return true;
+            }
+            return false;
+        });
+        return () => subscription.remove();
+    }, []);
 
     useEffect(() => {
         SecurityManager.start();
@@ -162,6 +207,7 @@ export function HomeScreen(props: HomeProps) {
             <LeftDrawerProvider>
                 <PlusMenuProvider>
                     <NavigationContainer
+                    ref={navigationRef}
                     theme={{
                         ...DefaultTheme,
                         dark: false,

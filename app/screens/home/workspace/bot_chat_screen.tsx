@@ -30,6 +30,7 @@ import {savePreference} from '@actions/remote/preference';
 import CompassIcon from '@components/compass_icon';
 import PostDraft from '@components/post_draft';
 import {Preferences, Screens} from '@constants';
+import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
 import {ExtraKeyboardProvider} from '@context/extra_keyboard';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
@@ -139,6 +140,13 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
     const intl = useIntl();
     const serverUrl = useServerUrl();
     const style = getStyles(theme);
+
+    // 系统返回手势：本屏为 RNN 推屏（goToScreen WORKSPACE_BOT_CHAT），原生
+    // 返回未被 RNN 消费会落穿导致 App 最小化——补 JS 拦截，行为对齐左上角
+    // 返回按钮（popTopScreen）
+    useAndroidHardwareBackHandler(Screens.WORKSPACE_BOT_CHAT, () => {
+        popTopScreen();
+    });
 
     const pageTitle = title || botUsername || '';
 
