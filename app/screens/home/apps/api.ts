@@ -322,7 +322,21 @@ export type HotProductsData = {
     uom: string;
 };
 
-// Approvals (审批清单)
+// Approvals (审批清单——按具体审批人 mm_approval_flow 审批链，对齐 webapp 2026-12-29)
+export type ApprovalStep = {
+    state: string;
+    users: Array<{id: string; name: string}>;
+}
+
+export type ApprovalHistory = {
+    user: string;
+    user_name: string;
+    action: 'Approve' | 'Reject' | string;
+    workflow_state: string;
+    reason: string;
+    time: string;
+}
+
 export type Approval = {
     doctype: string;
     name: string;
@@ -330,6 +344,12 @@ export type Approval = {
     party: string;
     grand_total: number;
     date: string;
+    owner: string;
+    step_index: number;
+    steps: ApprovalStep[];
+    my_turn: boolean;
+    acted_by_me: boolean;
+    history: ApprovalHistory[];
 };
 
 // Finance (流水账)
@@ -541,18 +561,48 @@ export async function fetchApprovals(serverUrl: string, teamId?: string): Promis
         party: a.party || '',
         grand_total: a.grand_total || 0,
         date: a.date || '',
+        owner: a.owner || '',
+        step_index: a.step_index ?? 0,
+        steps: a.steps || [],
+        my_turn: Boolean(a.my_turn),
+        acted_by_me: Boolean(a.acted_by_me),
+        history: a.history || [],
     }));
 }
 
-export async function postApprovalAction(serverUrl: string, doctype: string, name: string, action: 'Approve' | 'Reject', teamId?: string): Promise<boolean> {
+// 审批动作走 frappe-sync 插件端点（按 mm_approval_flow 审批链校验具体审批人、
+// 落审批记录含拒绝理由、通知下一审批人/提单人）——不用 MCP approval_action。
+// Reject 时 reason 必填（服务端 400 校验）；error 为中文提示直接展示给用户。
+export async function postApprovalAction(
+    serverUrl: string,
+    doctype: string,
+    name: string,
+    action: 'Approve' | 'Reject',
+    teamId?: string,
+    reason?: string,
+): Promise<{ok: boolean; error?: string}> {
     try {
         const client = NetworkManager.getClient(serverUrl);
         const body: Record<string, any> = {doctype, name, action};
-        if (teamId) {body.team_id = teamId;}
-        await mcpPost(client, 'approval_action', body);
-        return true;
-    } catch {
-        return false;
+        if (teamId) {
+            body.team_id = teamId;
+        }
+        if (reason) {
+            body.reason = reason;
+        }
+        const data = await client.doFetch(`${FRAPPE_SYNC_BASE}/api/approval/action`, {
+            method: 'post',
+            body,
+        }) as {ok?: boolean; error?: string};
+        if (data && typeof data.ok === 'boolean') {
+            return data.ok ? {ok: true} : {ok: false, error: data.error || ''};
+        }
+        return {ok: true};
+    } catch (e: any) {
+        // 非 2xx：client.doFetch 抛错，error.data 为服务端响应体（workbench_api
+        // 同源模式）——error 字段是中文提示直接展示
+        const message = e?.data?.error || e?.data?.message || String(e?.message || e);
+        return {ok: false, error: message};
     }
 }
 

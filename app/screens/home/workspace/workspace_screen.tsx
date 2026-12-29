@@ -256,6 +256,23 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
         justifyContent: 'center',
         marginBottom: 6,
     },
+    cardBadge: {
+        position: 'absolute',
+        top: -4,
+        right: -6,
+        minWidth: 16,
+        height: 16,
+        borderRadius: 8,
+        backgroundColor: theme.errorTextColor,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 4,
+    },
+    cardBadgeText: {
+        ...typography('Body', 50),
+        color: '#FFFFFF',
+        fontWeight: '600',
+    },
     cardDisabled: {
         opacity: 0.5,
     },
@@ -600,15 +617,18 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         checkErpTeam();
     }, [serverUrl, currentTeamId, currentTeam]);
 
-    // ---- Fetch pending approvals（卡片角标数量 + 首页滚动区条目） ----
+    // ---- Fetch pending approvals（卡片角标数量 + 首页滚动区条目）----
+    // 角标与跑马灯只计「轮到我」的审批（链里但未轮到的在审批清单页看进度），
+    // 与 webapp apps_tab 口径一致
     useEffect(() => {
         const loadApprovals = async () => {
             try {
                 const teamId = currentTeamId;
                 if (!teamId) {return;}
                 const data = await fetchApprovals(serverUrl, teamId);
-                setApprovalCount(data.length);
-                setApprovalItems((data || []).slice(0, 8).map((a, idx) => ({
+                const myTurn = (data || []).filter((a) => a.my_turn && !a.acted_by_me);
+                setApprovalCount(myTurn.length);
+                setApprovalItems(myTurn.slice(0, 8).map((a, idx) => ({
                     key: `${a.doctype}-${a.name}-${idx}`,
                     text: a.party || a.doctype || a.name,
                     subText: a.grand_total ? `¥${(Math.abs(a.grand_total) / 10000).toFixed(1)}w` : (a.name || ''),
@@ -729,6 +749,13 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                         size={24}
                         color={theme.buttonBg}
                     />
+                    {showBadge && (
+                        <View style={styles.cardBadge}>
+                            <Text style={styles.cardBadgeText}>
+                                {approvalCount > 99 ? '99+' : String(approvalCount)}
+                            </Text>
+                        </View>
+                    )}
                 </View>
                 <Text
                     style={cardLabelStyle}
@@ -736,7 +763,6 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                     ellipsizeMode='tail'
                 >
                     {label}
-                    {showBadge ? ` (${approvalCount})` : ''}
                 </Text>
                 {card.subtitle ? <Text style={styles.cardSubtitle}>{card.subtitle}</Text> : null}
             </TouchableOpacity>

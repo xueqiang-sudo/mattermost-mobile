@@ -3209,5 +3209,21 @@
   "bot_chat.skill.placeholder.order": "例如：添加訂單 客戶張三 產品白絲 數量500",
   "bot_chat.skill.placeholder.ledger": "例如：記賬 支出 5000，備註材料費",
   "bot_chat.skill.placeholder.price": "例如：003雪花白 中彈多少錢",
-  "bot_chat.welcome.title": "你好，我可以幫你："
+  "bot_chat.welcome.title": "你好，我可以幫你：",
+  "approvals.reject": "駁回",
+  "approvals.group.my_turn": "待我處理（{count}）",
+  "approvals.group.in_flow": "流程中（{count}）",
+  "approvals.your_turn": "待你審批",
+  "approvals.history": "審批記錄（{count}）",
+  "approvals.reject.reason_hint": "請填寫拒絕理由（必填），將通知提單人",
+  "approvals.reject.reason_placeholder": "例如：金額與合同不符，請修改後重新提交",
+  "approvals.approve": "批准",
+  "approvals.empty": "暫無待審批事項",
+  "approvals.action.failed": "操作失敗",
+  "approvals.action.failed.message": "審批操作未能完成，請重試。",
+  "approvals.error.database": "數據庫不可用",
+  "workbench.approval.sales_order": "銷售訂單",
+  "workbench.approval.sales_invoice": "銷售發票",
+  "workbench.approval.purchase_order": "採購訂單",
+  "workbench.approval.purchase_invoice": "採購發票"
 }
