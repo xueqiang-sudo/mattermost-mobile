@@ -17,11 +17,12 @@ import {goToScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {fetchHotProducts, fetchUserTodos, getDashboardAccess} from '../apps/api';
+import {fetchApprovals, fetchHotProducts, fetchUserTodos, getDashboardAccess} from '../apps/api';
 import {fetchAnnouncements} from '../channel_list/company_announcements/announcement_api';
 
 import {fetchItemNames, fetchWorkOrders} from './erp_api';
 import MarqueeList from './marquee_list';
+import {buildScheduleDisplayText, parseNextRunTime} from './schedule_display';
 
 import type {Announcement} from '../channel_list/company_announcements/types';
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -49,8 +50,6 @@ const CARD_ROLE_RESTRICTIONS: Record<string, string[]> = {
 
 // Map workspace card keys to their primary DocType for permission checking
 const CARD_DOCTYPE_MAP: Record<string, string> = {
-    hot_products: 'Item',
-    approvals: 'Quotation',
     finance: 'Sales Invoice',
     sales: 'Sales Order',
     inventory: 'Stock Entry',
@@ -61,7 +60,6 @@ const CARD_DOCTYPE_MAP: Record<string, string> = {
 };
 
 const CARDS: WorkspaceCard[] = [
-    {key: 'hot_products', icon: 'fire', labelId: 'erp.module.hot_products', defaultLabel: 'Hot Products', screen: Screens.APPS_HOT_PRODUCTS, analyticsDoctypes: ['Sales Order', 'Sales Invoice']},
     {key: 'manufacturing', icon: 'layers-outline', labelId: 'erp.module.manufacturing', defaultLabel: '生产制造', screen: Screens.ERP_MANUFACTURING, doctype: 'Spinning Startup Record'},
     {key: 'customers', icon: 'account-multiple-outline', labelId: 'erp.module.customers', defaultLabel: 'Customers', screen: Screens.ERP_CUSTOMERS, doctype: 'Customer'},
     {key: 'suppliers', icon: 'car-outline', labelId: 'erp.module.suppliers', defaultLabel: 'Suppliers', screen: Screens.ERP_SUPPLIERS, doctype: 'Supplier'},
@@ -587,6 +585,26 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         checkErpTeam();
     }, [serverUrl, currentTeamId, currentTeam]);
 
+    // ---- Fetch pending approvals（卡片角标数量 + 首页滚动区条目）----
+    // 角标与跑马灯只计「轮到我」的审批（链里但未轮到的在审批清单页看进度），
+    // 与 webapp apps_tab 口径一致
+    useEffect(() => {
+        const loadApprovals = async () => {
+            try {
+                const teamId = currentTeamId;
+                if (!teamId) {return;}
+                const data = await fetchApprovals(serverUrl, teamId);
+                const myTurn = (data || []).filter((a) => a.my_turn && !a.acted_by_me);
+                setApprovalItems(myTurn.slice(0, 8).map((a, idx) => ({
+                    key: `${a.doctype}-${a.name}-${idx}`,
+                    text: a.party || a.doctype || a.name,
+                    subText: a.grand_total ? `¥${(Math.abs(a.grand_total) / 10000).toFixed(1)}w` : (a.name || ''),
+                })));
+            } catch { /* ignore */ }
+        };
+        loadApprovals();
+    }, [serverUrl, currentTeamId]);
+
     // ---- Load ERP permissions (on focus, uses cache if fresh) ----
     useFocusEffect(useCallback(() => {
         const loadPermissions = async () => {
@@ -717,6 +735,8 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
 
     // ---- 滚动信息区数据 ----
     const [hotItems, setHotItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
+    const [approvalItems, setApprovalItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
+    const [scheduleItems, setScheduleItems] = useState<Array<{key: string; text: string; subText: string}>>([]);
     const [newsItems, setNewsItems] = useState<Announcement[]>([]);
     const [todoItems, setTodoItems] = useState<Array<{key: string; text: string}>>([]);
     const [mfgWoItems, setMfgWoItems] = useState<Array<{key: string; name: string; productCode: string; productName: string; status: string; progress: string}>>([]);
@@ -820,6 +840,55 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         load();
     }, [serverUrl, woReadAllowed]);
 
+    // 日程安排条目（与日程列表卡片同口径：单行「提醒: 今天 16:00 开会」）。
+    // 自动刷新：日程到点提醒完毕后网关会删除条目，跑马灯不能继续显示已删条目——
+    // 按最早 next_run + 缓冲安排下次拉取（60s~5min 夹取，到点后约 30~60s 内收敛）
+    useEffect(() => {
+        let cancelled = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const REFRESH_MIN_MS = 60 * 1000;
+        const REFRESH_MAX_MS = 5 * 60 * 1000;
+        const FIRE_BUFFER_MS = 30 * 1000;
+        const load = async () => {
+            try {
+                const client = NetworkManager.getClient(serverUrl);
+                const data = await client.doFetch(
+                    '/plugins/com.mattermost.fact-extractor/api/schedules',
+                    {method: 'get'},
+                );
+                if (cancelled) {
+                    return;
+                }
+                const list = data?.result || data || [];
+                const schedules = Array.isArray(list) ? list : [];
+                setScheduleItems(schedules.slice(0, 8).map((s: any, idx: number) => ({
+                    key: s.id || String(idx),
+                    text: buildScheduleDisplayText(s.next_run, s.name || s.message),
+                    subText: '',
+                })));
+                const nextTimes = schedules.map((s: any) => parseNextRunTime(s.next_run)).filter(Boolean) as number[];
+                let delay = REFRESH_MAX_MS;
+                if (nextTimes.length > 0) {
+                    const earliest = Math.min(...nextTimes) + FIRE_BUFFER_MS;
+                    delay = Math.min(Math.max(earliest - Date.now(), REFRESH_MIN_MS), REFRESH_MAX_MS);
+                }
+                timer = setTimeout(load, delay);
+            } catch {
+                if (!cancelled) {
+                    setScheduleItems([]);
+                    timer = setTimeout(load, REFRESH_MAX_MS);
+                }
+            }
+        };
+        load();
+        return () => {
+            cancelled = true;
+            if (timer) {
+                clearTimeout(timer);
+            }
+        };
+    }, [serverUrl]);
+
     // 待办（与消息 Tab 右上角待办按钮同源）：聚合该团队所有频道里与当前用户相关的待办
     const loadHomeTodos = useCallback(async () => {
         try {
@@ -872,6 +941,11 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
             {children}
         </View>
     );
+
+    // 滚动区「日程安排」更多/条目点击 → 与首页日程卡片一致，直达日程列表页（栈内导航）
+    const openScheduleChat = useCallback(() => {
+        navigation.navigate(Screens.WORKSPACE_SCHEDULES);
+    }, [navigation]);
 
     // ---- 渲染：常驻卡片（AI助手/智能笔记/日程安排 + 供应商(ERP客户) + 非 ERP 占位） ----
     const handleCommonCardPress = useCallback((card: CommonCard) => {
@@ -1032,6 +1106,15 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                         emptyText={intl.formatMessage({id: 'home.empty.erp', defaultMessage: '暂无 ERP 数据'})}
                     />)}
 
+                {/* 审批（仅 ERP 团队） */}
+                {isErpTeam && renderSection('check-circle-outline', 'workspace.card.approvals', '审批',
+                    () => navigation.navigate(Screens.APPS_APPROVALS),
+                    <MarqueeList
+                        items={approvalItems.map((it) => ({...it, onPress: () => navigation.navigate(Screens.APPS_APPROVALS)}))}
+                        theme={theme}
+                        emptyText={intl.formatMessage({id: 'home.empty.approvals', defaultMessage: '暂无待审批单据'})}
+                    />)}
+
                 {/* 生产制造（ERP 团队且有工单读权限）：直接显示生产计划（与 webapp 主页对齐） */}
                 {woReadAllowed && renderSection('layers-outline', 'erp.module.manufacturing', '生产制造',
                     () => navigation.navigate(Screens.ERP_MANUFACTURING),
@@ -1076,6 +1159,15 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                             );
                         })}
                     </>)}
+
+                {/* 日程安排 */}
+                {renderSection('calendar-outline', 'ai_agent.schedules', '日程安排',
+                    openScheduleChat,
+                    <MarqueeList
+                        items={scheduleItems.map((it) => ({...it, onPress: openScheduleChat}))}
+                        theme={theme}
+                        emptyText={intl.formatMessage({id: 'home.empty.schedules', defaultMessage: '暂无日程安排'})}
+                    />)}
 
                 {/* 待办事项 */}
                 {renderSection('check-all', 'workspace.todos', '待办事项',
