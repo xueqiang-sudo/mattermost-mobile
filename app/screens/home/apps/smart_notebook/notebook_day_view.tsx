@@ -107,10 +107,18 @@ const NotebookDayView = ({channelId}: Props) => {
     }, []);
 
     // ── 新帖到达：归今天的桶；正在看历史日期时自动切回今天（对齐 webapp） ──
+    // 订阅时的首发射值（当前最新帖）不算新帖：否则点历史日期挂载瞬间就被
+    // 「切回今天」误触发，任何日期都显示今天的帖子（真机实测有文件时必现，
+    // 最新帖=文件帖）
     useEffect(() => {
         let mounted = true;
+        let firstEmission = true;
         const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
         const subscription = observeLastPostInChannel(database, channelId).subscribe((post) => {
+            if (firstEmission) {
+                firstEmission = false;
+                return;
+            }
             if (!mounted || !post) {
                 return;
             }

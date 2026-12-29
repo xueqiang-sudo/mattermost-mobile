@@ -18,6 +18,11 @@ import {typography} from '@utils/typography';
 
 import type {Post} from './smart_notebook_api';
 
+// 剥掉发送文件/图片时 draft_handler 写入 message 的 !{file:ID} 标记——
+// 附件由下方 fileRow（post.metadata.files）渲染，标记文本不应出现在卡片上
+// （对齐聊天气泡 post body 的 FILE_MARKER_RE 处理）
+const FILE_MARKER_RE = /!\{file:[a-z0-9_-]+\}\s*/g;
+
 type Props = {
     post: Post;
 
@@ -31,6 +36,9 @@ const NoteCard = ({post, highlight}: Props) => {
     const style = getStyleSheet(theme);
 
     const files = useMemo(() => (post.metadata?.files || []) as FileInfo[], [post.metadata?.files]);
+
+    // 文件标记剥除后的展示正文（纯文件帖正文为空 → 不渲染正文行）
+    const displayMessage = useMemo(() => (post.message || '').replace(FILE_MARKER_RE, '').trim(), [post.message]);
 
     const time = useMemo(() => {
         const d = new Date(post.create_at);
@@ -55,9 +63,9 @@ const NoteCard = ({post, highlight}: Props) => {
                     {time}
                 </Text>
             </View>
-            {Boolean(post.message) && (
+            {Boolean(displayMessage) && (
                 <Text style={style.message}>
-                    {renderHighlighted(post.message, highlight, style.highlight)}
+                    {renderHighlighted(displayMessage, highlight, style.highlight)}
                 </Text>
             )}
             {files.length > 0 && (
