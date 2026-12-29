@@ -1,10 +1,13 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 
-import {NavigationContainer, DefaultTheme} from '@react-navigation/native';
+import {DefaultTheme, NavigationContainer, type NavigationContainerRef, type ParamListBase} from '@react-navigation/native';
 import {createStackNavigator} from '@react-navigation/stack';
 import {withDatabase, withObservables} from '@nozbe/watermelondb/react';
-import React from 'react';
+import React, {useRef} from 'react';
 
+import {Screens} from '@constants';
+import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
+import {popTopScreen} from '@screens/navigation';
 import {observeCurrentUser} from '@queries/servers/user';
 import {observeCurrentTeam} from '@queries/servers/team';
 
@@ -22,8 +25,22 @@ const enhance = withObservables([], ({database}: WithDatabaseArgs) => ({
 }));
 
 function ExternalContactsNavigator({currentUser, currentTeam}: {currentUser?: UserModel; currentTeam?: TeamModel}) {
+    // 系统返回手势：本 wrapper 由 goToScreen（RNN）推入。栈根（canGoBack=
+    // false）时返回事件未被消费会落穿原生 → App 最小化——栈根 popTopScreen
+    // 退回来源页；内部栈有历史时退内部栈，对齐 topBar 返回键
+    const navigationRef = useRef<NavigationContainerRef<ParamListBase>>(null);
+    useAndroidHardwareBackHandler(Screens.CONTACTS_EXTERNAL, () => {
+        const nav = navigationRef.current;
+        if (nav && nav.canGoBack()) {
+            nav.goBack();
+        } else {
+            popTopScreen();
+        }
+    });
+
     return (
         <NavigationContainer
+            ref={navigationRef}
             theme={{
                 ...DefaultTheme,
                 colors: {...DefaultTheme.colors, background: 'transparent'},
