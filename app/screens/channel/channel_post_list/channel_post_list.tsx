@@ -40,6 +40,7 @@ type Props = {
 
     /** 智能笔记日视图：日期区间边界（由增强包装层消费做区间查询，组件透传） */
     dayFrom?: number;
+    dayDate?: string;
     dayTo?: number;
 
     /** 日视图模式：禁用「加载更早」（历史日期区间外不加载） */

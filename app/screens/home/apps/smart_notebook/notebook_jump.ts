@@ -31,16 +31,16 @@ export function getCurrentNotebookDayLabel(): string {
     return currentDayLabel;
 }
 
-// 历史日期补录：日视图选中历史日期时记录该日时间戳（createPost 读取并以
-// props.notebook_backdate_ms 传给服务端覆盖 create_at——服务端限 sn_ 私有
-// 频道且时间不得晚于当前时刻）。看历史日期发消息=补录到该日期，不切回今天；
-// 今天/离开日视图时为 null。
-let notebookBackdateMs: number | null = null;
+// 历史日期补录（对齐 webapp 2026-12-30 标记法）：日视图选中历史日期时记录
+// 该日期字符串，createPost 读取并注入 props.notebook_day=YYYY-MM-DD——
+// create_at 保持真实发送时间（排序/显示/增量同步都自然），归属由标记决定
+// （服务端日期聚合与当日查询按标记归日）。今天/离开日视图时为 null。
+let notebookBackdateDay: string | null = null;
 
-export function setNotebookBackdateMs(ms: number | null) {
-    notebookBackdateMs = ms;
+export function setNotebookBackdateDay(day: string | null) {
+    notebookBackdateDay = day;
 }
 
-export function getNotebookBackdateMs(): number | null {
-    return notebookBackdateMs;
+export function getNotebookBackdateDay(): string | null {
+    return notebookBackdateDay;
 }

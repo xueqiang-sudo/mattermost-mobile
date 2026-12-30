@@ -22,7 +22,7 @@ import type PostModel from '@typings/database/models/servers/post';
 
 const {POST} = MM_TABLES.SERVER;
 
-const enhanced = withObservables(['channelId', 'dayFrom', 'dayTo'], ({database, channelId, dayFrom, dayTo}: {channelId: string; dayFrom?: number; dayTo?: number} & WithDatabaseArgs) => {
+const enhanced = withObservables(['channelId', 'dayFrom', 'dayTo', 'dayDate'], ({database, channelId, dayFrom, dayTo, dayDate}: {channelId: string; dayFrom?: number; dayTo?: number; dayDate?: string} & WithDatabaseArgs) => {
     const isCRTEnabledObserver = observeIsCRTEnabled(database);
     const postsInChannelObserver = queryPostsInChannel(database, channelId).observeWithColumns(['earliest', 'latest']);
     const myChannelObserver = observeMyChannel(database, channelId);
@@ -61,11 +61,34 @@ const enhanced = withObservables(['channelId', 'dayFrom', 'dayTo'], ({database, 
         ),
         posts: combineLatest([isCRTEnabledObserver, postsInChannelObserver, clearedAt$, postsTableObserver]).pipe(
             switchMap(([isCRTEnabled, postsInChannel, clearedAt, _postsTrigger]) => {
-                // 智能笔记日视图（dayFrom/dayTo 传入时）：只渲染该日区间帖子——
-                // 帖子数据由 NotebookDayView 切日期时从服务端同步进本地库，
-                // 渲染走标准 GM 组件（消息/文件/图片与普通群组完全一致）
-                if (dayFrom && dayTo) {
-                    return queryPostsBetween(database, dayFrom, dayTo, Q.desc, '', channelId, isCRTEnabled ? '' : undefined).observe();
+                // 智能笔记日视图（dayFrom/dayTo/dayDate 传入时，对齐 webapp 2026-12-30
+                // 标记法）：取该日 00:00 起的全部帖子（含此后创建但标记归该日的补录帖，
+                // create_at 是真实发送时间），JS 过滤=「无标记且时间在该日区间」或
+                // 「props.notebook_day 命中该日」——补录帖按 create_at（真实时刻）排在该日末尾
+                if (dayFrom && dayTo && dayDate) {
+                    return database.get<PostModel>(POST).query(
+                        Q.where('channel_id', channelId),
+                        Q.where('create_at', Q.gte(dayFrom)),
+                        Q.sortBy('create_at', Q.desc),
+                    ).observeWithColumns(['update_at']).pipe(
+                        map((allPosts) => allPosts.filter((p) => {
+                            const markedDay = (p.props?.notebook_day as string | undefined) || '';
+                            if (markedDay) {
+                                return markedDay === dayDate;
+                            }
+                            return p.createAt >= dayFrom && p.createAt < dayTo;
+                        })),
+                        map((posts) => {
+                            const seen = new Map<string, PostModel>();
+                            for (const post of posts) {
+                                const key = post.pendingPostId || post.id;
+                                if (!seen.has(key)) {
+                                    seen.set(key, post);
+                                }
+                            }
+                            return Array.from(seen.values());
+                        }),
+                    );
                 }
 
                 if (!postsInChannel.length) {

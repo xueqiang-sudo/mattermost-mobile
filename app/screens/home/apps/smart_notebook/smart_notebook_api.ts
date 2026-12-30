@@ -233,9 +233,12 @@ export async function fetchNotebookPostsRaw(
     channelId: string,
     from: number,
     to: number,
+    day = '',
 ): Promise<{order: string[]; posts: Record<string, any>} | null> {
     try {
-        const data = await doFetch(serverUrl, `${API_BASE}/notebook/posts?channel_id=${encodeURIComponent(channelId)}&from=${from}&to=${to}`, {
+        // day=本地日期字符串（与 props.notebook_day 标记同口径）——服务端按标记
+        // 归日匹配补录帖；不传则服务端 UTC 推导，正时区差一天
+        const data = await doFetch(serverUrl, `${API_BASE}/notebook/posts?channel_id=${encodeURIComponent(channelId)}&from=${from}&to=${to}&day=${encodeURIComponent(day)}`, {
             method: 'get',
         });
         return {order: (data?.order || []) as string[], posts: data?.posts || {}};

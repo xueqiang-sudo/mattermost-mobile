@@ -21,7 +21,7 @@ import NetworkManager from '@managers/network_manager';
 import {getMyChannel, prepareMissingChannelsForAllTeams, queryAllMyChannel} from '@queries/servers/channel';
 import {queryAllCustomEmojis} from '@queries/servers/custom_emoji';
 import {getFilesByIds, queryFilesForPost} from '@queries/servers/file';
-import {getPostById, getRecentPostsInChannel, queryPostsBetween} from '@queries/servers/post';
+import {getPostById, getRecentPostsInChannel} from '@queries/servers/post';
 import {getCurrentUserId} from '@queries/servers/system';
 import {getIsCRTEnabled, prepareThreadsFromReceivedPosts} from '@queries/servers/thread';
 import {queryAllUsers} from '@queries/servers/user';
@@ -34,7 +34,7 @@ import {logDebug, logError} from '@utils/log';
 import {debugLog} from '@store/debug_log';
 import {processPostsFetched} from '@utils/post';
 import {getPostIdsForCombinedUserActivityPost} from '@utils/post_list';
-import {getNotebookBackdateMs} from '@screens/home/apps/smart_notebook/notebook_jump';
+import {getNotebookBackdateDay} from '@screens/home/apps/smart_notebook/notebook_jump';
 
 import {processChannelPostsByTeam} from './post.auxiliary';
 import {forceLogoutIfNecessary} from './session';
@@ -115,30 +115,14 @@ export async function createPost(serverUrl: string, post: Partial<Post>, files: 
         delete_at: 0,
     } as Post;
 
-    // 智能笔记历史日期补录：日视图选中历史日期时发消息（文本/文件/语音均走
-    // createPost），带 props.notebook_backdate_ms——服务端 CreatePost 对 sn_ 私有
-    // 频道采信并覆盖 create_at；本地乐观帖也用补录时间（当日区间查询立即可见）。
-    // 补录时刻=该日最后一条帖子时刻+1秒（该日无帖=该日23:59:59）——「追加到
-    // 那天末尾」而非套用当前钟点；每次发送实时查当日末帖，同日连续补录自动递增
-    // （上一条补录帖已带补录 create_at 落库，会被下一次查询计为末帖）
-    const notebookBackdate = getNotebookBackdateMs();
-    if (notebookBackdate) {
-        const dayTo = notebookBackdate + 86400000;
-        let backdate = dayTo - 1000; // 该日 23:59:59（空日兜底）
-        try {
-            const lastPosts = await queryPostsBetween(database, notebookBackdate, dayTo, Q.desc, '', post.channel_id, undefined).
-                extend(Q.take(1)).fetch();
-            if (lastPosts.length > 0 && lastPosts[0].createAt && lastPosts[0].createAt < dayTo - 1000) {
-                backdate = lastPosts[0].createAt + 1000;
-            }
-        } catch {
-            // 查询失败用 23:59:59 兜底
-        }
-        newPost.create_at = backdate;
-
-        // update_at 保留真实时刻：sn_ 频道的帖子时间渲染显示 update_at（真实
-        // 写入/编辑时刻），create_at 只用于当日分组——补录帖显示「今天」时间
-        newPost.props = {...newPost.props, notebook_backdate_ms: String(backdate)} as Post['props'];
+    // 智能笔记历史日期补录（对齐 webapp 2026-12-30 标记法）：日视图选中历史
+    // 日期时发消息（文本/文件/语音均走 createPost），注入 props.notebook_day=
+    // YYYY-MM-DD——create_at/update_at 保持真实发送时刻（时间显示/排序/增量
+    // 同步语义都自然），归属由标记决定：服务端日期聚合与当日帖子查询按标记
+    // 归日，本地日视图过滤同样按标记（channel_post_list 增强层）
+    const notebookBackdateDay = getNotebookBackdateDay();
+    if (notebookBackdateDay) {
+        newPost.props = {...newPost.props, notebook_day: notebookBackdateDay} as Post['props'];
     }
 
     // Note: Don't include file_ids in newPost when sending to server

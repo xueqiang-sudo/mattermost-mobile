@@ -26,7 +26,7 @@ import {
     NOTEBOOK_DAY_CHANGED_EVENT,
     NOTEBOOK_DAY_REQUESTED_EVENT,
     setCurrentNotebookDayLabel,
-    setNotebookBackdateMs,
+    setNotebookBackdateDay,
 } from './notebook_jump';
 import {fetchNotebookPostsRaw} from './smart_notebook_api';
 
@@ -62,7 +62,7 @@ const NotebookDayView = ({channelId}: Props) => {
     const syncDay = useCallback(async (date: string) => {
         const {from, to} = dayBounds(date);
         try {
-            const data = await fetchNotebookPostsRaw(serverUrl, channelId, from, to);
+            const data = await fetchNotebookPostsRaw(serverUrl, channelId, from, to, date);
             if (!data || data.order.length === 0) {
                 return;
             }
@@ -89,17 +89,17 @@ const NotebookDayView = ({channelId}: Props) => {
         syncDay(selectedDate);
     }, [selectedDate, syncDay]);
 
-    // ── 历史日期补录状态：选中历史日期时 createPost 读取该日时间戳，把消息
-    //    补录到该日期（create_at 覆盖，服务端 sn_ 私有频道采信）；今天/卸载清空 ──
+    // ── 历史日期补录状态（标记法）：选中历史日期时 createPost 读取该日期注入
+    //    props.notebook_day（create_at 保持真实时间）；今天/卸载清空 ──
     useEffect(() => {
-        setNotebookBackdateMs(selectedDate === todayStr() ? null : dayBounds(selectedDate).from);
+        setNotebookBackdateDay(selectedDate === todayStr() ? null : selectedDate);
         return () => {
-            setNotebookBackdateMs(null);
+            setNotebookBackdateDay(null);
         };
     }, [selectedDate]);
 
-    // 看历史日期发消息=补录到该日期（新帖带补录 create_at 落在该日区间内，
-    // 标准列表从库观察即时上屏）——不切回今天
+    // 看历史日期发消息=补录到该日期（新帖带 props.notebook_day 标记，本地过滤
+    // 标记命中即显示，create_at 真实时间排该日末尾）——不切回今天
 
     // ── 频道切换重置（重新消费 pending date） ──
     // 初次挂载必须跳过：initial state 已消费过 pending date
@@ -159,6 +159,7 @@ const NotebookDayView = ({channelId}: Props) => {
                 nativeID={channelId}
                 dayFrom={from}
                 dayTo={to}
+                dayDate={selectedDate}
                 loadMoreDisabled={true}
             />
         </View>
