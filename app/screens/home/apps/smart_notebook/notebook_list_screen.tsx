@@ -35,6 +35,7 @@ import {typography} from '@utils/typography';
 import {NOTEBOOK_DAY_REQUESTED_EVENT, setPendingNotebookDate} from './notebook_jump';
 import {
     fetchNotebookDates,
+    fetchNotebookDaySummaries,
     getGraphEntities,
     getOrCreateSmartNotebookChannel,
     type GraphEntity,
@@ -65,6 +66,8 @@ const NotebookListScreen = () => {
     const [channelId, setChannelId] = useState<string | null>(null);
     const [teamId, setTeamId] = useState('');
     const [days, setDays] = useState<NotebookDaySummary[]>([]);
+    // 每日合并摘要（graphiti DaySummary，插件代理；对齐 webapp）
+    const [daySummaries, setDaySummaries] = useState<Record<string, string>>({});
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
@@ -184,6 +187,23 @@ const NotebookListScreen = () => {
         loadDays();
     }, [loadDays]);
 
+    // ── 每日合并摘要（graphiti DaySummary，经插件代理；零 LLM 直读） ──
+    useEffect(() => {
+        if (!channelId) {
+            return undefined;
+        }
+        let cancelled = false;
+        (async () => {
+            const map = await fetchNotebookDaySummaries(serverUrl);
+            if (!cancelled) {
+                setDaySummaries(map);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [serverUrl, channelId, days]);
+
     // 聚焦本屏时刷新（AppsStack 场景：从频道切回应用 Tab 立即反映新记录）
     useFocusEffect(
         useCallback(() => {
@@ -251,12 +271,17 @@ const NotebookListScreen = () => {
         return isZh ? `${m}月${d}日` : `${m}/${d}`;
     }, [intl, today]);
 
-    // ── 摘要行 ──
+    // ── 摘要行：优先显示每日合并摘要（graphiti DaySummary）；
+    // 缺失（同步延迟/重建中/LLM 失败）回退「条数 + 首条预览」（对齐 webapp）──
     const summaryText = useCallback((d: NotebookDaySummary) => {
         if (d.count === 0) {
             return intl.formatMessage({id: 'smart_notebook.today_empty', defaultMessage: '还没有记录，点击去记一条'});
         }
         const countPart = intl.formatMessage({id: 'smart_notebook.notes_count', defaultMessage: '记了 {count} 条'}, {count: d.count});
+        const daySummary = daySummaries[d.date];
+        if (daySummary) {
+            return daySummary.length > 120 ? `${daySummary.slice(0, 120)}…` : daySummary;
+        }
         if (d.preview) {
             return `${countPart} · ${d.preview}`;
         }
@@ -264,7 +289,7 @@ const NotebookListScreen = () => {
             return `${countPart} · 📎`;
         }
         return countPart;
-    }, [intl]);
+    }, [intl, daySummaries]);
 
     // ── 实体列表分页加载（点条目=原聊天窗⋯实体列表条目，跳图谱屏） ──
     // uuid 去重防重复渲染；到底判定：空页 / total 已取尽 / 连续多页全重复

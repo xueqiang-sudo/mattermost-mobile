@@ -202,6 +202,26 @@ export async function getOrCreateSmartNotebookChannel(
 // ── Notebook 日期/当日/搜索 API（server /api/v4/notebook/*，对齐 webapp） ──
 
 /**
+ * 每日合并摘要（graphiti DaySummary，经 fact-extractor 插件代理；对齐 webapp）。
+ * 返回 {date: summary} 映射；缺失（同步延迟/重建中/LLM 失败）由调用方回退首条预览。
+ */
+export async function fetchNotebookDaySummaries(serverUrl: string): Promise<Record<string, string>> {
+    try {
+        const data = await pluginFetch(serverUrl, '/api/smart-notebook/day-summaries', {method: 'get'});
+        const map: Record<string, string> = {};
+        for (const d of data?.days || []) {
+            if (d?.date && d?.summary) {
+                map[d.date] = String(d.summary);
+            }
+        }
+        return map;
+    } catch {
+        // 摘要缺失回退首条预览（summaryText 兜底）
+        return {};
+    }
+}
+
+/**
  * 按天聚合 sn_ 频道笔记（只有笔记的日期，倒序；今天无笔记不返回，客户端常驻置顶）
  */
 export async function fetchNotebookDates(
