@@ -30,3 +30,17 @@ export function setCurrentNotebookDayLabel(label: string) {
 export function getCurrentNotebookDayLabel(): string {
     return currentDayLabel;
 }
+
+// 历史日期补录：日视图选中历史日期时记录该日时间戳（createPost 读取并以
+// props.notebook_backdate_ms 传给服务端覆盖 create_at——服务端限 sn_ 私有
+// 频道且时间不得晚于当前时刻）。看历史日期发消息=补录到该日期，不切回今天；
+// 今天/离开日视图时为 null。
+let notebookBackdateMs: number | null = null;
+
+export function setNotebookBackdateMs(ms: number | null) {
+    notebookBackdateMs = ms;
+}
+
+export function getNotebookBackdateMs(): number | null {
+    return notebookBackdateMs;
+}

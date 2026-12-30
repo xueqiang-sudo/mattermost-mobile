@@ -38,6 +38,13 @@ type Props = {
     /** Hide welcome posts (e.g. from bot initial messages) */
     hideWelcomePosts?: boolean;
 
+    /** 智能笔记日视图：日期区间边界（由增强包装层消费做区间查询，组件透传） */
+    dayFrom?: number;
+    dayTo?: number;
+
+    /** 日视图模式：禁用「加载更早」（历史日期区间外不加载） */
+    loadMoreDisabled?: boolean;
+
     /** 额外列表头（渲染在标准 Intro 之上、随消息滚动，如 AI 助手欢迎词） */
     headerContent?: ReactElement;
 }
@@ -51,7 +58,7 @@ const styles = StyleSheet.create({
 const ChannelPostList = ({
     channelId, contentContainerStyle, isCRTEnabled,
     lastViewedAt, nativeID, posts, shouldShowJoinLeaveMessages, unreadCount,
-    selectedNoteId, isNewNote, hideWelcomePosts, headerContent,
+    selectedNoteId, isNewNote, hideWelcomePosts, headerContent, loadMoreDisabled,
 }: Props) => {
     const appState = useAppState();
     const isTablet = useIsTablet();
@@ -93,7 +100,8 @@ const ChannelPostList = ({
     useEffect(() => {
         // If we have too few posts so the onEndReached may have been called while fetching
         // we call fetchPosts to make sure we have at least the latest page of posts
-        if (!fetchingPosts && canLoadPost.current && posts.length < PER_PAGE_DEFAULT) {
+        // 日视图模式（loadMoreDisabled）：帖子由日视图按日期同步，不做首屏补拉
+        if (!loadMoreDisabled && !fetchingPosts && canLoadPost.current && posts.length < PER_PAGE_DEFAULT) {
             // We do this just once
             canLoadPost.current = false;
             fetchPosts(serverUrl, channelId);
@@ -230,7 +238,7 @@ const ChannelPostList = ({
             lastViewedAt={lastViewedAt}
             location={Screens.CHANNEL}
             nativeID={nativeID}
-            onEndReached={onEndReached}
+            onEndReached={loadMoreDisabled ? undefined : onEndReached}
             posts={filteredPosts}
             shouldShowJoinLeaveMessages={shouldShowJoinLeaveMessages}
             showMoreMessages={true}

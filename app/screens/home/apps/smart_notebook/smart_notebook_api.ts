@@ -223,6 +223,27 @@ export async function fetchNotebookDates(
  * 当日帖子区间查询（[from, to) 毫秒时间戳，调用方按本地日界计算；
  * 返回时间正序，含 file metadata；过滤欢迎帖/系统帖）
  */
+/**
+ * 当日帖子区间查询（原始 PostList 响应 {order, posts}）：日视图改为标准
+ * GM 渲染后，需把该日帖子持久化进本地库（operator.handlePosts），标准
+ * PostList 从本地库按日期区间渲染（消息/文件/图片全走标准组件）
+ */
+export async function fetchNotebookPostsRaw(
+    serverUrl: string,
+    channelId: string,
+    from: number,
+    to: number,
+): Promise<{order: string[]; posts: Record<string, any>} | null> {
+    try {
+        const data = await doFetch(serverUrl, `${API_BASE}/notebook/posts?channel_id=${encodeURIComponent(channelId)}&from=${from}&to=${to}`, {
+            method: 'get',
+        });
+        return {order: (data?.order || []) as string[], posts: data?.posts || {}};
+    } catch {
+        return null;
+    }
+}
+
 export async function fetchNotebookPosts(
     serverUrl: string,
     channelId: string,

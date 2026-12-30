@@ -34,6 +34,7 @@ import {logDebug, logError} from '@utils/log';
 import {debugLog} from '@store/debug_log';
 import {processPostsFetched} from '@utils/post';
 import {getPostIdsForCombinedUserActivityPost} from '@utils/post_list';
+import {getNotebookBackdateMs} from '@screens/home/apps/smart_notebook/notebook_jump';
 
 import {processChannelPostsByTeam} from './post.auxiliary';
 import {forceLogoutIfNecessary} from './session';
@@ -113,6 +114,17 @@ export async function createPost(serverUrl: string, post: Partial<Post>, files: 
         update_at: timestamp,
         delete_at: 0,
     } as Post;
+
+    // 智能笔记历史日期补录：日视图选中历史日期时发消息（文本/文件/语音均走
+    // createPost），带 props.notebook_backdate_ms——服务端 CreatePost 对 sn_ 私有
+    // 频道采信并覆盖 create_at；本地乐观帖也用补录时间（当日区间查询立即可见）
+    const notebookBackdate = getNotebookBackdateMs();
+    if (notebookBackdate) {
+        const backdate = notebookBackdate + (timestamp % 86400000);
+        newPost.create_at = backdate;
+        newPost.update_at = backdate;
+        newPost.props = {...newPost.props, notebook_backdate_ms: String(backdate)} as Post['props'];
+    }
 
     // Note: Don't include file_ids in newPost when sending to server
     // Files haven't been uploaded yet, so server doesn't know about pending file IDs

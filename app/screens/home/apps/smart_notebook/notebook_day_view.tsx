@@ -1,37 +1,38 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// sn_ 频道页 — 智能笔记本「当日视图」（对齐 webapp smart_notebook_channel 2026-12-25 重构）：
-// 只渲染该日帖子（server /api/v4/notebook/posts 区间查询，其他日期不加载）；
-// 输入框（频道 PostDraft，在 channel.tsx 中保留）为唯一录入入口；
-// 新帖到达归今天的桶，正在看历史日期时自动切回今天。
-// 只用系统频道 ChannelHeader（返回/标题/右上角入口），本组件不渲染页内 header；
-// 日期以内容区小字标签显示。
+// sn_ 频道页 — 智能笔记本「当日视图」：渲染改为标准 GM 帖子列表
+// （ChannelPostList，消息/文件/图片与普通群组完全一致），dayFrom/dayTo
+// 区间过滤只显示对应日期的帖子。日期数据（含历史日）在切日期时由
+// /notebook/posts 端点拉取并持久化进本地库，标准列表从库观察渲染。
+// 日期状态机沿用：列表页 pending date 消费、RNN 复用事件、新帖到达
+// 归今天/看历史日期自动切回今天（跳过订阅首发射值）、标题日期同步 header。
 
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {ActivityIndicator, DeviceEventEmitter, FlatList, Text, View} from 'react-native';
+import {DeviceEventEmitter, View} from 'react-native';
 
+import {ActionType} from '@constants';
 import {useServerUrl} from '@context/server';
 import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
-import {observeLastPostInChannel} from '@queries/servers/post';
-import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
-import {typography} from '@utils/typography';
+import ChannelPostList from '@screens/channel/channel_post_list';
+import {debugLog} from '@store/debug_log';
+import {makeStyleSheetFromTheme} from '@utils/theme';
 
-import NoteCard from './note_card';
 import {
     consumePendingNotebookDate,
     getCurrentNotebookDayLabel,
     NOTEBOOK_DAY_CHANGED_EVENT,
     NOTEBOOK_DAY_REQUESTED_EVENT,
     setCurrentNotebookDayLabel,
+    setNotebookBackdateMs,
 } from './notebook_jump';
-import {fetchNotebookPosts, type Post} from './smart_notebook_api';
+import {fetchNotebookPostsRaw} from './smart_notebook_api';
 
 type Props = {
     channelId: string;
-};
+}
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
@@ -55,34 +56,53 @@ const NotebookDayView = ({channelId}: Props) => {
 
     // 挂载时消费日期列表传来的目标日期，无值默认今天
     const [selectedDate, setSelectedDate] = useState<string>(() => consumePendingNotebookDate() || todayStr());
-    const selectedDateRef = useRef(selectedDate);
-    selectedDateRef.current = selectedDate;
-    const [dayPosts, setDayPosts] = useState<Post[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
 
-    // ── 拉取当日帖子（区间查询，其他日期的数据不加载） ──
-    const loadDay = useCallback(async (date: string) => {
-        setLoading(true);
-        setError(null);
+    // ── 拉取该日帖子并持久化进本地库（历史日的帖子可能从未同步过；
+    //    /notebook/posts 端点服务端区间查询，标准列表从库观察渲染） ──
+    const syncDay = useCallback(async (date: string) => {
+        const {from, to} = dayBounds(date);
         try {
-            const {from, to} = dayBounds(date);
-            const posts = await fetchNotebookPosts(serverUrl, channelId, from, to);
-            setDayPosts(posts);
+            const data = await fetchNotebookPostsRaw(serverUrl, channelId, from, to);
+            if (!data || data.order.length === 0) {
+                return;
+            }
+            const {operator} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
+            const rawPosts = data.order.
+                map((id) => data.posts[id]).
+                filter(Boolean);
+            if (rawPosts.length === 0) {
+                return;
+            }
+            const models = await operator.handlePosts({
+                posts: rawPosts,
+                order: data.order,
+                actionType: ActionType.POSTS.RECEIVED_IN_CHANNEL,
+                prepareRecordsOnly: true,
+            });
+            await operator.batchRecords(models, 'notebookDaySync');
         } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
-        } finally {
-            setLoading(false);
+            debugLog('[NotebookDayView] syncDay failed:', String(e));
         }
     }, [serverUrl, channelId]);
 
     useEffect(() => {
-        loadDay(selectedDate);
-    }, [selectedDate, loadDay]);
+        syncDay(selectedDate);
+    }, [selectedDate, syncDay]);
+
+    // ── 历史日期补录状态：选中历史日期时 createPost 读取该日时间戳，把消息
+    //    补录到该日期（create_at 覆盖，服务端 sn_ 私有频道采信）；今天/卸载清空 ──
+    useEffect(() => {
+        setNotebookBackdateMs(selectedDate === todayStr() ? null : dayBounds(selectedDate).from);
+        return () => {
+            setNotebookBackdateMs(null);
+        };
+    }, [selectedDate]);
+
+    // 看历史日期发消息=补录到该日期（新帖带补录 create_at 落在该日区间内，
+    // 标准列表从库观察即时上屏）——不切回今天
 
     // ── 频道切换重置（重新消费 pending date） ──
-    // 初次挂载必须跳过：initial state 已消费过 pending date，这里再消费只会
-    // 拿到 null 并把选中日期重置成今天（点历史日期总显示今天的根因）。
+    // 初次挂载必须跳过：initial state 已消费过 pending date
     const firstRunRef = useRef(true);
     useEffect(() => {
         if (firstRunRef.current) {
@@ -91,11 +111,9 @@ const NotebookDayView = ({channelId}: Props) => {
         }
         const pending = consumePendingNotebookDate();
         setSelectedDate(pending || todayStr());
-        setDayPosts([]);
     }, [channelId]);
 
-    // ── 日期列表点条目：RNN 复用本屏（popTo/updateProps 不重挂载）时靠事件
-    //    收到新日期；fresh mount 靠 initial state 消费（事件在监听注册前已发） ──
+    // ── 日期列表点条目：RNN 复用本屏（不重挂载）时靠事件 ──
     useEffect(() => {
         const listener = DeviceEventEmitter.addListener(NOTEBOOK_DAY_REQUESTED_EVENT, (date: string) => {
             if (date && date !== todayStr()) {
@@ -106,39 +124,8 @@ const NotebookDayView = ({channelId}: Props) => {
         return () => listener.remove();
     }, []);
 
-    // ── 新帖到达：归今天的桶；正在看历史日期时自动切回今天（对齐 webapp） ──
-    // 订阅时的首发射值（当前最新帖）不算新帖：否则点历史日期挂载瞬间就被
-    // 「切回今天」误触发，任何日期都显示今天的帖子（真机实测有文件时必现，
-    // 最新帖=文件帖）
-    useEffect(() => {
-        let mounted = true;
-        let firstEmission = true;
-        const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-        const subscription = observeLastPostInChannel(database, channelId).subscribe((post) => {
-            if (firstEmission) {
-                firstEmission = false;
-                return;
-            }
-            if (!mounted || !post) {
-                return;
-            }
-            const today = todayStr();
-            if (selectedDateRef.current === today) {
-                // 刷新当天视图（新笔记即时上屏）
-                loadDay(today);
-            } else {
-                // 历史日期视图下发消息：自动切回今天（effect 里会重拉）
-                setSelectedDate(today);
-            }
-        });
-        return () => {
-            mounted = false;
-            subscription.unsubscribe();
-        };
-    }, [serverUrl, channelId, loadDay]);
-
     // ── 日期标题（今天/昨天/M月D日/YYYY年M月D日） ──
-    const dayTitle = useMemo(() => {
+    const dayTitle = (() => {
         if (selectedDate === todayStr()) {
             return intl.formatMessage({id: 'smart_notebook.today', defaultMessage: '今天'});
         }
@@ -153,9 +140,9 @@ const NotebookDayView = ({channelId}: Props) => {
             return isZh ? `${y}年${m}月${d}日` : `${m}/${d}/${y}`;
         }
         return isZh ? `${m}月${d}日` : `${m}/${d}`;
-    }, [selectedDate, intl]);
+    })();
 
-    // 日期同步给频道 header 标题后缀（替代成员数 (N)；内容区不再显示日期）
+    // 日期同步给频道 header 标题后缀（替代成员数 (N)）
     useEffect(() => {
         if (dayTitle !== getCurrentNotebookDayLabel()) {
             setCurrentNotebookDayLabel(dayTitle);
@@ -163,39 +150,17 @@ const NotebookDayView = ({channelId}: Props) => {
         }
     }, [dayTitle]);
 
-    const renderItem = useCallback(({item}: {item: Post}) => (
-        <NoteCard post={item}/>
-    ), []);
-
+    // 标准列表渲染（GM 同款）：dayFrom/dayTo 区间过滤 + 禁用加载更早
+    const {from, to} = dayBounds(selectedDate);
     return (
         <View style={style.container}>
-            {error ? <Text style={style.errorText}>{error}</Text> : null}
-
-            {loading ? (
-                <View style={style.loadingContainer}>
-                    <ActivityIndicator
-                        size='large'
-                        color={theme.buttonBg}
-                    />
-                </View>
-            ) : (
-                <FlatList
-                    data={dayPosts}
-                    renderItem={renderItem}
-                    keyExtractor={(item: Post) => item.id}
-                    contentContainerStyle={dayPosts.length === 0 ? style.emptyContainer : style.listContent}
-                    ListEmptyComponent={
-                        <View style={style.emptyBody}>
-                            <Text style={style.emptyIcon}>{'📒'}</Text>
-                            <Text style={style.emptyText}>
-                                {intl.formatMessage({id: 'smart_notebook.day_empty', defaultMessage: '这一天还没有记录，在下方输入框记一条吧'})}
-                            </Text>
-                        </View>
-                    }
-                    showsVerticalScrollIndicator={false}
-                    testID='notebook_day_view.list'
-                />
-            )}
+            <ChannelPostList
+                channelId={channelId}
+                nativeID={channelId}
+                dayFrom={from}
+                dayTo={to}
+                loadMoreDisabled={true}
+            />
         </View>
     );
 };
@@ -204,41 +169,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     container: {
         flex: 1,
         backgroundColor: theme.centerChannelBg,
-    },
-    loadingContainer: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    listContent: {
-        paddingHorizontal: 12,
-        paddingTop: 12,
-        paddingBottom: 16,
-    },
-    emptyContainer: {
-        flexGrow: 1,
-    },
-    emptyBody: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 32,
-    },
-    emptyIcon: {
-        fontSize: 40,
-        marginBottom: 12,
-    },
-    emptyText: {
-        ...typography('Body', 100),
-        color: changeOpacity(theme.centerChannelColor, 0.5),
-        textAlign: 'center',
-    },
-    errorText: {
-        ...typography('Body', 75),
-        color: theme.errorTextColor,
-        backgroundColor: changeOpacity(theme.errorTextColor, 0.08),
-        paddingHorizontal: 12,
-        paddingVertical: 8,
     },
 }));
 

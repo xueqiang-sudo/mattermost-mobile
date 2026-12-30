@@ -22,7 +22,7 @@ import type PostModel from '@typings/database/models/servers/post';
 
 const {POST} = MM_TABLES.SERVER;
 
-const enhanced = withObservables(['channelId'], ({database, channelId}: {channelId: string} & WithDatabaseArgs) => {
+const enhanced = withObservables(['channelId', 'dayFrom', 'dayTo'], ({database, channelId, dayFrom, dayTo}: {channelId: string; dayFrom?: number; dayTo?: number} & WithDatabaseArgs) => {
     const isCRTEnabledObserver = observeIsCRTEnabled(database);
     const postsInChannelObserver = queryPostsInChannel(database, channelId).observeWithColumns(['earliest', 'latest']);
     const myChannelObserver = observeMyChannel(database, channelId);
@@ -61,6 +61,13 @@ const enhanced = withObservables(['channelId'], ({database, channelId}: {channel
         ),
         posts: combineLatest([isCRTEnabledObserver, postsInChannelObserver, clearedAt$, postsTableObserver]).pipe(
             switchMap(([isCRTEnabled, postsInChannel, clearedAt, _postsTrigger]) => {
+                // 智能笔记日视图（dayFrom/dayTo 传入时）：只渲染该日区间帖子——
+                // 帖子数据由 NotebookDayView 切日期时从服务端同步进本地库，
+                // 渲染走标准 GM 组件（消息/文件/图片与普通群组完全一致）
+                if (dayFrom && dayTo) {
+                    return queryPostsBetween(database, dayFrom, dayTo, Q.desc, '', channelId, isCRTEnabled ? '' : undefined).observe();
+                }
+
                 if (!postsInChannel.length) {
                     return of$([]);
                 }
