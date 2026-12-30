@@ -203,18 +203,25 @@ const Header = (props: HeaderProps) => {
         post.userId !== currentUser.id,
     );
 
+    // 智能笔记频道（sn_）：时间显示真实触碰时刻（update_at）——补录帖
+    // create_at 归属历史日期（当日分组/知识图谱归日），但渲染时间显示实际
+    // 写入/编辑时刻，避免「昨天 15:30」的假时间戳；未编辑的帖子
+    // update_at=create_at 显示原时间不受影响（普通频道不受影响）
+    const isSmartNotebookChannel = Boolean(channel?.name?.startsWith('sn_'));
+    const displayTime = isSmartNotebookChannel && post.updateAt > post.createAt ? post.updateAt : post.createAt;
+
     const timeEl = useWeChatRelativeTime ? (
         <Text
             style={[style.time, style.timeWeChat]}
             testID='post_header.date_time'
         >
-            {formatWeChatPostHeaderTime(intl, post.createAt, getUserTimezone(currentUser), isMilitaryTime)}
+            {formatWeChatPostHeaderTime(intl, displayTime, getUserTimezone(currentUser), isMilitaryTime)}
         </Text>
     ) : (
         <FormattedTime
             timezone={getUserTimezone(currentUser)}
             isMilitaryTime={isMilitaryTime}
-            value={post.createAt}
+            value={displayTime}
             style={style.time}
             testID='post_header.date_time'
         />
