@@ -28,6 +28,7 @@ export type AppsStackParamList = {
     [Screens.APPS_NOTEBOOK]: undefined;
     [Screens.APPS_SMART_NOTEBOOK]: undefined;
     [Screens.SMART_NOTEBOOK_GRAPH]: undefined;
+    [Screens.NOTEBOOK_PROFILE]: undefined;
     [Screens.APPS_CONVERSATIONS]: undefined;
     [Screens.APPS_PROMOTION]: undefined;
     [Screens.APPS_ROLE_MANAGEMENT]: undefined;

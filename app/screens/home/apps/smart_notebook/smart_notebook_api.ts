@@ -68,6 +68,7 @@ export type GraphEntity = {
     summary: string;
     uuid: string;
     attributes: Record<string, any>;
+    type?: string; // Company | Contact | Subject | Entity（graphiti labels 派生）
 };
 
 export type GraphRelation = {
@@ -76,6 +77,42 @@ export type GraphRelation = {
     relation_type: string;
     summary: string;
     uuid: string;
+};
+
+// ── 实体档案（「档案」tab；对齐 webapp 2026-12-31 定稿） ──
+
+export type EntityProfileSectionItem = {
+    uuid: string;
+    name: string;
+    latest_fact: string;
+};
+
+export type EntityProfileSection = {
+    type: string; // Contact | Company | Subject | Entity
+    items: EntityProfileSectionItem[];
+};
+
+export type EntityProfileTimelineEntry = {
+    relation_type: string;
+    fact: string;
+    date: string | null; // YYYY-MM-DD（北京时间口径，与日摘要一致）
+    neighbor: {
+        uuid: string;
+        name: string;
+        type: string;
+    };
+};
+
+export type EntityProfile = {
+    entity: {
+        uuid: string;
+        name: string;
+        summary: string;
+        type: string;
+    };
+    tags: string[];
+    sections: EntityProfileSection[];
+    timeline: EntityProfileTimelineEntry[];
 };
 
 // ── API helpers ──
@@ -324,9 +361,38 @@ export async function getGraphEntities(
     userId: string,
     limit = 30,
     offset = 0,
+    query = '',
+    type = '',
 ): Promise<{success: boolean; entities: GraphEntity[]; total: number}> {
-    const params = new URLSearchParams({user_id: userId, limit: String(limit), offset: String(offset)});
-    return pluginFetch(serverUrl, `/api/smart-notebook/graph-entities?${params}`, {method: 'get'});
+    // 手动拼 query string：Hermes 引擎的 URLSearchParams 未实现 .set()，
+    // 用它会在图谱屏直接抛「URLSearchParams.set is not implemented」
+    const parts = [`user_id=${encodeURIComponent(userId)}`, `limit=${limit}`, `offset=${offset}`];
+    if (query) {
+        parts.push(`query=${encodeURIComponent(query)}`);
+    }
+    if (type) {
+        parts.push(`type=${encodeURIComponent(type)}`);
+    }
+    return pluginFetch(serverUrl, `/api/smart-notebook/graph-entities?${parts.join('&')}`, {method: 'get'});
+}
+
+// 实体档案：分组邻居 + 全量 incident 事实时间线（零 LLM）
+export async function getEntityProfile(
+    serverUrl: string,
+    userId: string,
+    uuid: string,
+): Promise<EntityProfile> {
+    const qs = `user_id=${encodeURIComponent(userId)}&uuid=${encodeURIComponent(uuid)}`;
+    return pluginFetch(serverUrl, `/api/smart-notebook/entity-profile?${qs}`, {method: 'get'});
+}
+
+// 重建知识图谱（后台异步；存量迁移到 3 类档案模型用）
+export async function rebuildNotebookGraph(
+    serverUrl: string,
+    userId: string,
+): Promise<{success: boolean; message: string}> {
+    const qs = `user_id=${encodeURIComponent(userId)}`;
+    return pluginFetch(serverUrl, `/api/smart-notebook/rebuild?${qs}`, {method: 'post'});
 }
 
 export async function getEntityRelations(

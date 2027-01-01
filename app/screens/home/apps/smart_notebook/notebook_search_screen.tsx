@@ -1,15 +1,14 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 智能笔记搜索结果独立屏（对齐 webapp 搜索结果模式）：
-// 关联图谱为主结果（entity-graph，CONTAINS 严格匹配无语义兜底；单击节点=详情
-// 面板、双击节点=整图替换为该实体的一跳邻居，对齐 webapp 单击/双击语义）
-// + 笔记原文命中区（点卡片跳当日视图）。
+// 智能笔记搜索结果独立屏（对齐 webapp 2026-12-31 搜索结果模式）：
+// 档案命中列表为主结果（graph-entities CONTAINS 严格匹配无语义兜底；点条目
+// 推档案页定位该实体）+ 笔记原文命中区（点卡片跳当日视图）。
 // header 由 RNN topBar 提供（左上角返回键 → 回智能笔记日期列表）。
 
 import React, {useCallback, useEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
-import {ActivityIndicator, Keyboard, ScrollView, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {switchToChannelById} from '@actions/remote/channel';
@@ -20,20 +19,16 @@ import {useTheme} from '@context/theme';
 import DatabaseManager from '@database/manager';
 import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
 import {getCurrentTeamId, getCurrentUserId} from '@queries/servers/system';
-import {popTopScreen} from '@screens/navigation';
-import {debugLog} from '@store/debug_log';
+import {goToScreen, popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import GraphDetailPanel from './graph_detail_panel';
-import KnowledgeGraph from './knowledge_graph';
 import NoteCard from './note_card';
 import {setPendingNotebookDate} from './notebook_jump';
 import {
-    fetchEntityGraph,
+    getGraphEntities,
     searchNotebookPosts,
     type GraphEntity,
-    type GraphRelation,
     type Post,
 } from './smart_notebook_api';
 
@@ -59,49 +54,43 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
     const [loading, setLoading] = useState(Boolean((query || '').trim()));
     const [notes, setNotes] = useState<Post[]>([]);
     const [notesOpen, setNotesOpen] = useState(true);
-    const [detailEntity, setDetailEntity] = useState<GraphEntity | null>(null);
 
     // 屏内搜索：输入框值 input + 已提交的搜索词 term（空词进入=只显示输入框和空态）
     const [input, setInput] = useState((query || '').trim());
     const [term, setTerm] = useState((query || '').trim());
-    const [graphEntities, setGraphEntities] = useState<GraphEntity[]>([]);
-    const [graphRelations, setGraphRelations] = useState<GraphRelation[]>([]);
-    const [centerUuid, setCenterUuid] = useState<string | undefined>(undefined);
-    const [expanding, setExpanding] = useState(false);
 
-    // ── 搜索执行：笔记原文 + entity-graph 双路（对齐 webapp doSearch）；空词=空态 ──
+    // 搜索结果 = 档案命中（点开档案页）+ 笔记原文（折叠区，对齐 webapp 双路）
+    const [matchedEntities, setMatchedEntities] = useState<GraphEntity[]>([]);
+    const [userId, setUserId] = useState('');
+
+    // ── 搜索执行：笔记原文 + 档案命中双路（对齐 webapp doSearch）；空词=空态 ──
     useEffect(() => {
         if (!term) {
             setNotes([]);
-            setGraphEntities([]);
-            setGraphRelations([]);
-            setCenterUuid(undefined);
-            setDetailEntity(null);
+            setMatchedEntities([]);
             setLoading(false);
             return undefined;
         }
         let cancelled = false;
         const run = async () => {
             setLoading(true);
-            let userId = '';
+            let uid = '';
             try {
                 const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-                userId = await getCurrentUserId(database);
+                uid = await getCurrentUserId(database);
             } catch {
-                // userId 缺失时图谱路返回空
+                // userId 缺失时档案路返回空
             }
-            const [noteList, graph] = await Promise.all([
+            const [noteList, entities] = await Promise.all([
                 searchNotebookPosts(serverUrl, channelId, term),
-                userId ? fetchEntityGraph(serverUrl, userId, {query: term}) :Promise.resolve({entities: [] as GraphEntity[], relations: [] as GraphRelation[], seeds: [] as string[]}),
+                uid ? getGraphEntities(serverUrl, uid, 50, 0, term) : Promise.resolve({entities: [] as GraphEntity[]}),
             ]);
             if (cancelled) {
                 return;
             }
+            setUserId(uid);
             setNotes(noteList);
-            setGraphEntities(graph.entities);
-            setGraphRelations(graph.relations);
-            setCenterUuid(graph.seeds[0]);
-            setDetailEntity(null);
+            setMatchedEntities((entities?.entities || []) as GraphEntity[]);
             setLoading(false);
         };
         run();
@@ -120,46 +109,15 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
         setTerm(q);
     }, [input]);
 
-    // ── 单击节点 → 详情面板（不换图，对齐 webapp 单击语义） ──
-    const handleEntitySelect = useCallback((uuid: string | null) => {
-        if (!uuid) {
-            setDetailEntity(null);
-            return;
-        }
-        debugLog('[kgraph] search select → detail panel', uuid);
-        setDetailEntity(graphEntities.find((e) => e.uuid === uuid) || null);
-    }, [graphEntities]);
-
-    // ── 双击节点 / 聚焦按钮 → 整图替换为该实体的一跳邻居（跳转语义不叠加，
-    //    对齐 webapp 双击跳转：合并扩展实测图越点越乱） ──
-    const handleEntityActivate = useCallback(async (uuid: string) => {
-        if (uuid === centerUuid || expanding) {
-            return;
-        }
-        debugLog('[kgraph] search activate → fetch subgraph', uuid);
-        setDetailEntity(null);
-        setExpanding(true);
-        let userId = '';
-        try {
-            const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
-            userId = await getCurrentUserId(database);
-        } catch {
-            // ignore
-        }
-        try {
-            if (userId) {
-                const graph = await fetchEntityGraph(serverUrl, userId, {uuid});
-                debugLog('[kgraph] search activate fetched', `${graph.entities.length} entities`);
-                if (graph.entities.length > 0) {
-                    setGraphEntities(graph.entities);
-                    setGraphRelations(graph.relations);
-                    setCenterUuid(uuid);
-                }
-            }
-        } finally {
-            setExpanding(false);
-        }
-    }, [serverUrl, expanding, centerUuid]);
+    // ── 档案命中条目 → 档案页（推屏定位该实体，返回键回搜索结果） ──
+    const openEntityProfile = useCallback((entity: GraphEntity) => {
+        goToScreen(Screens.NOTEBOOK_PROFILE, entity.name, {
+            entityUuid: entity.uuid,
+            entityName: entity.name,
+            userId,
+            channelId,
+        });
+    }, [userId, channelId]);
 
     // ── 笔记卡片 → sn_ 频道当日视图 ──
     const openDay = useCallback(async (date: string) => {
@@ -266,37 +224,39 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
         >
             {renderSearchBar()}
             <ScrollView keyboardShouldPersistTaps='handled'>
-                {/* 关联图谱（主结果） */}
-                {graphEntities.length > 0 ? (
+                {/* 档案命中（主结果，点条目推档案页） */}
+                {matchedEntities.length > 0 ? (
                     <View>
                         <Text style={style.graphTitle}>
                             {intl.formatMessage(
-                                {id: 'smart_notebook.search_graph_title', defaultMessage: '「{query}」的关联'},
-                                {query: term},
+                                {id: 'smart_notebook.search_matched', defaultMessage: '档案命中 · {count} 个'},
+                                {count: matchedEntities.length},
                             )}
                         </Text>
-                        {expanding && (
-                            <Text style={style.expandingHint}>
-                                {intl.formatMessage({id: 'smart_notebook.loading', defaultMessage: '加载中...'})}
-                            </Text>
-                        )}
-                        <KnowledgeGraph
-                            entities={graphEntities}
-                            relations={graphRelations}
-                            selectedUuid={centerUuid ?? null}
-                            onSelectEntity={handleEntitySelect}
-                            onEntityActivate={handleEntityActivate}
-                            theme={theme}
-                            height={420}
-                        />
-                        {detailEntity && (
-                            <GraphDetailPanel
-                                entity={detailEntity}
-                                isCenter={detailEntity.uuid === centerUuid}
-                                onActivate={() => handleEntityActivate(detailEntity.uuid)}
-                                onClose={() => setDetailEntity(null)}
-                            />
-                        )}
+                        {matchedEntities.map((entity) => (
+                            <TouchableOpacity
+                                key={entity.uuid}
+                                style={style.matchedItem}
+                                onPress={() => openEntityProfile(entity)}
+                                activeOpacity={0.7}
+                                testID={`notebook_search.matched.${entity.uuid}`}
+                            >
+                                <Text
+                                    style={style.matchedName}
+                                    numberOfLines={1}
+                                >
+                                    {entity.name}
+                                </Text>
+                                {Boolean(entity.summary) && (
+                                    <Text
+                                        style={style.matchedSummary}
+                                        numberOfLines={2}
+                                    >
+                                        {entity.summary}
+                                    </Text>
+                                )}
+                            </TouchableOpacity>
+                        ))}
                     </View>
                 ) : null}
 
@@ -343,7 +303,7 @@ const NotebookSearchScreen = ({channelId, query}: Props) => {
                         </Text>
                     </View>
                 )}
-                {term && graphEntities.length === 0 && notes.length === 0 && (
+                {term && matchedEntities.length === 0 && notes.length === 0 && (
                     <View style={style.centerBox}>
                         <Text style={style.emptyText}>
                             {intl.formatMessage({id: 'smart_notebook.search_empty', defaultMessage: '没有找到相关笔记和知识，换个关键词试试'})}
@@ -418,11 +378,22 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         paddingHorizontal: 16,
         paddingTop: 10,
     },
-    expandingHint: {
-        ...typography('Body', 50),
-        color: changeOpacity(theme.centerChannelColor, 0.48),
+
+    // ── 档案命中条目 ──
+    matchedItem: {
+        paddingVertical: 10,
         paddingHorizontal: 16,
-        paddingTop: 4,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.06),
+    },
+    matchedName: {
+        ...typography('Body', 100, 'SemiBold'),
+        color: theme.centerChannelColor,
+    },
+    matchedSummary: {
+        ...typography('Body', 75),
+        color: changeOpacity(theme.centerChannelColor, 0.64),
+        marginTop: 2,
     },
     notesToggle: {
         flexDirection: 'row',

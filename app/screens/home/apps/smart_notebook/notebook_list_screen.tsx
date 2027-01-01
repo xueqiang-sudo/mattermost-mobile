@@ -1,14 +1,15 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// 智能笔记日期列表页（对齐 webapp smart_notebook_tab 2026-12-25 重构）：
+// 智能笔记日期列表页（对齐 webapp smart_notebook_tab 2026-12-25 重构 + 2026-12-31 档案 tab）：
 // 按天聚合 sn_ 频道笔记（server /api/v4/notebook/dates）：只显示有笔记的日期 +
 // 今天常驻置顶；点任意日期 → sn_ 频道当日视图（consume pending date）。
 // 记录笔记（文本/音视频/文件）在频道输入框——本页只读 + 跳转。
-// 搜索：笔记原文检索（server ILIKE 子串，与 webapp 同口径，无语义兜底）。
+// 搜索：笔记原文 + 档案命中双路（与 webapp 同口径，无语义兜底）。
+// 档案 tab：按类型分组的目录（每组独立分页），点名字推档案页。
 
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
-import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
@@ -32,13 +33,12 @@ import {goToScreen, popTopScreen} from '@screens/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
+import NotebookArchive from './notebook_archive_screen';
 import {NOTEBOOK_DAY_REQUESTED_EVENT, setPendingNotebookDate} from './notebook_jump';
 import {
     fetchNotebookDates,
     fetchNotebookDaySummaries,
-    getGraphEntities,
     getOrCreateSmartNotebookChannel,
-    type GraphEntity,
     type NotebookDaySummary,
 } from './smart_notebook_api';
 
@@ -66,23 +66,15 @@ const NotebookListScreen = () => {
     const [channelId, setChannelId] = useState<string | null>(null);
     const [teamId, setTeamId] = useState('');
     const [days, setDays] = useState<NotebookDaySummary[]>([]);
+
     // 每日合并摘要（graphiti DaySummary，插件代理；对齐 webapp）
     const [daySummaries, setDaySummaries] = useState<Record<string, string>>({});
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
 
-    // 列表 Tab：时间线（按日期分组的笔记）｜实体列表（全量实体，分页自动加载）
-    const [listTab, setListTab] = useState<'timeline' | 'entities'>('timeline');
-    const [entities, setEntities] = useState<GraphEntity[]>([]);
-    const [entitiesLoading, setEntitiesLoading] = useState(false);
-    const [entitiesLoadingMore, setEntitiesLoadingMore] = useState(false);
-    const [entitiesHasMore, setEntitiesHasMore] = useState(true);
-    const entitiesOffsetRef = useRef(0);
-    const entitiesLoadingRef = useRef(false);
-    const entityUuidsRef = useRef<Set<string>>(new Set());
-    const consecutiveDupPagesRef = useRef(0);
-    const ENTITY_PAGE_SIZE = 30;
+    // 列表 Tab：时间线（按日期分组的笔记）｜档案（类型分组目录，点名字推档案页）
+    const [listTab, setListTab] = useState<'timeline' | 'archive'>('timeline');
     const [entityUserId, setEntityUserId] = useState('');
 
     const today = todayStr();
@@ -291,70 +283,9 @@ const NotebookListScreen = () => {
         return countPart;
     }, [intl, daySummaries]);
 
-    // ── 实体列表分页加载（点条目=原聊天窗⋯实体列表条目，跳图谱屏） ──
-    // uuid 去重防重复渲染；到底判定：空页 / total 已取尽 / 连续多页全重复
-    // （Graphiti 按 name 排序分页，翻页期间新实体写入会使窗口平移出现整页
-    // 重复——此时继续翻页而不是判死，offset 照常推进；连续3页全重复为安全阀）。
-    const loadEntities = useCallback(async (refresh = false) => {
-        if (!entityUserId || entitiesLoadingRef.current) {
-            return;
-        }
-        if (!refresh && !entitiesHasMore) {
-            return;
-        }
-        entitiesLoadingRef.current = true;
-        if (refresh) {
-            setEntitiesLoading(true);
-            entitiesOffsetRef.current = 0;
-            entityUuidsRef.current = new Set();
-            consecutiveDupPagesRef.current = 0;
-            setEntitiesHasMore(true);
-        } else {
-            setEntitiesLoadingMore(true);
-        }
-        try {
-            const offset = refresh ? 0 : entitiesOffsetRef.current;
-            const result = await getGraphEntities(serverUrl, entityUserId, ENTITY_PAGE_SIZE, offset);
-            const batch = (result.entities || []).filter((e) => e.uuid);
-            const fresh = batch.filter((e) => !entityUuidsRef.current.has(e.uuid));
-            if (refresh) {
-                setEntities(batch);
-            } else {
-                setEntities((prev) => [...prev, ...fresh]);
-            }
-            for (const e of batch) {
-                entityUuidsRef.current.add(e.uuid);
-            }
-            entitiesOffsetRef.current = offset + batch.length;
-            const total = typeof result.total === 'number' ? result.total : undefined;
-            let hasMoreVal: boolean;
-            if (batch.length === 0) {
-                // 空页（offset 超界）→ 到底
-                hasMoreVal = false;
-            } else if (total !== undefined) {
-                // 服务端 total 为准（重复页 offset 也在推进，最终会取尽）
-                hasMoreVal = entitiesOffsetRef.current < total;
-            } else if (fresh.length === 0) {
-                // 无 total 且全重复：续翻（安全阀：连续 3 页全重复才停）
-                consecutiveDupPagesRef.current += 1;
-                hasMoreVal = consecutiveDupPagesRef.current < 3;
-            } else {
-                consecutiveDupPagesRef.current = 0;
-                hasMoreVal = batch.length >= ENTITY_PAGE_SIZE;
-            }
-            setEntitiesHasMore(hasMoreVal);
-        } catch {
-            // 静默失败，下拉/滚动/按钮重试
-        } finally {
-            setEntitiesLoading(false);
-            setEntitiesLoadingMore(false);
-            entitiesLoadingRef.current = false;
-        }
-    }, [serverUrl, entityUserId, entitiesHasMore]);
-
-    // 首次进实体 Tab：补 userId 后加载第一页
+    // ── 首次进档案 Tab：补 userId（目录组件自带分页/过滤/重建） ──
     useEffect(() => {
-        if (listTab !== 'entities' || entityUserId) {
+        if (listTab !== 'archive' || entityUserId) {
             return;
         }
         const init = async () => {
@@ -368,23 +299,6 @@ const NotebookListScreen = () => {
         };
         init();
     }, [listTab, entityUserId, serverUrl]);
-
-    useEffect(() => {
-        if (listTab === 'entities' && entityUserId && entities.length === 0) {
-            loadEntities(true);
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [listTab, entityUserId, entities.length]);
-
-    // 点实体条目 → 知识图谱（与原聊天窗 ⋯ 实体列表条目一致）
-    const openEntityGraph = useCallback((entity: GraphEntity) => {
-        goToScreen(Screens.SMART_NOTEBOOK_GRAPH, entity.name, {
-            entityUuid: entity.uuid,
-            entityName: entity.name,
-            entitySummary: entity.summary || '',
-            userId: entityUserId,
-        });
-    }, [entityUserId]);
 
     // ── 跳转 sn_ 频道当日视图 ──
     // 只调 switchToChannelById：它内部自带完整导航（dismissAllModalsAndPopToScreen →
@@ -496,7 +410,7 @@ const NotebookListScreen = () => {
         >
             {error ? <Text style={style.errorText}>{error}</Text> : null}
 
-            {/* 列表 Tab：时间线｜实体列表（搜索入口在栈头右上角） */}
+            {/* 列表 Tab：时间线｜档案（搜索入口在栈头右上角） */}
             <View style={style.listTabBar}>
                 <TouchableOpacity
                     style={[style.listTab, listTab === 'timeline' && style.listTabActive]}
@@ -508,85 +422,32 @@ const NotebookListScreen = () => {
                     </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                    style={[style.listTab, listTab === 'entities' && style.listTabActive]}
-                    onPress={() => setListTab('entities')}
-                    testID='notebook_list.tab_entities'
+                    style={[style.listTab, listTab === 'archive' && style.listTabActive]}
+                    onPress={() => setListTab('archive')}
+                    testID='notebook_list.tab_archive'
                 >
-                    <Text style={[style.listTabText, listTab === 'entities' && style.listTabTextActive]}>
-                        {intl.formatMessage({id: 'smart_notebook.tab_entities', defaultMessage: '实体列表'})}
+                    <Text style={[style.listTabText, listTab === 'archive' && style.listTabTextActive]}>
+                        {intl.formatMessage({id: 'smart_notebook.tab_archive', defaultMessage: '档案'})}
                     </Text>
                 </TouchableOpacity>
             </View>
 
             {listTab === 'timeline' ? renderDayList() : (
-                /* 实体列表：分页 + 滚动自动加载更多（点条目跳图谱） */
+
+                /* 档案目录：类型分组+每组独立分页+过滤+空态重建（点名字推档案页） */
                 <View style={{flex: 1}}>
-                    {entitiesLoading && (
-                        <View style={style.centerBox}>
-                            <ActivityIndicator size='large' color={theme.buttonBg}/>
-                        </View>
-                    )}
-                    {!entitiesLoading && (
-                        <FlatList
-                            data={entities}
-                            keyExtractor={(item: GraphEntity) => item.uuid}
-                            renderItem={({item}: {item: GraphEntity}) => (
-                                <TouchableOpacity
-                                    style={style.entityRow}
-                                    onPress={() => openEntityGraph(item)}
-                                    activeOpacity={0.7}
-                                    testID={`notebook_list.entity.${item.uuid}`}
-                                >
-                                    <Text style={style.entityName} numberOfLines={1}>
-                                        {item.name}
-                                    </Text>
-                                    {item.summary ? (
-                                        <Text style={style.entitySummary} numberOfLines={2}>
-                                            {item.summary}
-                                        </Text>
-                                    ) : null}
-                                </TouchableOpacity>
-                            )}
-                            onEndReached={() => loadEntities(false)}
-                            onEndReachedThreshold={0.3}
-                            refreshing={entitiesLoading}
-                            onRefresh={() => loadEntities(true)}
-                            ListFooterComponent={() => {
-                                if (entitiesLoadingMore) {
-                                    return (
-                                        <View style={style.footerLoader}>
-                                            <ActivityIndicator size='small' color={theme.buttonBg}/>
-                                        </View>
-                                    );
-                                }
-                                if (entitiesHasMore) {
-                                    return (
-                                        <TouchableOpacity
-                                            style={style.loadMoreBtn}
-                                            onPress={() => loadEntities(false)}
-                                            activeOpacity={0.7}
-                                            testID='notebook_list.entity_load_more'
-                                        >
-                                            <Text style={style.loadMoreText}>
-                                                {intl.formatMessage({id: 'smart_notebook.load_more', defaultMessage: '加载更多'})}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    );
-                                }
-                                return null;
-                            }}
-                            ListEmptyComponent={
-                                <View style={style.centerBox}>
-                                    <Text style={style.emptyText}>
-                                        {intl.formatMessage({id: 'smart_notebook.topics.empty', defaultMessage: '暂无实体，写笔记后自动同步'})}
-                                    </Text>
-                                </View>
-                            }
-                            contentContainerStyle={style.listContent}
-                            keyboardShouldPersistTaps='handled'
-                            showsVerticalScrollIndicator={false}
-                            testID='notebook_list.entity_list'
+                    {entityUserId ? (
+                        <NotebookArchive
+                            userId={entityUserId}
+                            channelId={channelId}
                         />
+                    ) : (
+                        <View style={style.centerBox}>
+                            <ActivityIndicator
+                                size='large'
+                                color={theme.buttonBg}
+                            />
+                        </View>
                     )}
                 </View>
             )}
@@ -621,21 +482,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         backgroundColor: changeOpacity(theme.errorTextColor, 0.08),
         paddingHorizontal: 12,
         paddingVertical: 8,
-    },
-
-    // 加载更多按钮（webapp 同款兜底；滚动自动加载为主）
-    loadMoreBtn: {
-        marginVertical: 12,
-        marginHorizontal: 16,
-        paddingVertical: 10,
-        alignItems: 'center',
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: changeOpacity(theme.buttonBg, 0.4),
-    },
-    loadMoreText: {
-        ...typography('Body', 75, 'SemiBold'),
-        color: theme.buttonBg,
     },
 
     listContent: {
@@ -703,26 +549,6 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     listTabTextActive: {
         color: theme.buttonBg,
-    },
-
-    // 实体列表行
-    entityRow: {
-        paddingVertical: 12,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: changeOpacity(theme.centerChannelColor, 0.06),
-    },
-    entityName: {
-        ...typography('Body', 100, 'SemiBold'),
-        color: theme.centerChannelColor,
-    },
-    entitySummary: {
-        ...typography('Body', 75),
-        color: changeOpacity(theme.centerChannelColor, 0.64),
-        marginTop: 2,
-    },
-    footerLoader: {
-        paddingVertical: 16,
-        alignItems: 'center',
     },
 
     // 搜索图谱标题

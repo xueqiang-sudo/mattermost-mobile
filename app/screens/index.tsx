@@ -168,6 +168,9 @@ Navigation.setLazyComponentRegistrator((screenName) => {
         case Screens.NOTEBOOK_SEARCH:
             screen = withServerDatabase(require('@screens/home/apps/smart_notebook/notebook_search_screen').default);
             break;
+        case Screens.NOTEBOOK_PROFILE:
+            screen = withServerDatabase(require('@screens/home/apps/smart_notebook/notebook_profile_screen').default);
+            break;
         case Screens.ROLE_LIST:
             screen = withServerDatabase(require('@screens/role_management/role_list').default);
             break;
