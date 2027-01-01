@@ -3317,5 +3317,13 @@
   "collab_erp.empty.stock": "還沒有庫存記錄——採購入庫（對話裡說「收XX的貨」）後出現",
   "collab_erp.empty.subcontract": "還沒有委外單——點右上角 + 去對話裡錄入（發料/收貨/差異都可以說）",
   "collab_erp.loading": "載入中...",
-  "collab_erp.search_placeholder": "搜索..."
+  "collab_erp.search_placeholder": "搜索...",
+  "bot_chat.welcome.collab.l1": "添加客戶：姓名+聯繫人+電話（例：添加客戶 張三，電話13800000000，聯繫人張經理）",
+  "bot_chat.welcome.collab.l2": "添加供應商：名稱+聯繫人+電話",
+  "bot_chat.welcome.collab.l3": "添加產品：品名+單價（例：添加產品 滌棉紗，單價15元/公斤）",
+  "bot_chat.welcome.collab.l4": "銷售/採購訂單：客戶（供應商）+品名+數量（例：幫東方進出口下單 滌棉紗 100公斤）",
+  "bot_chat.welcome.collab.l5": "打樣：品名+客戶（例：打樣 150D米白 客戶阿里，交期月底）",
+  "bot_chat.welcome.collab.l6": "記賬：方向+金額（例：記賬 支出5000 備用金；收入要帶對方）",
+  "bot_chat.welcome.collab.l7": "查詢：我的客戶/產品/訂單/流水賬、這個月支出多少",
+  "bot_chat.welcome.collab.l8": "一句話可以包含多件事，直接說就行（例：添加客戶李四電話xxx，再記一筆支出300運費）"
 }

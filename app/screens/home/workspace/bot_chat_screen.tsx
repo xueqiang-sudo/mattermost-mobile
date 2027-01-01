@@ -3,16 +3,17 @@
 
 // 机器人聊天页 — 与指定 bot 的两人群组（复用 makeBotGroupChannel）
 // RNN 推送页（无底部导航条），props 由 goToScreen 的 passProps 传入：
-//   {botUsername, title, teamId, direct, presetChip}
+//   {botUsername, title, teamId, direct}
 // 统一 AI 助手（huaxian_bot）：
-//   - DM 模式（direct）技能胶囊条（bot_chat_skill_bar，对齐 webapp 2026-12-23
-//     决策）：六台账+询价为选中态技能（消息带 props.ai_skill），外部订单
-//     即点即查（插件聚合回帖）；询价/外部订单仅 ERP 团队客户显示；
-//     能力横幅仅 ERP 用户显示；presetChip 供首页 +号进入自动选中技能
+//   - DM 模式（direct）：欢迎词双变体对齐 webapp bot_chat_erp_welcome
+//     2027-01 定稿——ERP 团队 → 查询能力六行；collab 团队（非ERP轻用户）→
+//     台账录入引导八行；其他团队不显示。技能胶囊（bot_chat_skill_bar）
+//     已退役（对齐 webapp）：自然语言 + LLM 按工具描述语义路由，一句话
+//     可含多个操作，胶囊时代的引导职责折进 collab 欢迎词八行
 //   - 2026-12-22 起录入/查询走 LLM + mcp-collab 写入工具（mm_ 块协议已下线）
 // 供应商会话：同一 bot，但按供应商 teamId 建群（每个供应商独立群组）
 
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {
     ActivityIndicator,
@@ -44,8 +45,6 @@ import {typography} from '@utils/typography';
 import ChannelPostList from '../../channel/channel_post_list';
 import {fetchMySuppliers, type SupplierInfo} from '../apps/api';
 
-import BotChatSkillBar, {type SkillId} from './bot_chat_skill_bar';
-
 type BotChatProps = {
 
     /** bot 用户名（服务端已集成，会自动加入所有团队） */
@@ -58,15 +57,10 @@ type BotChatProps = {
     teamId?: string;
 
     /** DM 模式：与 bot 建全局私聊（跨团队唯一），不再按团队建两人群。
-     *  上下文由消息级解析：选中技能后消息带 props.ai_skill（gateway 转
-     *  [skill:xxx] 前缀，LLM 按技能路由），有供应商时带
-     *  props.mm_supplier_teams（询价遍历各团队价格表）。 */
+     *  上下文由消息级解析：DM 帖带 props.erp_context_team（服务端按它解析
+     *  team_id 与 ERP 凭证注入），有供应商时带 props.mm_supplier_teams
+     *  （询价遍历各团队价格表）。 */
     direct?: boolean;
-
-    /** 进入时自动选中的技能 key（customer/supplier/product/sample/
-     *  order/ledger，非ERP用户）：胶囊高亮 + 字段引导行直接可见。
-     *  首页台账列表页 + 号进入时传（对齐 webapp consumePendingAiSkill）。 */
-    presetChip?: string;
 };
 
 const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
@@ -135,7 +129,7 @@ const getStyles = makeStyleSheetFromTheme((theme: Theme) => ({
     },
 }));
 
-const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChatProps) => {
+const BotChatScreen = ({botUsername, title, teamId, direct}: BotChatProps) => {
     const theme = useTheme();
     const intl = useIntl();
     const serverUrl = useServerUrl();
@@ -155,8 +149,9 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
     const [initError, setInitError] = useState(false);
     const channelIdRef = useRef('');
 
-    // ---- 身份判定（横幅/胶囊均依赖）：dashboard/access 的 is_erp_synced_team ----
+    // ---- 身份判定（欢迎词变体依赖）：dashboard/access 的 is_erp_synced_team / is_collab ----
     const [isErp, setIsErp] = useState<boolean | null>(null);
+    const [isCollab, setIsCollab] = useState<boolean | null>(null);
 
     // ---- 当前团队 id：随 DM 消息 props.erp_context_team 发出（服务端
     // resolveTeamForDMPost 按它解析 DM 帖的团队上下文，见 postProps 注释）----
@@ -165,11 +160,12 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
     // ---- 供应商列表（ERP 团队客户判定 + 询价/外部订单数据源）----
     const [suppliers, setSuppliers] = useState<SupplierInfo[]>([]);
 
-    // ---- 欢迎词（仅 ERP 用户）：只保留 AI 助手实际可用的能力。
-    // 经营/分析（首页按钮已有）、找料/人事（用户直接在 ERP 看）、
-    // 财务（安全考量，不在 AI 助手里提供）已按 2026-12-24 决策移除 ----
+    // ---- 欢迎词（双变体，对齐 webapp bot_chat_erp_welcome 2027-01 定稿）：
+    // ERP 团队 → 查询能力六行（经营/分析、找料/人事、财务已按 2026-12-24
+    // 决策移除）；collab 团队 → 台账录入引导八行（胶囊时代的字段清单/
+    // 示例句折进欢迎词）；其他团队不显示 ----
     const welcomeLines = useMemo(() => {
-        const lines: Array<[string, string]> = [
+        const erpLines: Array<[string, string]> = [
             ['erp.l1', '价格：颜色编号+规格报价（003雪花白 中弹多少钱）'],
             ['erp.l4', '库存：批次库存与可用量（0009 还剩多少）'],
             ['erp.l6', '销售/采购：订单、报价单、送货单、采购单、供应商'],
@@ -177,13 +173,25 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
             ['erp.l8', '项目：项目与任务进展'],
             ['erp.l10', '提醒：明天9点提醒我开会'],
         ];
-        return lines.map(([id, def]) => intl.formatMessage({id: `bot_chat.banner.${id}`, defaultMessage: def}));
-    }, [intl]);
+        const collabLines: Array<[string, string]> = [
+            ['welcome.collab.l1', '添加客户：姓名+联系人+电话（例：添加客户 张三，电话13800000000，联系人张经理）'],
+            ['welcome.collab.l2', '添加供应商：名称+联系人+电话'],
+            ['welcome.collab.l3', '添加产品：品名+单价（例：添加产品 涤棉纱，单价15元/公斤）'],
+            ['welcome.collab.l4', '销售/采购订单：客户（供应商）+品名+数量（例：帮东方进出口下单 涤棉纱 100公斤）'],
+            ['welcome.collab.l5', '打样：品名+客户（例：打样 150D米白 客户阿里，交期月底）'],
+            ['welcome.collab.l6', '记账：方向+金额（例：记账 支出5000 备用金；收入要带对方）'],
+            ['welcome.collab.l7', '查询：我的客户/产品/订单/流水账、这个月支出多少'],
+            ['welcome.collab.l8', '一句话可以包含多件事，直接说就行（例：添加客户李四电话xxx，再记一笔支出300运费）'],
+        ];
+        const lines = isCollab === true ? collabLines : erpLines;
+        const prefix = isCollab === true ? 'bot_chat.welcome.collab.' : 'bot_chat.banner.';
+        return lines.map(([id, def]) => intl.formatMessage({id: `${prefix}${id}`, defaultMessage: def}));
+    }, [intl, isCollab]);
 
     // ---- 欢迎词渲染为消息列表头（ChannelPostList headerContent）：随消息
     // 滚动，不再固定占据 header 下方区域（原来占约半个屏幕） ----
     const welcomeHeader = useMemo(() => {
-        if (!direct || isErp !== true) {
+        if (!direct || (isErp !== true && isCollab !== true)) {
             return undefined;
         }
         return (
@@ -201,12 +209,7 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
                 ))}
             </View>
         );
-    }, [direct, isErp, intl, style, welcomeLines]);
-
-    // ---- 技能胶囊条（非ERP用户，对齐 webapp bot_chat_skill_bar）----
-    const [selectedSkill, setSelectedSkill] = useState<SkillId | ''>('');
-    const [preset, setPreset] = useState<{text: string; token: number} | undefined>();
-    const presetTokenRef = useRef(0);
+    }, [direct, isErp, isCollab, intl, style, welcomeLines]);
 
     // 供应商团队 id 列表（逗号分隔）：随消息 props.mm_supplier_teams 发出，
     // 询价时 LLM 遍历各团队价格表
@@ -215,27 +218,13 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
         [suppliers],
     );
 
-    // 技能选中/取消/切换：选中后本频道消息带 props.ai_skill
-    const handleSkillChange = useCallback((skill: SkillId | '') => {
-        setSelectedSkill(skill);
-    }, []);
-
-    // 示例句点击：填入输入框（PostDraft presetMessage）
-    const handlePrefill = useCallback((text: string) => {
-        presetTokenRef.current += 1;
-        setPreset({text, token: presetTokenRef.current});
-    }, []);
-
-    // 发帖 props：选中技能带 ai_skill；有供应商带 mm_supplier_teams；
-    // DM 带当前团队 erp_context_team（对齐 webapp 2026-12-22 修复——DM 帖
-    // 无团队上下文时服务端 resolveTeamForDMPost 兜底取第一个 collab 团队，
-    // 多团队用户「添加客户」等台账录入会落错团队；显式传当前团队后服务端
-    // 校验发送者成员身份并按该团队解析 team_id 与 ERP 凭证注入）
+    // 发帖 props：有供应商带 mm_supplier_teams；DM 带当前团队
+    // erp_context_team（对齐 webapp 2026-12-22 修复——DM 帖无团队上下文时
+    // 服务端 resolveTeamForDMPost 兜底取第一个 collab 团队，多团队用户
+    // 「添加客户」等台账录入会落错团队；显式传当前团队后服务端校验发送者
+    // 成员身份并按该团队解析 team_id 与 ERP 凭证注入）
     const postProps = useMemo(() => {
         const props: Record<string, unknown> = {};
-        if (selectedSkill) {
-            props.ai_skill = selectedSkill;
-        }
         if (supplierTeamIds) {
             props.mm_supplier_teams = supplierTeamIds;
         }
@@ -243,7 +232,7 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
             props.erp_context_team = currentTeamId;
         }
         return Object.keys(props).length > 0 ? props : undefined;
-    }, [selectedSkill, supplierTeamIds, direct, currentTeamId]);
+    }, [supplierTeamIds, direct, currentTeamId]);
 
     useEffect(() => {
         if (!direct) {
@@ -264,25 +253,14 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
                     {method: 'get'},
                 );
                 setIsErp(access?.is_erp_synced_team === true);
+                setIsCollab(access?.is_collab === true && access?.is_erp_synced_team !== true);
             } catch {
                 setIsErp(false);
+                setIsCollab(false);
             }
         };
         loadIdentity();
     }, [serverUrl, direct]);
-
-    // ---- 入口预选：首页台账列表页 + 号进入时传 presetChip → 自动选中
-    // 对应技能胶囊（六实体 1:1 映射，胶囊高亮 + 字段引导行直接可见，
-    // 对齐 webapp consumePendingAiSkill） ----
-    useEffect(() => {
-        if (!presetChip || isErp !== false) {
-            return;
-        }
-        setSelectedSkill(presetChip as SkillId);
-
-        // 仅进入时执行一次
-
-    }, [presetChip, isErp]);
 
     useEffect(() => {
         const init = async () => {
@@ -457,20 +435,6 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
                                 headerContent={welcomeHeader}
                             />
                         </View>
-                        {/* 技能胶囊条（非ERP用户，输入框上方，对齐 webapp
-                            bot_chat_skill_bar）：六台账+询价为选中态技能
-                            （消息带 props.ai_skill），外部订单即点即查；
-                            询价/外部订单仅 ERP 团队客户（有供应商）显示 */}
-                        {direct && isErp === false && (
-                            <BotChatSkillBar
-                                channelId={channelId}
-                                serverUrl={serverUrl}
-                                selectedSkill={selectedSkill}
-                                onSkillChange={handleSkillChange}
-                                onPrefill={handlePrefill}
-                                hasSuppliers={suppliers.length > 0}
-                            />
-                        )}
                         {/* AI 生成内容声明（审核合规，页面级常驻一处）：
                             会话级显著标识替代逐条消息徽章（DM 消息徽章已隐藏，
                             群聊/频道里 bot 回复仍逐条显示） */}
@@ -485,7 +449,6 @@ const BotChatScreen = ({botUsername, title, teamId, direct, presetChip}: BotChat
                             canShowPostPriority={false}
                             location={Screens.CHANNEL}
                             postProps={postProps}
-                            presetMessage={preset}
                         />
                     </View>
                 </ExtraKeyboardProvider>

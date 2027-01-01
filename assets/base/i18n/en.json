@@ -3724,5 +3724,13 @@
   "collab_erp.empty.stock": "No stock records yet — appear after purchase receipts",
   "collab_erp.empty.subcontract": "No subcontract orders yet — tap + to add via chat",
   "collab_erp.loading": "Loading...",
-  "collab_erp.search_placeholder": "Search..."
+  "collab_erp.search_placeholder": "Search...",
+  "bot_chat.welcome.collab.l1": "Add customer: name + contact + phone (e.g. add customer Zhang San, phone 13800000000)",
+  "bot_chat.welcome.collab.l2": "Add supplier: name + contact + phone",
+  "bot_chat.welcome.collab.l3": "Add product: name + unit price",
+  "bot_chat.welcome.collab.l4": "Sales/purchase orders: party + item + qty",
+  "bot_chat.welcome.collab.l5": "Sampling: item + customer",
+  "bot_chat.welcome.collab.l6": "Ledger: direction + amount",
+  "bot_chat.welcome.collab.l7": "Queries: customers/items/orders/ledger, monthly totals",
+  "bot_chat.welcome.collab.l8": "One message can carry multiple actions"
 }

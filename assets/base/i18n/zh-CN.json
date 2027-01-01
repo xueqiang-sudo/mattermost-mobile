@@ -3770,5 +3770,13 @@
   "collab_erp.empty.stock": "还没有库存记录——采购入库（对话里说「收XX的货」）后出现",
   "collab_erp.empty.subcontract": "还没有委外单——点右上角 + 去对话里录入（发料/收货/差异都可以说）",
   "collab_erp.loading": "加载中...",
-  "collab_erp.search_placeholder": "搜索..."
+  "collab_erp.search_placeholder": "搜索...",
+  "bot_chat.welcome.collab.l1": "添加客户：姓名+联系人+电话（例：添加客户 张三，电话13800000000，联系人张经理）",
+  "bot_chat.welcome.collab.l2": "添加供应商：名称+联系人+电话",
+  "bot_chat.welcome.collab.l3": "添加产品：品名+单价（例：添加产品 涤棉纱，单价15元/公斤）",
+  "bot_chat.welcome.collab.l4": "销售/采购订单：客户（供应商）+品名+数量（例：帮东方进出口下单 涤棉纱 100公斤）",
+  "bot_chat.welcome.collab.l5": "打样：品名+客户（例：打样 150D米白 客户阿里，交期月底）",
+  "bot_chat.welcome.collab.l6": "记账：方向+金额（例：记账 支出5000 备用金；收入要带对方）",
+  "bot_chat.welcome.collab.l7": "查询：我的客户/产品/订单/流水账、这个月支出多少",
+  "bot_chat.welcome.collab.l8": "一句话可以包含多件事，直接说就行（例：添加客户李四电话xxx，再记一笔支出300运费）"
 }
