@@ -516,6 +516,15 @@ async function mcpGet(client: any, toolName: string, params?: Record<string, str
     return client.doFetch(url, {method: 'get'});
 }
 
+// ---- collab 轨道（非 ERP 轻用户）通用只读列表（对齐 webapp CollabErpListPanel）----
+// mcpGet → 插件 MCP 代理注入 X-ERP-*(collab 站管理员凭证) + X-Team-Id →
+// mcp-erpnext collab 分支（team 分区 client：列表自动按本团队过滤）
+export async function fetchCollabList(serverUrl: string, tool: string, params: Record<string, string> = {}): Promise<any[]> {
+    const client = NetworkManager.getClient(serverUrl);
+    const data = await mcpGet(client, tool, {limit: '200', ...params});
+    return Array.isArray(data) ? data : (data?.data ?? []);
+}
+
 async function mcpPost(client: any, toolName: string, body: Record<string, any>): Promise<any> {
     const url = `${MCP_API_BASE}/${encodeURIComponent(toolName)}`;
     return client.doFetch(url, {method: 'post', body});

@@ -41,6 +41,9 @@ import {
 } from './erp_screens/detail_and_form_screens';
 import AppWebView from '../apps/app_webview';
 import CloudDriveScreen from '../apps/cloud_drive/cloud_drive_screen';
+import CollabErpListScreen from '../apps/collab_erp_list_screen';
+import CollabStockScreen from '../apps/collab_stock_screen';
+import PromotionScreen from '../apps/promotion/promotion_screen';
 import ApprovalsScreen from '../apps/erp/approvals_screen';
 import FinanceScreen from '../apps/erp/finance_screen';
 import HotProductsScreen from '../apps/erp/hot_products_screen';
@@ -191,6 +194,26 @@ export function WorkspaceStack({currentTeam}: WorkspaceStackProps) {
                 name={Screens.MY_DOCS_FOLDER}
                 component={CloudDriveScreen}
                 options={withRootBack('文档管理')}
+            />
+
+            {/* ── 推广统计（非 ERP 首页卡，复用应用 Tab 同款组件双栈注册） ── */}
+            <Stack.Screen
+                name={Screens.APPS_PROMOTION}
+                component={PromotionScreen}
+                options={withRootBack('推广统计')}
+            />
+
+            {/* ── collab 轨道（非 ERP 轻用户）只读列表屏（配置驱动 7 doctype；
+                标题/右上角「+」由屏内 setOptions 设置） ── */}
+            <Stack.Screen
+                name={Screens.COLLAB_ERP_LIST}
+                component={CollabErpListScreen}
+                options={withRootBack('')}
+            />
+            <Stack.Screen
+                name={Screens.COLLAB_STOCK}
+                component={CollabStockScreen}
+                options={withRootBack('库存')}
             />
 
             {/* ── 公司动态（与 ERP 页面同一导航栈：栈头 header + headerRight 发布按钮） ── */}

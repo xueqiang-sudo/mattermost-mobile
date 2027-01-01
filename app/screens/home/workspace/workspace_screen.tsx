@@ -115,74 +115,43 @@ const WORK_BRIEF_CARD: CommonCard = {
     stack: {name: Screens.WORK_BRIEF},
 };
 
-// 非 ERP 团队占位卡片（功能后续接入；文档管理已实现，见 MY_DOCS_CARD）
-const NON_ERP_PLACEHOLDER_CARDS: CommonCard[] = [
+// ── 非 ERP 团队卡片（对齐 webapp apps_tab 常驻入口）──
+// 日程安排/推广统计：所有人（webapp 同款无条件显示）；云盘/知识库/价格表/
+// 工作简报走 workbench 权限（无角色非 ERP 用户全部 false 不显示，
+// 对齐 webapp fail-closed）；角色管理仅管理员
+const SCHEDULES_CARD: CommonCard = {
+    key: 'schedules',
+    icon: 'calendar-outline',
+    labelId: 'home.grid.schedules',
+    defaultLabel: '日程安排',
+    stack: {name: Screens.WORKSPACE_SCHEDULES},
+};
+
+const PROMOTION_CARD: CommonCard = {
+    key: 'promotion',
+    icon: 'share-variant-outline',
+    labelId: 'home.grid.promotion',
+    defaultLabel: '推广统计',
+    stack: {name: Screens.APPS_PROMOTION},
+};
+
+// ── collab 轨道（非 ERP 轻用户）业务卡片（对齐 webapp apps_tab collab 11 卡）──
+// 数据实体卡 1-8（只读列表，录入走 AI 助手——列表页右上角「+」）；
+// 流水账/销售统计/库存分析复用 ERP 分析屏（数据链路同样被 team 过滤）。
+// collab 团队不显示日程安排/推广统计/热销榜/审批（webapp 同口径）
+const COLLAB_CARDS: CommonCard[] = [
+    {key: 'customers', icon: 'account-multiple-outline', labelId: 'apps.collab.customers', defaultLabel: '客户管理', stack: {name: Screens.COLLAB_ERP_LIST, params: {configKey: 'customers'}}},
+    {key: 'suppliers', icon: 'car-outline', labelId: 'apps.collab.suppliers', defaultLabel: '供应商管理', stack: {name: Screens.COLLAB_ERP_LIST, params: {configKey: 'suppliers'}}},
+    {key: 'products', icon: 'text-box-outline', labelId: 'apps.collab.products', defaultLabel: '产品管理', stack: {name: Screens.COLLAB_ERP_LIST, params: {configKey: 'products'}}},
+    {key: 'samples', icon: 'flask-outline', labelId: 'apps.collab.samples', defaultLabel: '打样管理', stack: {name: Screens.COLLAB_ERP_LIST, params: {configKey: 'samples'}}},
+    {key: 'collab_sales_orders', icon: 'file-text-outline', labelId: 'apps.collab.sales_orders', defaultLabel: '销售订单', stack: {name: Screens.COLLAB_ERP_LIST, params: {configKey: 'sales_orders'}}},
+    {key: 'collab_purchase_orders', icon: 'credit-card-outline', labelId: 'apps.collab.purchase_orders', defaultLabel: '采购订单', stack: {name: Screens.COLLAB_ERP_LIST, params: {configKey: 'purchase_orders'}}},
+    {key: 'collab_stock', icon: 'archive-outline', labelId: 'apps.collab.stock', defaultLabel: '库存', stack: {name: Screens.COLLAB_STOCK}},
+    {key: 'collab_subcontract', icon: 'layers-outline', labelId: 'apps.collab.subcontract', defaultLabel: '委外', stack: {name: Screens.COLLAB_ERP_LIST, params: {configKey: 'subcontract'}}},
+    {key: 'finance', icon: 'currency-usd', labelId: 'workbench.tab.finance', defaultLabel: '流水账', stack: {name: Screens.APPS_FINANCE}},
+    {key: 'sales', icon: 'chart-line', labelId: 'workbench.tab.sales', defaultLabel: '销售统计', stack: {name: Screens.APPS_SALES}},
+    {key: 'inventory', icon: 'view-grid-plus-outline', labelId: 'workbench.tab.inventory', defaultLabel: '库存分析', stack: {name: Screens.APPS_INVENTORY}},
 ];
-
-// 个人客户/供应商管理（独立 my-crm 插件，数据个人私有存服务器 KV）：
-// 同一套页面按 type 区分；排在占位卡片之前，默认两行内可见
-const MY_CRM_CARDS: CommonCard[] = [
-    {
-        key: 'customer_mgmt',
-        icon: 'account-multiple-outline',
-        labelId: 'home.grid.customer_mgmt',
-        defaultLabel: '客户管理',
-        stack: {name: Screens.MY_CRM_CONTACTS, params: {type: 'customer'}},
-    },
-    {
-        key: 'supplier_mgmt',
-        icon: 'car-outline',
-        labelId: 'home.grid.supplier_mgmt',
-        defaultLabel: '供应商',
-        stack: {name: Screens.MY_CRM_CONTACTS, params: {type: 'supplier'}},
-    },
-];
-
-// 个人流水账（首页直达列表页；finance 技能对话记账在列表页右上角机器人）
-const MY_LEDGER_CARD: CommonCard = {
-    key: 'ledger',
-    icon: 'book-outline',
-    labelId: 'home.grid.ledger',
-    defaultLabel: '流水账',
-    stack: {name: Screens.MY_CRM_LEDGER},
-};
-
-// 个人产品管理（首页直达列表页；prod_bot 对话录入自动入库，列表页右上角机器人进聊天）
-const MY_PRODUCTS_CARD: CommonCard = {
-    key: 'product_mgmt',
-    icon: 'text-box-outline',
-    labelId: 'home.grid.product_mgmt',
-    defaultLabel: '产品管理',
-    stack: {name: Screens.MY_CRM_PRODUCTS},
-};
-
-// 个人打样管理（首页直达列表页；prod_bot 对话录入，列表页右上角机器人进聊天）
-const MY_SAMPLES_CARD: CommonCard = {
-    key: 'sample_mgmt',
-    icon: 'flask-outline',
-    labelId: 'home.grid.sample_mgmt',
-    defaultLabel: '打样管理',
-    stack: {name: Screens.MY_CRM_SAMPLES},
-};
-
-// 个人订单管理（首页直达列表页；prod_bot 对话录入，列表页右上角机器人进聊天）
-const MY_ORDERS_CARD: CommonCard = {
-    key: 'order_mgmt',
-    icon: 'file-text-outline',
-    labelId: 'home.grid.order_mgmt',
-    defaultLabel: '订单管理',
-    stack: {name: Screens.MY_CRM_ORDERS},
-};
-
-// 个人文档管理（云盘私有空间 + 类型目录，文件上传/删除/预览复用云盘页）
-// 个人文档管理（云盘私有空间根目录，用户自建文件夹分类；不再提供固定类型分页）
-const MY_DOCS_CARD: CommonCard = {
-    key: 'doc_mgmt',
-    icon: 'content-copy',
-    labelId: 'home.grid.doc_mgmt',
-    defaultLabel: '文档管理',
-    stack: {name: Screens.MY_DOCS_FOLDER, params: {personalMode: true, title: '文档管理'}},
-};
 
 type RecentMessage = {
     postId: string;
@@ -535,6 +504,9 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
 
     // ---- State ----
     const [isErpTeam, setIsErpTeam] = useState(false);
+    // collab 轨道判定（2027-01 统一 MCP/ERP 轨道）：Team.IsCollab——首页显示
+    // collab 11 卡集合（对齐 webapp apps_tab，数据走共享 collab 站 team 分区）
+    const [isCollabTeam, setIsCollabTeam] = useState(false);
     const [erpChecked, setErpChecked] = useState(false);
 
     // 首页按钮网格折叠：按钮超过两行（numColumns * 2）时折叠为前两行 + 「更多」
@@ -565,6 +537,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                     });
                     const isErp = access?.is_erp_synced_team === true;
                     setIsErpTeam(isErp);
+                    setIsCollabTeam(access?.is_collab === true && !isErp);
 
                     // 工作简报权限：角色可见 conversations tab 或管理员
                     const tabs: string[] = Array.isArray(access?.tabs) ? access.tabs : [];
@@ -574,6 +547,7 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
                     // 的 erp_address 存 collab 凭证，须排除 is_collab）
                     const fallback = Boolean((currentTeam as any)?.erp_address) && !(currentTeam as any)?.is_collab;
                     setIsErpTeam(fallback);
+                    setIsCollabTeam(Boolean((currentTeam as any)?.is_collab) && !fallback);
                     setWorkBriefAllowed(false);
                 }
             } catch {
@@ -1005,14 +979,10 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
     const commonKeys = useMemo(
         () => new Set([
             ...COMMON_CARDS,
-            ...NON_ERP_PLACEHOLDER_CARDS,
-            ...MY_CRM_CARDS,
-            MY_PRODUCTS_CARD,
-            MY_SAMPLES_CARD,
-            MY_ORDERS_CARD,
-            MY_LEDGER_CARD,
-            MY_DOCS_CARD,
             WORK_BRIEF_CARD,
+            SCHEDULES_CARD,
+            PROMOTION_CARD,
+            ...COLLAB_CARDS,
         ].map((c) => c.key)),
         [],
     );
@@ -1061,12 +1031,18 @@ const WorkspaceScreen = ({currentTeam}: Props) => {
         return renderRowItem(item);
     };
 
-    // 常驻卡片（AI助手/智能笔记/日程）永远显示；
-    // ERP 团队再拼上有权限的 ERP 卡片
-    // 工作简报卡片放第一位（角色含 conversations tab 或管理员可见）
-    // （原 ERP 客户的「我的供应商」首页卡片已删——入口统一走「我的」以外不再保留）
-    const items: Array<WorkspaceCard | CommonCard> = [...(workBriefAllowed ? [WORK_BRIEF_CARD] : []), ...COMMON_CARDS];
-    items.push(...(isErpTeam ? visibleErpCards : [...MY_CRM_CARDS, MY_PRODUCTS_CARD, MY_SAMPLES_CARD, MY_ORDERS_CARD, MY_LEDGER_CARD, MY_DOCS_CARD, ...NON_ERP_PLACEHOLDER_CARDS]));
+    // 常驻卡片（AI助手/智能笔记）永远显示；ERP 团队拼上有权限的 ERP 卡片；
+    // collab 团队（非 ERP 轻用户）拼 11 张业务卡（对齐 webapp apps_tab collab
+    // 卡集：实体卡 1-8 只读列表+「+」跳 AI 录入，流水账/销售统计/库存分析
+    // 复用 ERP 分析屏；日程安排/推广统计/热销榜/审批不显示）；普通非 ERP
+    // 团队显示日程安排+推广统计（webapp 无条件显示卡）
+    // 2027-01：MY_CRM 家族 7 卡从首页退役，录入入口统一走 AI 助手
+    const items: Array<WorkspaceCard | CommonCard> = [
+        ...(workBriefAllowed ? [WORK_BRIEF_CARD] : []),
+        ...COMMON_CARDS,
+        ...(isErpTeam ? [] : isCollabTeam ? COLLAB_CARDS : [SCHEDULES_CARD, PROMOTION_CARD]),
+    ];
+    items.push(...(isErpTeam ? visibleErpCards : []));
 
     // 两行放不下（> numColumns * 2）时折叠：前两行 + 末格「更多」；展开后全部显示 + 末尾「收起」
     const needsCollapse = items.length > numColumns * 2;

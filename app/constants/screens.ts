@@ -115,6 +115,8 @@ export const APPS_SMART_NOTEBOOK = 'AppsSmartNotebook';
 export const SMART_NOTEBOOK_GRAPH = 'SmartNotebookGraph';
 export const NOTEBOOK_SEARCH = 'NotebookSearch';
 export const NOTEBOOK_PROFILE = 'NotebookProfile';
+export const COLLAB_ERP_LIST = 'CollabErpList';
+export const COLLAB_STOCK = 'CollabStock';
 export const APPS_CONVERSATIONS = 'AppsConversations';
 export const APPS_REPO = 'AppsRepo';
 export const APPS_STATS = 'AppsStats';
@@ -358,6 +360,8 @@ export default {
     SMART_NOTEBOOK_GRAPH,
     NOTEBOOK_SEARCH,
     NOTEBOOK_PROFILE,
+    COLLAB_ERP_LIST,
+    COLLAB_STOCK,
     APPS_CONVERSATIONS,
     APPS_REPO,
     APPS_STATS,
