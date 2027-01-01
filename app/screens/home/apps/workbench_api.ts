@@ -116,6 +116,16 @@ export async function deleteDriveFile(serverUrl: string, teamId: string, fileId:
     await apiFetch(serverUrl, `/api/v4/teams/${teamId}/drive/files/${fileId}`, {method: 'delete'});
 }
 
+// 跨 scope 复制/移动（私有↔公有；文件夹带整棵子树，落到目标 scope 根目录）。
+// mode: 'copy' | 'move'；scope: 目标 'public' | 'private'。
+// copy → 201 新顶层 DriveFile；move → 200 {"status":"OK"}。
+export async function transferDriveFile(serverUrl: string, teamId: string, fileId: string, scope: string, mode: string): Promise<any> {
+    return apiFetch(serverUrl, `/api/v4/teams/${teamId}/drive/files/${fileId}/transfer`, {
+        method: 'post',
+        body: {scope, mode},
+    });
+}
+
 export async function getDriveFilePath(serverUrl: string, teamId: string, fileId: string): Promise<DriveFile[]> {
     const data = await apiFetch(serverUrl, `/api/v4/teams/${teamId}/drive/files/${fileId}/path`, {method: 'get'});
     return Array.isArray(data) ? data : [];

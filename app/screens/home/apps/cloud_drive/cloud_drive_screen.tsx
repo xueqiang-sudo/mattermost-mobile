@@ -40,6 +40,7 @@ import {
     createDriveFolder,
     renameDriveFile,
     deleteDriveFile,
+    transferDriveFile,
     getDriveDownloadUrl,
     getDrivePreviewUrl,
     uploadDriveFile,
@@ -753,13 +754,36 @@ const CloudDriveScreen = () => {
 
     // ── Long press handler ──
     const onFileLongPress = useCallback((file: DriveFile) => {
+        // 跨 scope 复制/移动（私有↔公有；文件夹带整棵子树，落到目标 scope 根目录）
+        const targetScope = scope === 'public' ? 'private' : 'public';
+        const targetLabel = intl.formatMessage(
+            {id: targetScope === 'private' ? 'workbench.drive.scope_private_label' : 'workbench.drive.scope_public_label', defaultMessage: targetScope === 'private' ? '私有' : '公有'},
+        );
+
+        const doTransfer = async (mode: 'copy' | 'move') => {
+            try {
+                await transferDriveFile(serverUrl, teamId, file.id, targetScope, mode);
+                loadFiles();
+            } catch (e: any) {
+                const msg = String(e?.message || e);
+                Alert.alert(
+                    intl.formatMessage({id: 'workbench.drive.error_title', defaultMessage: 'Error'}),
+                    msg.includes('name_conflict') ?
+                        intl.formatMessage({id: 'workbench.drive.error_name_conflict', defaultMessage: '目标云盘中已存在同名文件或文件夹，请先重命名'}) :
+                        intl.formatMessage({id: 'workbench.drive.error_transfer', defaultMessage: '操作失败，请稍后重试'}),
+                );
+            }
+        };
+
         const options = [
+            intl.formatMessage({id: 'workbench.drive.copy_to_other_scope', defaultMessage: '复制到{target}云盘'}, {target: targetLabel}),
+            intl.formatMessage({id: 'workbench.drive.move_to_other_scope', defaultMessage: '移动到{target}云盘'}, {target: targetLabel}),
             intl.formatMessage({id: 'workbench.drive.rename', defaultMessage: 'Rename'}),
             intl.formatMessage({id: 'workbench.drive.delete', defaultMessage: 'Delete'}),
             intl.formatMessage({id: 'workbench.drive.cancel', defaultMessage: 'Cancel'}),
         ];
         const cancelIndex = options.length - 1;
-        const destructiveIndex = 1;
+        const destructiveIndex = 3;
 
         Alert.alert(
             file.name,
@@ -769,11 +793,40 @@ const CloudDriveScreen = () => {
                 style: idx === cancelIndex ? 'cancel' : idx === destructiveIndex ? 'destructive' : 'default',
                 onPress: () => {
                     if (idx === 0) {
+                        // Copy to the other scope (folder carries its whole subtree)
+                        doTransfer('copy');
+                    } else if (idx === 1) {
+                        // Move confirm（公有→私有=从团队拿走，服务端仅创建者可移）
+                        Alert.alert(
+                            intl.formatMessage(
+                                {id: file.type === 'folder' ? 'workbench.drive.confirm_move_folder_title' : 'workbench.drive.confirm_move_file_title', defaultMessage: '移动确认'},
+                            ),
+                            intl.formatMessage(
+                                {
+                                    id: file.type === 'folder' ? 'workbench.drive.confirm_move_folder_message' : 'workbench.drive.confirm_move_file_message',
+                                    defaultMessage: file.type === 'folder' ? '确定移动文件夹 "{name}" 及其所有内容到{target}云盘？' : '确定移动文件 "{name}" 到{target}云盘？',
+                                },
+                                {name: file.name, target: targetLabel},
+                            ),
+                            [
+                                {
+                                    text: intl.formatMessage({id: 'workbench.drive.cancel', defaultMessage: 'Cancel'}),
+                                    style: 'cancel',
+                                },
+                                {
+                                    text: intl.formatMessage({id: 'workbench.drive.move', defaultMessage: '移动'}),
+                                    onPress: () => {
+                                        doTransfer('move');
+                                    },
+                                },
+                            ],
+                        );
+                    } else if (idx === 2) {
                         // Rename
                         setRenameTarget(file);
                         setRenameName(file.name);
                         setShowRenameModal(true);
-                    } else if (idx === 1) {
+                    } else if (idx === 3) {
                         // Delete confirm
                         Alert.alert(
                             intl.formatMessage(
@@ -810,7 +863,7 @@ const CloudDriveScreen = () => {
             })),
             {cancelable: true},
         );
-    }, [serverUrl, teamId, intl, loadFiles]);
+    }, [serverUrl, teamId, scope, intl, loadFiles]);
 
     // ── Scope toggle ──
     const onScopeChange = useCallback((newScope: Scope) => {
