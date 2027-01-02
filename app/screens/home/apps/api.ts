@@ -6,7 +6,9 @@
  */
 
 import type {ClientTeamDepartmentMix, DepartmentRole, MMDepartment, TeamBusinessRole} from '@client/rest/team_department';
+import DatabaseManager from '@database/manager';
 import NetworkManager from '@managers/network_manager';
+import {getCurrentTeamId} from '@queries/servers/system';
 
 const FRAPPE_SYNC_BASE = '/plugins/com.mattermost.frappe-sync';
 
@@ -518,10 +520,19 @@ async function mcpGet(client: any, toolName: string, params?: Record<string, str
 
 // ---- collab 轨道（非 ERP 轻用户）通用只读列表（对齐 webapp CollabErpListPanel）----
 // mcpGet → 插件 MCP 代理注入 X-ERP-*(collab 站管理员凭证) + X-Team-Id →
-// mcp-erpnext collab 分支（team 分区 client：列表自动按本团队过滤）
+// mcp-erpnext collab 分支（team 分区 client：列表自动按本团队过滤）。
+// team_id 必传（对齐 webapp 2027-01-02 修复）：多团队用户下插件 resolveTeamID
+// 兜底取「第一个团队」顺序不定——解析错团队会选错 ERP 实例（collab 分支不
+// 触发→403）且 team 过滤键也错（数据隔离被破坏）
+async function getCurrentTeamIdForMcp(serverUrl: string): Promise<string> {
+    const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
+    return (await getCurrentTeamId(database)) || '';
+}
+
 export async function fetchCollabList(serverUrl: string, tool: string, params: Record<string, string> = {}): Promise<any[]> {
     const client = NetworkManager.getClient(serverUrl);
-    const data = await mcpGet(client, tool, {limit: '200', ...params});
+    const teamId = await getCurrentTeamIdForMcp(serverUrl);
+    const data = await mcpGet(client, tool, {limit: '200', ...params, ...(teamId ? {team_id: teamId} : {})});
     return Array.isArray(data) ? data : (data?.data ?? []);
 }
 
